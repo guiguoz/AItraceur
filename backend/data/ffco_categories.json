@@ -124,11 +124,12 @@
 
   "couleur": {
     "_note": "Circuits couleurs FFCO. Pas de catégorie âge/sexe. TD = difficulté terrain.",
-    "Jaune":  { "min_m": 1500, "max_m": 2500,  "td": "TD1", "winning_min": [20, 30], "target_controls": 8,  "max_climb_pct": 3 },
-    "Orange": { "min_m": 2500, "max_m": 3500,  "td": "TD2", "winning_min": [25, 35], "target_controls": 10, "max_climb_pct": 4 },
-    "Vert":   { "min_m": 3500, "max_m": 5000,  "td": "TD2", "winning_min": [30, 45], "target_controls": 12, "max_climb_pct": 4 },
-    "Bleu":   { "min_m": 5000, "max_m": 7000,  "td": "TD3", "winning_min": [35, 50], "target_controls": 15, "max_climb_pct": 5 },
-    "Violet": { "min_m": 6000, "max_m": 9000,  "td": "TD4", "winning_min": [40, 60], "target_controls": 18, "max_climb_pct": 6 },
-    "Noir":   { "min_m": 9000, "max_m": 14000, "td": "TD5", "winning_min": [55, 80], "target_controls": 22, "max_climb_pct": 8 }
+    "_source": "Guide de mise en place des circuits de couleur, FFCO, éd. déc. 2024 ; RTS CO éd. mai 2025 §3.2.1 ; correspondance TD provisoire (plan, phase 1)",
+    "Vert":   { "min_m": 2000, "max_m": 2500, "td": "TD1", "winning_min": [20, 30], "target_controls": 8,  "max_climb_pct": 4 },
+    "Bleu":   { "min_m": 2000, "max_m": 3000, "td": "TD2", "winning_min": [25, 40], "target_controls": 10, "max_climb_pct": 4 },
+    "Jaune":  { "min_m": 2000, "max_m": 4000, "td": "TD3", "winning_min": [35, 60], "target_controls": 12, "max_climb_pct": 4 },
+    "Orange": { "min_m": 3000, "max_m": 4000, "td": "TD4", "winning_min": [50, 80], "target_controls": 15, "max_climb_pct": 4 },
+    "Violet": { "min_m": 4000, "max_m": 6000, "td": "TD5", "winning_min": [40, 60], "target_controls": 18, "max_climb_pct": 4 },
+    "Noir":   { "min_m": 4000, "max_m": 6000, "td": "TD5", "winning_min": [55, 80], "target_controls": 22, "max_climb_pct": 4 }
   }
 }

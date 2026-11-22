@@ -15,20 +15,13 @@ import { OcadDiagPanel } from './components/OcadDiagPanel'
 import { TerrainAuditPanel } from './components/TerrainAuditPanel'
 import { buildSymbolInventory, resolveHighlightFeatures } from './services/ocadInventory'
 import { buildGenerationParams } from './services/generationParams'
+import { FALLBACK_COLOR as _FALLBACK_COLOR } from './services/ffcoDefaults'
 
 // IOF/FFCO reference params — fallback hardcodé (remplacé par API au démarrage)
 const _FALLBACK_BASE = {
   sprint: { target_length_m: 2800, winning_time_minutes: 12, technical_level: 'TD3', target_controls: 12 },
   md:     { target_length_m: 8000, winning_time_minutes: 30, technical_level: 'TD4', target_controls: 18 },
   ld:     { target_length_m: 14000, winning_time_minutes: 60, technical_level: 'TD4', target_controls: 25 },
-}
-const _FALLBACK_COLOR = {
-  Jaune:  { target_length_m: 1500, technical_level: 'TD1', target_controls: 8 },
-  Orange: { target_length_m: 2000, technical_level: 'TD2', target_controls: 10 },
-  Vert:   { target_length_m: 2500, technical_level: 'TD2', target_controls: 10 },
-  Bleu:   { target_length_m: 3500, technical_level: 'TD3', target_controls: 12 },
-  Violet: { target_length_m: 5000, technical_level: 'TD4', target_controls: 15 },
-  Noir:   { target_length_m: 7000, technical_level: 'TD5', target_controls: 20 },
 }
 const _FALLBACK_AGE = {
   '10': 0.38, '12': 0.48, '14': 0.62, '16': 0.78, '18': 0.88,

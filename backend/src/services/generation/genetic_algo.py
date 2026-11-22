@@ -3272,27 +3272,6 @@ class GeneticAlgorithm:
                 _max_leg = float(_rules_rc.get("max_leg_m", 200))
                 _long = sum(1 for l in leg_lengths if l > _max_leg)
                 _sls = max(0.0, 100.0 - _long * 25)
-            # cluster_bonus preview (pré-calcul pour le log)
-            _cb = 0.0
-            if config.sprint_mode:
-                _cr = float(self._placement_rules.get("disorientation_cluster_radius_m", 0))
-                _cs = int(self._placement_rules.get("disorientation_cluster_size", 0))
-                _cc = int(self._placement_rules.get("disorientation_cluster_count", 0))
-                if _cr > 0 and _cs >= 3 and _cc > 0:
-                    _inner2 = controls[1:-1] if len(controls) > 2 else controls
-                    _fc = 0
-                    _seen: set = set()
-                    if len(_inner2) >= _cs:
-                        _arr2 = np.asarray(_inner2, dtype=np.float64)
-                        _pm = _haversine_batch(_arr2[:, 0:1], _arr2[:, 1:2], _arr2[:, 0], _arr2[:, 1])
-                        for _ii in range(len(_inner2)):
-                            if _ii in _seen:
-                                continue
-                            _nb = [_ii] + [_jj for _jj in range(len(_inner2)) if _jj != _ii and _jj not in _seen and _pm[_ii, _jj] <= _cr]
-                            if len(_nb) >= _cs:
-                                _fc += 1
-                                _seen.update(_nb[:_cs])
-                    _cb = min(100.0, (_fc / _cc) * 100.0)
             return {  # type: ignore[return-value]
                 "terrain": terrain_score,
                 "length": length_score,
@@ -3305,7 +3284,6 @@ class GeneticAlgorithm:
                 "monotony": monotony_score,
                 "safety": safety_score,
                 "sprint_leg": _sls,
-                "cluster": _cb,
                 "raster_count": _raster_count,
                 "crossings": _n_crossings,
             }
@@ -3316,42 +3294,8 @@ class GeneticAlgorithm:
             long_legs = sum(1 for l in leg_lengths if l > max_leg_m)
             sprint_leg_score = max(0.0, 100.0 - long_legs * 25)
 
-            # Bonus cluster de désorientation
-            cluster_bonus = 0.0
-            cluster_radius = float(_rules.get("disorientation_cluster_radius_m", 0))
-            cluster_target_size = int(_rules.get("disorientation_cluster_size", 0))
-            cluster_target_count = int(_rules.get("disorientation_cluster_count", 0))
-            if cluster_radius > 0 and cluster_target_size >= 3:
-                # Utiliser uniquement les contrôles intermédiaires (pas start[0] ni finish[-1])
-                # — cohérent avec _check_c16_disorientation_clusters() du contrôleur
-                _inner = controls[1:-1] if len(controls) > 2 else controls
-                _n_inner = len(_inner)
-                found_clusters = 0
-                counted_in_cluster = set()
-                if _n_inner >= cluster_target_size:
-                    _arr_inner = np.asarray(_inner, dtype=np.float64)
-                    _pm_inner = _haversine_batch(
-                        _arr_inner[:, 0:1], _arr_inner[:, 1:2],
-                        _arr_inner[:, 0], _arr_inner[:, 1],
-                    )
-                    for i in range(_n_inner):
-                        if i in counted_in_cluster:
-                            continue
-                        nearby = [i] + [
-                            j for j in range(_n_inner)
-                            if j != i and j not in counted_in_cluster
-                            and _pm_inner[i, j] <= cluster_radius
-                        ]
-                        if len(nearby) >= cluster_target_size:
-                            found_clusters += 1
-                            counted_in_cluster.update(nearby[:cluster_target_size])
-                if cluster_target_count > 0:
-                    cluster_bonus = min(100.0, (found_clusters / cluster_target_count) * 100.0)
-
-            # Pondération sprint : dénivelé remplacé par jambe_sprint + terrain_quality + cluster
-            # cluster_weight=0.15 > coverage antiforce (0.20) : cluster vaut plus que 75% de couverture
-            cluster_weight = 0.15 if cluster_radius > 0 else 0.0
-            base_weight_adj = 1.0 - cluster_weight
+            cluster_weight = 0.0
+            base_weight_adj = 1.0
             _w = self._ga_weights
             if _w is not None:
                 return (
@@ -3366,7 +3310,6 @@ class GeneticAlgorithm:
                     + alternation_score * _w.w_alternation
                     + coverage_score    * _w.w_coverage
                     + variety_score     * _w.w_variety) * base_weight_adj
-                    + cluster_bonus * cluster_weight
                 ) - _raster_count * 20.0 - _n_crossings * 2.0
             _raw = (
                 (length_score       * 0.20
@@ -3380,7 +3323,6 @@ class GeneticAlgorithm:
                 + alternation_score * 0.02
                 + coverage_score    * 0.20
                 + variety_score     * 0.01) * base_weight_adj
-                + cluster_bonus * cluster_weight
             )
             return _raw - _raster_count * 20.0 - _n_crossings * 2.0
 

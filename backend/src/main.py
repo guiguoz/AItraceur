@@ -2127,6 +2127,12 @@ def _circuit_impl(body: dict) -> dict:
     num_variants = int(body.get("num_variants", 3))
     map_context = body.get("map_context")
     start_position_raw = body.get("start_position")
+    _ep_raw = body.get("end_position")
+    end_position_raw: Optional[tuple] = (
+        (float(_ep_raw[0]), float(_ep_raw[1]))
+        if isinstance(_ep_raw, (list, tuple)) and len(_ep_raw) >= 2
+        else None
+    )
     forbidden_zones_polygons = list(body.get("forbidden_zones_polygons") or [])
     required_controls_raw = body.get("required_controls") or []
     candidate_points = list(body.get("candidate_points") or [])
@@ -2233,6 +2239,7 @@ def _circuit_impl(body: dict) -> dict:
         required_controls=required_controls_raw,
         candidate_points=candidate_points,
         start_position=tuple(start_position_raw) if start_position_raw and len(start_position_raw) >= 2 else None,
+        end_position=end_position_raw,
         map_scale=map_scale,
         ocad_line_segments=ocad_line_segments,
         segment_index=_seg_index_circuit,
@@ -2360,26 +2367,12 @@ def _circuit_impl(body: dict) -> dict:
             print(f"[circuit] RouteAnalyzer non bloquant: {_ra_err}", flush=True)
 
     if heatmap_cache is not None or elevation_cache is not None or _route_analyzer_circuit is not None:
-        request = GenerationRequest(
-            bounding_box=request.bounding_box,
-            category=request.category,
-            technical_level=request.technical_level,
-            circuit_type=request.circuit_type,
-            target_length_m=request.target_length_m,
-            target_climb_m=request.target_climb_m,
-            target_controls=request.target_controls,
-            winning_time_minutes=request.winning_time_minutes,
-            map_context=request.map_context,
-            forbidden_zones=request.forbidden_zones,
-            required_controls=request.required_controls,
-            candidate_points=request.candidate_points,
-            start_position=request.start_position,
+        import dataclasses as _dc
+        request = _dc.replace(
+            request,
             heatmap_cache=heatmap_cache,
             elevation_cache=elevation_cache,
             route_analyzer=_route_analyzer_circuit,
-            map_scale=request.map_scale,
-            ocad_line_segments=request.ocad_line_segments,
-            segment_index=request.segment_index,
         )
 
     generator = AIGenerator()
@@ -4046,6 +4039,12 @@ def _sprint_impl(task_id: str, body: dict) -> None:
     candidate_points = body.get("candidate_points", [])
     forbidden_zones = body.get("forbidden_zones_polygons", [])
     start_position = body.get("start_position", None)
+    _ep_sprint = body.get("end_position")
+    end_position_sprint: Optional[tuple] = (
+        (float(_ep_sprint[0]), float(_ep_sprint[1]))
+        if isinstance(_ep_sprint, (list, tuple)) and len(_ep_sprint) >= 2
+        else None
+    )
     existing_controls = body.get("existing_controls", [])  # mode compétition
     force_mode = body.get("force_mode", None)  # "sprint" | "forest" | None (auto)
     map_id = body.get("map_id", None)        # mapId du tile service (PNG OCAD rendu)
@@ -4326,6 +4325,7 @@ def _sprint_impl(task_id: str, body: dict) -> None:
         candidate_points=candidate_points,
         forbidden_zones=oob_polygons,
         start_position=start_position,
+        end_position=end_position_sprint,
         heatmap_cache=heatmap_cache,
         elevation_cache=_elevation_cache,
         route_analyzer=route_analyzer,   # re-ranker choix d'itinéraire sprint

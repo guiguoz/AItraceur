@@ -14,6 +14,7 @@ import { OcadAnalysisPanel } from './components/OcadAnalysisPanel'
 import { OcadDiagPanel } from './components/OcadDiagPanel'
 import { TerrainAuditPanel } from './components/TerrainAuditPanel'
 import { buildSymbolInventory, resolveHighlightFeatures } from './services/ocadInventory'
+import { buildGenerationParams } from './services/generationParams'
 
 // IOF/FFCO reference params — fallback hardcodé (remplacé par API au démarrage)
 const _FALLBACK_BASE = {
@@ -970,56 +971,27 @@ function App() {
 
       console.log(`[AI Generate] ${isSprintCircuit ? 'SPRINT' : 'FORET'} — ${candidatePoints.length} candidats, bbox:`, bbox)
 
-      const params = {
-        bounding_box: bbox,
-        method: 'genetic',
-        num_variants: 1,
-        circuit_type: activeCircuit.type,
-        ...circuitParams,
-        target_controls: Math.ceil((circuitParams.target_controls ?? 12) * 1.5),
-        ...(mapContext && { map_context: mapContext }),
-        ...(startControl && { start_position: [startControl.lng, startControl.lat] }),
-        // Forbidden zones: user-drawn + OCAD OOB + bâtiments OSM (sprint)
-        forbidden_zones_polygons: oobZones,
-        // Pass already-placed mandatory controls
-        required_controls: activeCircuit.controls
-          .filter(c => c.type === 'control')
-          .map(c => ({ lat: c.lat, lng: c.lng })),
-        // OCAD/OSM feature candidates for terrain-aware placement
-        candidate_points: candidatePoints.slice(0, 600),
-        ...(segmentCacheId ? { segment_cache_id: segmentCacheId } : {}),
-        ocad_geojson_features: ocadLineFeatures,  // toujours envoyé — fallback si cache évincé
-        // OCAD map pour HeatmapCache CNN (même logique que sprint)
-        ...(ocadMapId && ocadBounds ? {
-          map_id: ocadMapId,
-          ocad_sw: ocadBounds.southWest,
-          ocad_ne: ocadBounds.northEast,
-        } : {}),
-        ...(ocadScale != null ? { map_scale: ocadScale } : {}),
-      }
+      const { forestParams, sprintParams } = buildGenerationParams({
+        circuit: activeCircuit,
+        circuitParams,
+        bbox,
+        candidatePoints,
+        oobZones,
+        ocadLineFeatures,
+        mapContext,
+        segmentCacheId,
+        forceMode,
+        detectedMode,
+        ocadMapId,
+        ocadBounds,
+        ocadScale,
+        competitionMode,
+        getAllExistingControls,
+      })
 
       let controls
       if (isSprintCircuit) {
         setProgressLabel('Dialogue traceur↔contrôleur…')
-        const sprintParams = {
-          bounding_box: bbox,
-          ...circuitParams,
-          ...(startControl && { start_position: [startControl.lng, startControl.lat] }),
-          forbidden_zones_polygons: oobZones,
-          candidate_points: candidatePoints.slice(0, 600),
-          ...(segmentCacheId ? { segment_cache_id: segmentCacheId } : {}),
-          ocad_geojson_features: ocadLineFeatures,  // toujours envoyé — fallback si cache évincé
-          existing_controls: competitionMode
-            ? getAllExistingControls().map(c => ({ lat: c.lat, lng: c.lng, circuitName: c.circuitName }))
-            : [],
-          ...(forceMode !== 'auto' ? { force_mode: forceMode } : detectedMode ? { force_mode: detectedMode } : {}),
-          ...(ocadMapId && ocadBounds ? {
-            map_id: ocadMapId,
-            ocad_sw: ocadBounds.southWest,
-            ocad_ne: ocadBounds.northEast,
-          } : {}),
-          ...(ocadScale != null ? { map_scale: ocadScale } : {}),
-        }
         const { data: { task_id } } = await generateSprint(sprintParams)
         const data = await _pollSprintStatus(task_id, setProgressLabel)
         console.log('[Generate Sprint] response:', data)
@@ -1052,7 +1024,7 @@ function App() {
         setNavContextCache({})  // invalider le cache nav lors d'une nouvelle génération
       } else {
         setProgressLabel('Génération en cours…')
-        const { data: { task_id } } = await generateCircuitAsync(params)
+        const { data: { task_id } } = await generateCircuitAsync(forestParams)
         const data = await _pollCircuitStatus(task_id, setProgressLabel)
         console.log('[AI Generate] response:', data)
         const best = data.circuits?.[0]

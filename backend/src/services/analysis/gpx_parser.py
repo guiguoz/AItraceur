@@ -208,7 +208,8 @@ def build_synthetic_gpx(
             lat = p1[1] + (p2[1] - p1[1]) * frac
             # Bruit GPS
             lat += random.gauss(0, noise_m / 111000)
-            lng += random.gauss(0, noise_m / 72600)
+            from src.services.generation.geo_utils import m_per_deg_lng as _mpdl
+            lng += random.gauss(0, noise_m / _mpdl(lat))
             # Temps
             seg_time = (dist * frac) / speed_mpm * 60  # secondes
             pt_time = start_time.replace(second=0)

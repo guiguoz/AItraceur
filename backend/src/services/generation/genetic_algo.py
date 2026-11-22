@@ -13,6 +13,8 @@ from datetime import datetime
 
 import numpy as np
 
+from .geo_utils import m_per_deg_lng, offset_lnglat, M_PER_DEG_LAT
+
 try:
     from ..learning.ocad_patch_scorer import OcadPatchScorer as _OcadPatchScorer
     _PATCH_SCORER_CLASS = _OcadPatchScorer
@@ -1250,8 +1252,8 @@ class GeneticAlgorithm:
             return Circuit(controls=[start, end])
 
         target_leg_m = self.config.target_length_m / self.config.target_controls
-        lat_deg = target_leg_m / 111000.0
-        lng_deg = target_leg_m / 72600.0
+        lat_deg = target_leg_m / M_PER_DEG_LAT
+        lng_deg = target_leg_m / m_per_deg_lng(start[1])
 
         bb = self.config.bounding_box
         controls = [start]
@@ -1959,15 +1961,14 @@ class GeneticAlgorithm:
         controls: List[Tuple[float, float]],
         forbidden_zones: List[Dict],
     ) -> List[Tuple[float, float]]:
-        """Déplacement ±12% d'une jambe cible d'un poste aléatoire (WGS84 en degrés).
-
-        Proportionnel à la longueur cible : ±30m pour sprint, ±56m pour circuit long.
-        """
+        """Déplacement isotrope de rayon uniforme dans [0, 12% jambe] d'un poste aléatoire."""
         idx = random.randint(1, len(controls) - 2)
         leg_m = self.config.target_length_m / max(self.config.target_controls, 1)
-        delta_m = random.uniform(-leg_m * 0.12, leg_m * 0.12)
-        x = controls[idx][0] + delta_m / 72600
-        y = controls[idx][1] + delta_m / 111000
+        r_max = leg_m * 0.12
+        r = random.uniform(0, r_max)
+        theta = random.uniform(0, 2 * math.pi)
+        x, y = offset_lnglat(controls[idx][0], controls[idx][1],
+                              r * math.cos(theta), r * math.sin(theta))
         # Clamp à la bounding box (évite postes dans le blanc hors-carte)
         if self.config.bounding_box:
             bb = self.config.bounding_box
@@ -2025,20 +2026,22 @@ class GeneticAlgorithm:
         mid_x = (prev[0] + nxt[0]) / 2
         mid_y = (prev[1] + nxt[1]) / 2
 
-        # Vecteur perpendiculaire à prev→nxt
-        dx = nxt[0] - prev[0]
-        dy = nxt[1] - prev[1]
-        length = math.sqrt(dx**2 + dy**2)
-        if length == 0:
+        # Vecteur prev→nxt en mètres (isotrope)
+        lat_mid = (prev[1] + nxt[1]) / 2.0
+        dx_m = (nxt[0] - prev[0]) * m_per_deg_lng(lat_mid)
+        dy_m = (nxt[1] - prev[1]) * M_PER_DEG_LAT
+        length_m = math.sqrt(dx_m**2 + dy_m**2)
+        if length_m == 0:
             return self._mutate_random_walk(controls, forbidden_zones)
 
-        perp_x = -dy / length
-        perp_y =  dx / length
-        # offset en mètres converti en degrés WGS84
+        # Perpendiculaire normalisée en mètres
+        perp_dx_m = -dy_m / length_m
+        perp_dy_m =  dx_m / length_m
         offset_m = random.uniform(60, 150)
         sign = random.choice([-1, 1])
-        new_x = mid_x + perp_x * (offset_m / 72600) * sign
-        new_y = mid_y + perp_y * (offset_m / 111000) * sign
+        new_x, new_y = offset_lnglat(mid_x, mid_y,
+                                     perp_dx_m * offset_m * sign,
+                                     perp_dy_m * offset_m * sign)
         # Clamp à la bounding box
         if self.config.bounding_box:
             bb = self.config.bounding_box
@@ -2069,16 +2072,17 @@ class GeneticAlgorithm:
         controls: List[Tuple[float, float]],
         forbidden_zones: List[Dict],
     ) -> List[Tuple[float, float]]:
-        """Déplacement fort ±25% d'une jambe cible pour sortir des minima locaux.
+        """Déplacement isotrope de rayon uniforme dans [0, 25% jambe] pour sortir des minima locaux.
 
-        40% de probabilité de snapper sur un feature OCAD attractif voisin.
-        Proportionnel à la longueur cible : ±62m pour sprint, ±117m pour circuit long.
+        80% snap OCAD dans ≤80m ; sinon 40% snap vers candidat voisin.
         """
         idx = random.randint(1, len(controls) - 2)
         leg_m = self.config.target_length_m / max(self.config.target_controls, 1)
-        delta_m = random.uniform(-leg_m * 0.25, leg_m * 0.25)
-        x = controls[idx][0] + delta_m / 72600
-        y = controls[idx][1] + delta_m / 111000
+        r_max = leg_m * 0.25
+        r = random.uniform(0, r_max)
+        theta = random.uniform(0, 2 * math.pi)
+        x, y = offset_lnglat(controls[idx][0], controls[idx][1],
+                              r * math.cos(theta), r * math.sin(theta))
         # Clamp à la bounding box
         if self.config.bounding_box:
             bb = self.config.bounding_box

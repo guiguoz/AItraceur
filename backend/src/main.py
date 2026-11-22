@@ -4379,10 +4379,12 @@ def _sprint_impl(task_id: str, body: dict) -> None:
     _generation_warning = None
     _distance_ratio = 1.0
     if best_controls and target_length_m > 0:
+        from src.services.generation.geo_utils import m_per_deg_lng as _m_per_deg_lng
         _actual_len = sum(
             math.sqrt(
-                ((best_controls[i+1].get("x", 0) - best_controls[i].get("x", 0)) * 72600) ** 2 +
-                ((best_controls[i+1].get("y", 0) - best_controls[i].get("y", 0)) * 111000) ** 2
+                ((best_controls[i+1].get("x", 0) - best_controls[i].get("x", 0))
+                 * _m_per_deg_lng((best_controls[i].get("y", 0) + best_controls[i+1].get("y", 0)) / 2.0)) ** 2 +
+                ((best_controls[i+1].get("y", 0) - best_controls[i].get("y", 0)) * 111320) ** 2
             )
             for i in range(len(best_controls) - 1)
         ) if len(best_controls) >= 2 else 0.0
@@ -4841,10 +4843,12 @@ def _sprint_impl(task_id: str, body: dict) -> None:
                         _W_AI = 0.0
 
                     # Terme B : pénalité distance — le plus dominant (W_DIST=40)
+                    from src.services.generation.geo_utils import m_per_deg_lng as _m_per_deg_lng_dbg
                     _dbg_legs_m = [
                         _math_dbg.sqrt(
-                            ((_dbg_ctrls[i+1][0]-_dbg_ctrls[i][0])*72600)**2 +
-                            ((_dbg_ctrls[i+1][1]-_dbg_ctrls[i][1])*111000)**2
+                            ((_dbg_ctrls[i+1][0]-_dbg_ctrls[i][0])
+                             * _m_per_deg_lng_dbg((_dbg_ctrls[i][1]+_dbg_ctrls[i+1][1])/2.0))**2 +
+                            ((_dbg_ctrls[i+1][1]-_dbg_ctrls[i][1])*111320)**2
                         )
                         for i in range(len(_dbg_ctrls)-1)
                     ]

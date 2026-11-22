@@ -186,3 +186,49 @@ class TestC20RouteChoiceExcess:
         nav_scores = [_ns_rc(0.20)] * 10
         issues = ctrl._check_c20_route_choice_excess([], nav_scores, "TD3")
         assert issues == []
+
+
+# ---------------------------------------------------------------------------
+# C02 — Distance minimale entre postes : toutes les paires
+# Règle : min_separation_m=15 (sprint), comparaison O(n²) sur type=="control"
+# ---------------------------------------------------------------------------
+
+class TestC02MinSeparation:
+
+    @staticmethod
+    def _ctrl(order: int, lat: float, lng: float) -> dict:
+        return {"type": "control", "order": order, "lat": lat, "lng": lng}
+
+    def test_non_consecutive_pair_too_close_triggers_c02(self):
+        """Postes 2 et 5 séparés de ~9m (non consécutifs) ; tous consécutifs > 100m → C02 citant 2 et 5."""
+        c = ControleurSprint(circuit_type="sprint")
+        # offset 0.00012° lng ≈ 8.8m à lat 48.86 → < 15m sprint
+        lat_base = 48.8602
+        lng_p2 = 2.3522
+        lng_p5 = lng_p2 + 0.00012
+        controls = [
+            {"type": "start",  "order": 0, "lat": 48.8566, "lng": 2.3522},
+            self._ctrl(1, 48.8584, 2.3522),   # ~200m S de p2
+            self._ctrl(2, lat_base, lng_p2),
+            self._ctrl(3, lat_base, 2.3600),   # ~570m E de p2
+            self._ctrl(4, 48.8584, 2.3600),    # ~200m S de p3
+            self._ctrl(5, lat_base, lng_p5),   # ~9m E de p2
+            {"type": "finish", "order": 6, "lat": 48.8566, "lng": 2.3522},
+        ]
+        issues = c._check_c02_too_close(controls)
+        c02 = [i for i in issues if i.code == "C02"]
+        assert len(c02) == 1
+        assert "2" in c02[0].message and "5" in c02[0].message
+
+    def test_all_pairs_above_threshold_no_c02(self):
+        """Tous les postes à > 100m les uns des autres → aucun C02."""
+        c = ControleurSprint(circuit_type="sprint")
+        controls = [
+            {"type": "start",  "order": 0, "lat": 48.8566, "lng": 2.3522},
+            self._ctrl(1, 48.8584, 2.3522),
+            self._ctrl(2, 48.8602, 2.3522),
+            self._ctrl(3, 48.8602, 2.3600),
+            {"type": "finish", "order": 4, "lat": 48.8566, "lng": 2.3522},
+        ]
+        issues = c._check_c02_too_close(controls)
+        assert [i for i in issues if i.code == "C02"] == []

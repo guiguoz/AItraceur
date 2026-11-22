@@ -1,7 +1,7 @@
 {
   "sprint": {
     "control_placement": {
-      "min_separation_m": 30,
+      "min_separation_m": 15,
       "feature_quality": {
         "preferred": [
           "building_corner", "path_junction", "fence_corner",

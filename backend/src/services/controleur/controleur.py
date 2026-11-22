@@ -332,20 +332,32 @@ class ControleurSprint:
         return issues
 
     def _check_c02_too_close(self, controls: List[Dict]) -> List[ControleurIssue]:
-        """C02 — Postes consécutifs trop proches."""
-        min_dist = self.rules.get("control_placement", {}).get("min_separation_m", 30)
+        """C02 — Distance minimale entre postes : toutes les paires de type 'control'."""
+        default_min = 15 if self.circuit_type == "sprint" else 30
+        min_dist = self.rules.get("control_placement", {}).get("min_separation_m", default_min)
         issues = []
-        for i in range(len(controls) - 1):
-            a, b = controls[i], controls[i + 1]
-            dist = _haversine_m(a["lat"], a["lng"], b["lat"], b["lng"])
-            if dist < min_dist:
-                issues.append(ControleurIssue(
-                    code="C02", severity="ERROR",
-                    control_index=i + 1, leg_from=i, leg_to=i + 1,
-                    message=f"Postes {i + 1}→{i + 2} trop proches ({dist:.0f}m < {min_dist}m minimum).",
-                    suggestion=f"Éloigner le poste {i + 2} d'au moins {min_dist - dist:.0f}m supplémentaires.",
-                    rule_reference="ISSprOM 2019 §6.1"
-                ))
+        ctrl_only = [c for c in controls if c.get("type") == "control"]
+        for i in range(len(ctrl_only)):
+            for j in range(i + 1, len(ctrl_only)):
+                a, b = ctrl_only[i], ctrl_only[j]
+                dist = _haversine_m(a["lat"], a["lng"], b["lat"], b["lng"])
+                if dist < min_dist:
+                    ord_a = a.get("order", i + 1)
+                    ord_b = b.get("order", j + 1)
+                    issues.append(ControleurIssue(
+                        code="C02", severity="ERROR",
+                        control_index=j, leg_from=i, leg_to=j,
+                        message=(
+                            f"Postes {ord_a} et {ord_b} trop proches ({dist:.0f}m < {min_dist}m minimum)."
+                        ),
+                        suggestion=(
+                            f"Éloigner le poste {ord_b} d'au moins {min_dist - dist:.0f}m supplémentaires."
+                        ),
+                        rule_reference=(
+                            "FFCO, Règles techniques et de sécurité en Course d'Orientation, éd. mai 2025, "
+                            "\"Distance minimale entre les postes\", p. 9/12"
+                        ),
+                    ))
         return issues
 
     def _check_c03_leg_too_long(self, controls: List[Dict]) -> List[ControleurIssue]:

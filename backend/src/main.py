@@ -4097,7 +4097,7 @@ def _sprint_impl(task_id: str, body: dict) -> None:
             from src.services.learning.ocad_pipeline import fetch_ocad_forbidden_zones as _fetch_fz
             _ocad_fz = _fetch_fz(map_id, timeout=10)
             if _ocad_fz:
-                oob_polygons = _ocad_fz  # remplace les zones frontend (plus précis)
+                oob_polygons = list(forbidden_zones) + list(_ocad_fz)
                 ocad_oob_fetched = True
                 print(f"{_tag} [OK] OCAD forbidden zones: {len(oob_polygons)} polygones (vecteurs)", flush=True)
         except Exception as _fz_err:
@@ -4118,15 +4118,12 @@ def _sprint_impl(task_id: str, body: dict) -> None:
             if not ocad_oob_fetched:
                 oob_polygons = oob_polygons + (osm_result.get("oob_polygons") or [])
 
-            # Fusion OCAD + OSM : dédupliquer les points trop proches (~10m ≈ 0.00009°)
-            DEDUP_THRESH = 0.00009
-            merged = list(candidate_points)
-            for ocp in osm_candidates:
-                ox, oy = ocp.get("x", 0), ocp.get("y", 0)
-                if not any(abs(p.get("x",0)-ox) < DEDUP_THRESH and abs(p.get("y",0)-oy) < DEDUP_THRESH
-                           for p in merged):
-                    merged.append(ocp)
-            candidate_points = merged[:800]
+            # Fusion OCAD + OSM : filtre OOB et déduplication
+            from src.services.generation.candidate_merge import merge_candidates as _merge_cands
+            candidate_points = _merge_cands(
+                candidate_points, osm_candidates, oob_polygons,
+                dedup_deg=0.00009, limit=800,
+            )
 
             # Sauvegarde disque pour profiling Mode B (chargée par scripts/profile_ga.py)
             try:

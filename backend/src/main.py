@@ -4941,7 +4941,14 @@ def _sprint_impl(task_id: str, body: dict) -> None:
 def _run_sprint_task(task_id: str, body: dict) -> None:
     """Wrapper try/except pour _sprint_impl — exécuté dans ThreadPoolExecutor."""
     try:
-        _sprint_impl(task_id, body)
+        result = _sprint_impl(task_id, body)
+        if isinstance(result, dict) and result.get("error"):
+            _sprint_tasks[task_id] = {"status": "error", "result": result}
+        elif _sprint_tasks.get(task_id, {}).get("status") == "processing":
+            _sprint_tasks[task_id] = {
+                "status": "error",
+                "result": {"error": "Fin de traitement sans résultat.", "dialogue": []},
+            }
     except Exception as _exc:
         _sprint_tasks[task_id] = {
             "status": "error",

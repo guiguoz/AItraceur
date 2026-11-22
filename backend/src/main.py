@@ -185,9 +185,10 @@ def startup_event():
     print("[OK] Router /contribute charge")
 
     # Vérification et téléchargement automatique du modèle ML (thread daemon)
-    import threading
-    from src.services.learning.model_updater import check_and_download
-    threading.Thread(target=check_and_download, daemon=True, name="ml-model-updater").start()
+    if settings.AITRACEUR_ONLINE:
+        import threading
+        from src.services.learning.model_updater import check_and_download
+        threading.Thread(target=check_and_download, daemon=True, name="ml-model-updater").start()
     _purge_old_heatmap_caches()
 
 
@@ -2136,6 +2137,12 @@ def _circuit_impl(body: dict) -> dict:
     forbidden_zones_polygons = list(body.get("forbidden_zones_polygons") or [])
     required_controls_raw = body.get("required_controls") or []
     candidate_points = list(body.get("candidate_points") or [])
+
+    if not settings.AITRACEUR_ONLINE and not candidate_points:
+        return {
+            "error": "Génération hors ligne : chargez une carte OCAD, ou activez le mode en ligne (AITRACEUR_ONLINE=1) pour utiliser OpenStreetMap.",
+        }
+
     _seg_cache_id = body.get("segment_cache_id")
     _seg_index_circuit = _seg_index_cache.get(_seg_cache_id) if _seg_cache_id else None
     _raw_features = list(body.get("ocad_geojson_features") or [])
@@ -4037,6 +4044,13 @@ def _sprint_impl(task_id: str, body: dict) -> None:
     technical_level = body.get("technical_level", "TD2")
     max_iterations = min(int(body.get("max_iterations", 8)), 8)
     candidate_points = body.get("candidate_points", [])
+
+    if not settings.AITRACEUR_ONLINE and not candidate_points:
+        return {
+            "error": "Génération hors ligne : chargez une carte OCAD, ou activez le mode en ligne (AITRACEUR_ONLINE=1) pour utiliser OpenStreetMap.",
+            "dialogue": [],
+        }
+
     forbidden_zones = body.get("forbidden_zones_polygons", [])
     start_position = body.get("start_position", None)
     _ep_sprint = body.get("end_position")

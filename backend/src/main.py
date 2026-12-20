@@ -49,7 +49,6 @@ from src.services.knowledge_base import (
     AIAssistant,
     RAGBuilder,
     DocumentLoader,
-    LiveloxScraper,
     VikazimutScraper,
     OfficialDocuments,
     KnowledgeChunk,
@@ -1688,55 +1687,6 @@ def get_official_documents():
     return {
         "iof": docs.get("IOF_DOCUMENTS", {}),
         "ffco": docs.get("FFCO_DOCUMENTS", {}),
-    }
-
-
-@app.post(
-    "/api/v1/knowledge/load-livelox",
-    summary="Charge un événement Livelox",
-    description="Récupère et indexe un événement Livelox",
-)
-def load_livelox_event(
-    event_id: str,
-    index: bool = True,
-):
-    """Charge un événement Livelox."""
-    scraper = LiveloxScraper()
-    event = scraper.get_event(event_id)
-
-    if not event:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Événement {event_id} non trouvé",
-        )
-
-    # Indexer si demandé
-    if index:
-        assistant = get_assistant()
-        if assistant.rag:
-            # Exporter en texte
-            from src.services.knowledge_base.scrapers.livelox import (
-                export_event_to_text,
-            )
-
-            text = export_event_to_text(event)
-
-            chunk = KnowledgeChunk(
-                chunk_id=f"livelox_{event_id}",
-                content=text,
-                source=event.url or f"livelox:{event_id}",
-                source_type="livelox",
-                metadata={"event_id": event_id},
-            )
-            assistant.rag.add_chunk(chunk)
-
-    return {
-        "event_id": event.livelox_id,
-        "name": event.name,
-        "date": event.date,
-        "club": event.club,
-        "courses": event.courses,
-        "indexed": index,
     }
 
 

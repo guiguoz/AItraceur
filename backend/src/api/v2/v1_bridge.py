@@ -302,20 +302,24 @@ def _line_role_to_v1_code(sem) -> int | None:
 
 
 def _filter_in_forbidden(candidates: list[dict], forbidden_geoms, pkg) -> list[dict]:
-    """Retire les candidats situés dans une zone interdite/infranchissable."""
-    if not forbidden_geoms:
+    """Retire les candidats situés strictement à l'intérieur d'une zone interdite."""
+    if not forbidden_geoms or not pkg.georef.georeferenced or pkg.georef.epsg is None:
         return candidates
     try:
-        import shapely.ops as ops
-        import shapely.geometry as sg
-        union = ops.unary_union([g for g in forbidden_geoms if g and not g.is_empty])
+        from pyproj import Transformer
+        from shapely.geometry import Point
+        from shapely.ops import unary_union
+        union = unary_union([g for g in forbidden_geoms if g and not g.is_empty])
+        # Réduire de 1 cm pour ne pas filtrer les points exactement sur la frontière
+        # (la reprojection pyproj introduit des erreurs d'arrondi qui peuvent décaler un
+        # point de frontière vers l'intérieur d'une fraction de millimètre).
+        union_strict = union.buffer(-0.01)
+        t = Transformer.from_crs("EPSG:4326", f"EPSG:{pkg.georef.epsg}", always_xy=True)
         result = []
         for c in candidates:
-            # Reprojeter en Lambert-93 pour le test spatial
-            # Les candidats sont en WGS84 (lng, lat) → il faudrait inverser la projection
-            # Version simplifiée : on ne filtre pas ici (filtrage WGS84 non exact)
-            # La phase 3 remplacera cette logique
-            result.append(c)
+            px, py = t.transform(c["x"], c["y"])
+            if not union_strict.contains(Point(px, py)):
+                result.append(c)
         return result
     except Exception:
         return candidates

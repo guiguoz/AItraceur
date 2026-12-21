@@ -1273,5 +1273,17 @@
     "site": "extremite",
     "source": "ISSprOM 2019",
     "speed": "V3"
+  },
+  "709/A": {
+    "cross_penalty_s": 0.0,
+    "family": "interdit",
+    "flags": [],
+    "label_fr": "zone hors limites",
+    "line": null,
+    "obviousness": null,
+    "passability": "interdit",
+    "site": null,
+    "source": "ISSprOM 2019",
+    "speed": null
   }
 }

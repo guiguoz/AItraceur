@@ -4069,7 +4069,8 @@ def _sprint_impl(task_id: str, body: dict) -> None:
     ocad_oob_fetched = False  # True si zones OOB récupérées depuis vecteurs OCAD
 
     # ── Étape 1a : Zones OOB depuis vecteurs OCAD (priorité sur bâtiments OSM) ─
-    if map_id:
+    # Skippé si zones_source == "registry" : les zones viennent déjà du registre v2.
+    if map_id and body.get("zones_source") != "registry":
         try:
             from src.services.learning.ocad_pipeline import fetch_ocad_forbidden_zones as _fetch_fz
             _ocad_fz = _fetch_fz(map_id, timeout=10)

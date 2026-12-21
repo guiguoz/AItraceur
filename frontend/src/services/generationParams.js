@@ -2,9 +2,13 @@
  * buildGenerationParams — construit les objets de paramètres pour les deux
  * modes de génération (forêt et sprint) à partir des états App courants.
  *
- * @returns {{ forestParams: object, sprintParams: object }}
+ * Quand mapIdV2 est fourni, les candidats et zones interdites sont récupérés
+ * depuis le registre v2 (GET /api/v2/maps/{id}/v1-inputs) et zones_source est
+ * positionné à "registry" pour que _sprint_impl ignore fetch_ocad_forbidden_zones.
+ *
+ * @returns {Promise<{ forestParams: object, sprintParams: object }>}
  */
-export function buildGenerationParams({
+export async function buildGenerationParams({
   circuit,
   circuitParams,
   bbox,
@@ -20,13 +24,32 @@ export function buildGenerationParams({
   ocadScale = null,
   competitionMode = false,
   getAllExistingControls = () => [],
+  mapIdV2 = null,
+  _getV1InputsFn = null,
 }) {
+  // Récupérer les entrées v2 si un mapIdV2 est fourni
+  let v2Inputs = null
+  if (mapIdV2) {
+    try {
+      const fn = _getV1InputsFn ?? (await import('./apiV2.js')).getV1Inputs
+      v2Inputs = await fn(mapIdV2)
+    } catch (e) {
+      console.error('[v2-inputs] échec récupération entrées v2 :', e)
+    }
+  }
+
+  const effectiveCandidates  = v2Inputs ? v2Inputs.candidate_points       : candidatePoints
+  const effectiveForbidden   = v2Inputs ? v2Inputs.forbidden_zones_polygons : oobZones
+  const effectiveLineFeatures = v2Inputs ? v2Inputs.line_features           : ocadLineFeatures
+
   const startControl  = circuit.controls.find(c => c.type === 'start')
   const finishControl = circuit.controls.find(c => c.type === 'finish')
 
   const ocadMapFields = ocadMapId && ocadBounds
     ? { map_id: ocadMapId, ocad_sw: ocadBounds.southWest, ocad_ne: ocadBounds.northEast }
     : {}
+
+  const zonesSourceField = v2Inputs ? { zones_source: 'registry' } : {}
 
   const forestParams = {
     bounding_box:    bbox,
@@ -38,15 +61,16 @@ export function buildGenerationParams({
     ...(mapContext   && { map_context: mapContext }),
     ...(startControl  && { start_position: [startControl.lng,  startControl.lat]  }),
     ...(finishControl && { end_position:   [finishControl.lng, finishControl.lat] }),
-    forbidden_zones_polygons: oobZones,
+    forbidden_zones_polygons: effectiveForbidden,
     required_controls: circuit.controls
       .filter(c => c.type === 'control')
       .map(c => ({ lat: c.lat, lng: c.lng })),
-    candidate_points:    candidatePoints.slice(0, 600),
+    candidate_points:    effectiveCandidates.slice(0, 600),
     ...(segmentCacheId ? { segment_cache_id: segmentCacheId } : {}),
-    ocad_geojson_features: ocadLineFeatures,
+    ocad_geojson_features: effectiveLineFeatures,
     ...ocadMapFields,
     ...(ocadScale != null ? { map_scale: ocadScale } : {}),
+    ...zonesSourceField,
   }
 
   const sprintParams = {
@@ -54,10 +78,10 @@ export function buildGenerationParams({
     ...circuitParams,
     ...(startControl  && { start_position: [startControl.lng,  startControl.lat]  }),
     ...(finishControl && { end_position:   [finishControl.lng, finishControl.lat] }),
-    forbidden_zones_polygons: oobZones,
-    candidate_points:    candidatePoints.slice(0, 600),
+    forbidden_zones_polygons: effectiveForbidden,
+    candidate_points:    effectiveCandidates.slice(0, 600),
     ...(segmentCacheId ? { segment_cache_id: segmentCacheId } : {}),
-    ocad_geojson_features: ocadLineFeatures,
+    ocad_geojson_features: effectiveLineFeatures,
     existing_controls: competitionMode
       ? getAllExistingControls().map(c => ({ lat: c.lat, lng: c.lng, circuitName: c.circuitName }))
       : [],
@@ -66,6 +90,7 @@ export function buildGenerationParams({
       : detectedMode ? { force_mode: detectedMode } : {}),
     ...ocadMapFields,
     ...(ocadScale != null ? { map_scale: ocadScale } : {}),
+    ...zonesSourceField,
   }
 
   return { forestParams, sprintParams }

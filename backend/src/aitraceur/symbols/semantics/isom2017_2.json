@@ -1477,5 +1477,17 @@
     "site": "extremite",
     "source": "ISOM 2017-2",
     "speed": "V3"
+  },
+  "709/A": {
+    "cross_penalty_s": 0.0,
+    "family": "interdit",
+    "flags": [],
+    "label_fr": "zone hors limites",
+    "line": null,
+    "obviousness": null,
+    "passability": "interdit",
+    "site": null,
+    "source": "ISOM 2017-2",
+    "speed": null
   }
 }

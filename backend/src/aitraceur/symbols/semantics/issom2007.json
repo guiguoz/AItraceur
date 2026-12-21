@@ -1239,5 +1239,17 @@
     "site": "ponctuel",
     "source": "ISSprOM 2019",
     "speed": null
+  },
+  "709/A": {
+    "cross_penalty_s": 0.0,
+    "family": "interdit",
+    "flags": [],
+    "label_fr": "zone hors limites (ISSOM 2007)",
+    "line": null,
+    "obviousness": null,
+    "passability": "interdit",
+    "site": null,
+    "source": "ISSOM 2007",
+    "speed": null
   }
 }

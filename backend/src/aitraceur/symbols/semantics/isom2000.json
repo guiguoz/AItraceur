@@ -1337,5 +1337,17 @@
     "site": "ponctuel",
     "source": "ISOM 2017-2",
     "speed": null
+  },
+  "709/A": {
+    "cross_penalty_s": 0.0,
+    "family": "interdit",
+    "flags": [],
+    "label_fr": "zone hors limites",
+    "line": null,
+    "obviousness": null,
+    "passability": "interdit",
+    "site": null,
+    "source": "ISOM 2000",
+    "speed": null
   }
 }

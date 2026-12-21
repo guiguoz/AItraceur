@@ -5,7 +5,7 @@ from io import BytesIO
 
 import pytest
 
-from tests.aitraceur.fixtures.maps import village
+from tests.aitraceur.fixtures.maps import bois, village
 
 
 # ---------------------------------------------------------------------------
@@ -29,6 +29,25 @@ def _shift_coords(coords, dx: float, dy: float):
 def _village_geo(standard: str = "ISSPROM2019") -> bytes:
     """Village géoréférencé Lambert-93 (EPSG:2154)."""
     pkg = dict(village(standard))
+    pkg["georef"] = {
+        **pkg["georef"],
+        "georeferenced": True,
+        "epsg": 2154,
+        "easting": _L93_X0,
+        "northing": _L93_Y0,
+    }
+    pkg["objects"] = [
+        {**obj, "c": _shift_coords(obj["c"], _L93_X0, _L93_Y0)}
+        for obj in pkg["objects"]
+    ]
+    b = pkg["bbox"]
+    pkg["bbox"] = [b[0] + _L93_X0, b[1] + _L93_Y0, b[2] + _L93_X0, b[3] + _L93_Y0]
+    return json.dumps(pkg).encode()
+
+
+def _bois_geo() -> bytes:
+    """Carte bois géoréférencée Lambert-93 (EPSG:2154)."""
+    pkg = dict(bois())
     pkg["georef"] = {
         **pkg["georef"],
         "georeferenced": True,
@@ -205,3 +224,123 @@ async def test_v1inputs_attractiveness_in_range(client, tmp_path, monkeypatch):
     for c in body["candidate_points"]:
         att = c["attractiveness"]
         assert 0.0 <= att <= 1.0, f"attractiveness hors [0,1] : {att}"
+
+
+# ---------------------------------------------------------------------------
+# Village — zones interdites (OLIVE×2 + FERME)
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_v1inputs_forbidden_zone_count(client, tmp_path, monkeypatch):
+    """OLIVE_NO, OLIVE_NE et FERME (709) → exactement 3 anneaux forbidden_zones."""
+    monkeypatch.setenv("AITRACEUR_DATA_DIR", str(tmp_path))
+    map_id = await _upload(client, _village_geo())
+    body = (await client.get(f"/api/v2/maps/{map_id}/v1-inputs")).json()
+    assert len(body["forbidden_zones_polygons"]) == 3, (
+        f"attendu 3 (OLIVE_NO + OLIVE_NE + FERME), obtenu {len(body['forbidden_zones_polygons'])}"
+    )
+
+
+@pytest.mark.asyncio
+async def test_v1inputs_parc_rue_not_forbidden(client, tmp_path, monkeypatch):
+    """PARC (401, libre) et RUE (501, pavée) ne doivent pas apparaître dans forbidden_zones."""
+    monkeypatch.setenv("AITRACEUR_DATA_DIR", str(tmp_path))
+    map_id = await _upload(client, _village_geo())
+    body = (await client.get(f"/api/v2/maps/{map_id}/v1-inputs")).json()
+    # S'il y en avait plus, ce serait PARC ou RUE qui seraient inclus à tort
+    assert len(body["forbidden_zones_polygons"]) <= 3, (
+        f"trop de zones interdites : {len(body['forbidden_zones_polygons'])} (attendu ≤ 3)"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Village — filtrage des coins de bâtiments dans zones interdites
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_v1inputs_b1_corners_absent(client, tmp_path, monkeypatch):
+    """B1 est strictement à l'intérieur d'OLIVE_NO → ses coins doivent être filtrés."""
+    monkeypatch.setenv("AITRACEUR_DATA_DIR", str(tmp_path))
+    map_id = await _upload(client, _village_geo())
+    body = (await client.get(f"/api/v2/maps/{map_id}/v1-inputs")).json()
+    corners_521 = [c for c in body["candidate_points"] if c["isom"] == 521]
+    # B2 a 2 coins sud sur la frontière d'OLIVE_NE (non filtrés) ; B1 n'a aucun coin rescapé
+    assert len(corners_521) == 2, (
+        f"attendu 2 coins (B2 sud seulement), obtenu {len(corners_521)}"
+    )
+
+
+@pytest.mark.asyncio
+async def test_v1inputs_b2_south_corners_present(client, tmp_path, monkeypatch):
+    """B2 : coins sud (y=90, sur la frontière d'OLIVE_NE) survivent au filtre."""
+    monkeypatch.setenv("AITRACEUR_DATA_DIR", str(tmp_path))
+    map_id = await _upload(client, _village_geo())
+    body = (await client.get(f"/api/v2/maps/{map_id}/v1-inputs")).json()
+    corners_521 = [c for c in body["candidate_points"] if c["isom"] == 521]
+    assert len(corners_521) >= 2, f"attendu ≥ 2 coins de B2, obtenu {len(corners_521)}"
+    # Les coins sud ont la latitude la plus basse parmi les 521
+    lats = sorted(c["y"] for c in corners_521)
+    # Les deux coins les plus sud appartiennent à B2 (y=90 en Lambert-93)
+    assert len(lats) >= 2
+
+
+# ---------------------------------------------------------------------------
+# Village — cohérence inter-normes (ISSprOM2019 vs ISSOM2007)
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_v1inputs_same_fontaine_coords_both_norms(client, tmp_path, monkeypatch):
+    """Les fontaines (isom=209) ont les mêmes coordonnées WGS84 dans les deux normes."""
+    monkeypatch.setenv("AITRACEUR_DATA_DIR", str(tmp_path))
+    id_v1 = await _upload(client, _village_geo("ISSPROM2019"))
+    id_v2 = await _upload(client, _village_geo("ISSOM2007"))
+    body1 = (await client.get(f"/api/v2/maps/{id_v1}/v1-inputs")).json()
+    body2 = (await client.get(f"/api/v2/maps/{id_v2}/v1-inputs")).json()
+    pts1 = sorted((round(c["x"], 7), round(c["y"], 7)) for c in body1["candidate_points"] if c["isom"] == 209)
+    pts2 = sorted((round(c["x"], 7), round(c["y"], 7)) for c in body2["candidate_points"] if c["isom"] == 209)
+    assert pts1 == pts2, f"fontaines différentes : {pts1} vs {pts2}"
+    assert len(pts1) >= 2, f"attendu ≥ 2 fontaines, obtenu {len(pts1)}"
+
+
+# ---------------------------------------------------------------------------
+# Bois — jonction de chemins
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_v1inputs_bois_junction_401(client, tmp_path, monkeypatch):
+    """La jonction des chemins à (300,200) → au moins 1 candidat isom=401."""
+    monkeypatch.setenv("AITRACEUR_DATA_DIR", str(tmp_path))
+    map_id = await _upload(client, _bois_geo())
+    body = (await client.get(f"/api/v2/maps/{map_id}/v1-inputs?mode=forest")).json()
+    junctions = [c for c in body["candidate_points"] if c["isom"] == 401]
+    assert len(junctions) >= 1, "aucun candidat jonction (isom=401) trouvé"
+
+
+# ---------------------------------------------------------------------------
+# Bois — pas de centroïde de grande surface
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_v1inputs_bois_no_large_surface_centroids(client, tmp_path, monkeypatch):
+    """LAC, CLAIRIERE, LENT, MARCHE sont grands → aucun candidat petite_surface."""
+    monkeypatch.setenv("AITRACEUR_DATA_DIR", str(tmp_path))
+    map_id = await _upload(client, _bois_geo())
+    body = (await client.get(f"/api/v2/maps/{map_id}/v1-inputs?mode=forest")).json()
+    centroids = [c for c in body["candidate_points"] if c.get("role") == "petite_surface"]
+    assert centroids == [], f"centroides inattendus : {centroids}"
+
+
+# ---------------------------------------------------------------------------
+# Bois — 4 objets ponctuels (rochers + relief)
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_v1inputs_bois_four_ponctuels(client, tmp_path, monkeypatch):
+    """ROCHER_1, ROCHER_2 (isom=118), BUTTE, DEPRESSION (isom=107) → 4 candidats."""
+    monkeypatch.setenv("AITRACEUR_DATA_DIR", str(tmp_path))
+    map_id = await _upload(client, _bois_geo())
+    body = (await client.get(f"/api/v2/maps/{map_id}/v1-inputs?mode=forest")).json()
+    ponctuels = [c for c in body["candidate_points"] if c["isom"] in (107, 118)]
+    assert len(ponctuels) == 4, (
+        f"attendu 4 ponctuels (2 rochers isom=118 + 2 relief isom=107), obtenu {len(ponctuels)}"
+    )

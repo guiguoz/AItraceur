@@ -1,17 +1,14 @@
 /**
- * Test d'architecture (étape 2.9) — aucun fichier v2 de frontend/src
+ * Test d'architecture (étape 2.9) — aucun fichier de frontend/src
  * ne hardcode des tables de numéros de symboles ISOM.
  *
  * Règle : dans frontend/src (hors __tests__/), aucun fichier ne doit contenir
  * « new Set([ » suivi de trois nombres ou plus compris entre 100 et 799.
- *
- * Exception explicite : App.jsx appartient au moteur v1 (cleanup différé à l'étape 2.10).
  */
 
 import { describe, it, expect } from "vitest";
 
-// Fichiers v1 explicitement exclus — cleanup différé à l'étape 2.10
-const V1_LAYER_EXCLUSIONS = new Set(["App.jsx"]);
+const V1_LAYER_EXCLUSIONS = new Set();
 
 /**
  * Cherche les occurrences de new Set([ contenant ≥ 3 entiers entre 100 et 799.

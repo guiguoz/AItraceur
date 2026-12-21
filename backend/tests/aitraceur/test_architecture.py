@@ -94,6 +94,67 @@ def test_no_global_random() -> None:
     assert not violations, "Appels aléatoires globaux détectés :\n" + "\n".join(violations)
 
 
+def test_no_symbol_tables_outside_registry() -> None:
+    """Dans src/aitraceur/ (hors symbols/) et src/api/v2/ (hors v1_bridge.py),
+    aucun container (Set/List/Tuple/Dict) ne contient ≥ 3 entiers en [100, 799].
+
+    Ces tables indiqueraient des numéros de symboles ISOM hardcodés hors du registre.
+    """
+    API_V2 = AITRACEUR_SRC.parent / "api" / "v2"
+    SYMBOLS_DIR = AITRACEUR_SRC / "symbols"
+    V1_BRIDGE = API_V2 / "v1_bridge.py"
+
+    def _sym_ints_in_container(node) -> list[int]:
+        if isinstance(node, (ast.Set, ast.List, ast.Tuple)):
+            elts = node.elts
+        elif isinstance(node, ast.Dict):
+            elts = [k for k in node.keys if k is not None]
+        else:
+            return []
+        return [
+            e.value for e in elts
+            if isinstance(e, ast.Constant) and isinstance(e.value, int)
+            and 100 <= e.value <= 799
+        ]
+
+    violations: list[str] = []
+
+    files_to_check: list[Path] = []
+    # src/aitraceur/ hors symbols/
+    for f in AITRACEUR_SRC.rglob("*.py"):
+        if any(p == "__pycache__" for p in f.parts):
+            continue
+        if f.is_relative_to(SYMBOLS_DIR):
+            continue
+        files_to_check.append(f)
+    # src/api/v2/ hors v1_bridge.py
+    if API_V2.exists():
+        for f in API_V2.rglob("*.py"):
+            if any(p == "__pycache__" for p in f.parts):
+                continue
+            if f == V1_BRIDGE:
+                continue
+            files_to_check.append(f)
+
+    for py_file in files_to_check:
+        try:
+            tree = ast.parse(py_file.read_text(encoding="utf-8", errors="replace"))
+        except SyntaxError:
+            continue
+        for node in ast.walk(tree):
+            sym_ints = _sym_ints_in_container(node)
+            if len(sym_ints) >= 3:
+                rel = py_file.relative_to(AITRACEUR_SRC.parent.parent)
+                violations.append(
+                    f"{rel}:{getattr(node, 'lineno', '?')} — "
+                    f"table de {len(sym_ints)} entiers [100-799] : {sym_ints[:6]}"
+                )
+    assert not violations, (
+        "Numéros de symboles ISOM hardcodés hors du registre :\n"
+        + "\n".join(violations)
+    )
+
+
 def test_no_silent_except() -> None:
     """Aucun bloc except dont le corps est uniquement pass dans src/aitraceur/."""
     violations: list[str] = []

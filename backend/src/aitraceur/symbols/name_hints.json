@@ -1,0 +1,117 @@
+[
+  {
+    "order": 1,
+    "patterns_fr": "interdit|d[eé]fendu|priv[ée]e?|hors.?limite|acc[eè]s.*interdit",
+    "patterns_en": "out.?of.?bounds|shall not be entered|forbidden|private",
+    "role": "interdit",
+    "auto": true,
+    "_note": "Prudence : appliqué d'office"
+  },
+  {
+    "order": 2,
+    "patterns_fr": "infranchissable",
+    "patterns_en": "impassable|uncrossable",
+    "role": "infranchissable",
+    "auto": true
+  },
+  {
+    "order": 3,
+    "patterns_fr": "b[aâ]timent|maison|construction",
+    "patterns_en": "building|house",
+    "role": "batiment",
+    "auto": false
+  },
+  {
+    "order": 4,
+    "patterns_fr": "auvent|pr[ée]au|passage couvert",
+    "patterns_en": "canopy",
+    "role": "auvent",
+    "auto": false
+  },
+  {
+    "order": 5,
+    "patterns_fr": "pav[ée]e?|goudron|bitume|rev[êe]tu",
+    "patterns_en": "paved|tarmac|asphalt",
+    "role": "zone_pavee",
+    "auto": false
+  },
+  {
+    "order": 6,
+    "patterns_fr": "peu visible|peu net",
+    "patterns_en": "less distinct|indistinct",
+    "role": "chemin_peu_visible",
+    "auto": false
+  },
+  {
+    "order": 7,
+    "patterns_fr": "route|chemin|sentier|piste",
+    "patterns_en": "road|track|path",
+    "role": "chemin_net",
+    "auto": false
+  },
+  {
+    "order": 8,
+    "patterns_fr": "cl[oô]ture|mur|grillage|palissade",
+    "patterns_en": "fence|wall|railing",
+    "role": "ligne_nette",
+    "auto": false
+  },
+  {
+    "order": 9,
+    "patterns_fr": "limite|lisi[èe]re|foss[ée]|layon",
+    "patterns_en": "boundary|ditch|ride",
+    "role": "ligne_peu_nette",
+    "auto": false
+  },
+  {
+    "order": 10,
+    "patterns_fr": "d[ée]couv|pelouse|prairie|pr[ée]\\b",
+    "patterns_en": "open land|lawn|meadow",
+    "role": "vegetation_V1",
+    "auto": false
+  },
+  {
+    "order": 11,
+    "patterns_fr": "course ralentie|course lente|lente?",
+    "patterns_en": "slow running",
+    "role": "vegetation_V3",
+    "auto": false
+  },
+  {
+    "order": 12,
+    "patterns_fr": "marche",
+    "patterns_en": "walk|difficult to run",
+    "role": "vegetation_V4",
+    "auto": false
+  },
+  {
+    "order": 13,
+    "patterns_fr": "progression difficil|lutte|combat|imp[eé]n[eé]trable",
+    "patterns_en": "fight|very difficult|impenetrable",
+    "role": "vegetation_V5",
+    "auto": false
+  },
+  {
+    "order": 14,
+    "patterns_fr": "courbe",
+    "patterns_en": "contour|form line",
+    "role": "courbe_de_niveau",
+    "auto": false
+  },
+  {
+    "order": 15,
+    "patterns_fr": "multi.?niveau|plusieurs niveaux|souterrain|tunnel|passerelle",
+    "patterns_en": "multilevel|underpass|tunnel",
+    "role": "flag:multi_niveaux",
+    "auto": true,
+    "_note": "Drapeau : s'ajoute au rôle existant"
+  },
+  {
+    "order": 16,
+    "patterns_fr": "circulation",
+    "patterns_en": "heavy traffic",
+    "role": "flag:circulation",
+    "auto": true,
+    "_note": "Drapeau : s'ajoute au rôle existant"
+  }
+]

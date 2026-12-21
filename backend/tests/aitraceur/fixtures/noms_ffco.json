@@ -1,0 +1,51 @@
+{
+  "_credit": "Noms réels relevés par lidar-o (Ovector), scripts/mappings/ffco_fr.yaml et isom_fr.yaml",
+  "_licence": "mêmes que le dépôt Ovector (source interne Vikazim)",
+  "noms": [
+    {
+      "name": "Terrain boisé,course ralentie",
+      "expected_group": "vegetation",
+      "note": "ffco_fr.yaml veg_406, OCAD truncated"
+    },
+    {
+      "name": "Zone découv.+ arbres dispersés",
+      "expected_group": "vegetation",
+      "note": "ffco_fr.yaml scattered_trees (Airelles)"
+    },
+    {
+      "name": "Végétation, progression difficil",
+      "expected_group": "vegetation",
+      "note": "ffco_fr.yaml veg_410, OCAD truncated at 32 chars"
+    },
+    {
+      "name": "Terrain découvert encombré avec",
+      "expected_group": "vegetation",
+      "note": "ffco_fr.yaml open_terrain (Grimbosq), truncated"
+    },
+    {
+      "name": "Végétation, marche",
+      "expected_group": "vegetation",
+      "note": "isom_fr.yaml 408"
+    },
+    {
+      "name": "Végétation impénétrable",
+      "expected_group": "vegetation",
+      "note": "isom_fr.yaml 410 alternate name — V5 franchissable en ISOM"
+    },
+    {
+      "name": "Terrain découvert",
+      "expected_group": "vegetation",
+      "note": "ffco_fr.yaml open_terrain"
+    },
+    {
+      "name": "Végétation : course lente",
+      "expected_group": "vegetation",
+      "note": "isom_fr.yaml 406"
+    },
+    {
+      "name": "Végétation : combat",
+      "expected_group": "vegetation",
+      "note": "isom_fr.yaml 410"
+    }
+  ]
+}

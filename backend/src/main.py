@@ -162,6 +162,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# API v2 — cartes et symboles (enregistrement au niveau module pour les tests)
+from src.api.v2.maps import router as _maps_v2_router
+app.include_router(_maps_v2_router)
+
 
 # =============================================
 # Événements de démarrage/arrêt
@@ -182,6 +186,11 @@ def startup_event():
     from src.api.contribute import router as contribute_router
     app.include_router(contribute_router, prefix="/api/v1", tags=["Collecte ML"])
     print("[OK] Router /contribute charge")
+
+    # Router API v2 — cartes et symboles
+    from src.api.v2.maps import router as maps_v2_router
+    app.include_router(maps_v2_router)
+    print("[OK] Router /api/v2/maps charge")
 
     # Vérification et téléchargement automatique du modèle ML (thread daemon)
     if settings.AITRACEUR_ONLINE:

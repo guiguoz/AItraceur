@@ -11,7 +11,12 @@ from httpx import AsyncClient, ASGITransport
 import sys
 import os
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_backend = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, _backend)
+# Ajouter backend/src/ pour imports directs aitraceur.* et api.*
+_src = os.path.join(_backend, "src")
+if _src not in sys.path:
+    sys.path.insert(0, _src)
 
 # Importer les modèles avant tout pour qu'ils s'enregistrent dans Base.metadata
 import src.models.circuit  # noqa: F401

@@ -1,0 +1,85 @@
+"""
+Stockage des paquets de carte v2.
+
+Arborescence :
+  {DATA_DIR}/maps/{map_id}/
+    map_package.json.gz
+    symbol_overrides.json
+    forced_standard.txt
+  {DATA_DIR}/symbol_library.json   # corrections réutilisables, clé "nom|type"
+"""
+
+from __future__ import annotations
+
+import gzip
+import json
+import os
+from pathlib import Path
+
+_DEFAULT_DATA_DIR = Path(__file__).parent.parent.parent.parent / "data" / "local"
+
+
+def _data_dir() -> Path:
+    env = os.environ.get("AITRACEUR_DATA_DIR")
+    return Path(env) if env else _DEFAULT_DATA_DIR
+
+
+def map_dir(map_id: str) -> Path:
+    return _data_dir() / "maps" / map_id
+
+
+def save_package(map_id: str, pkg_dict: dict) -> None:
+    d = map_dir(map_id)
+    d.mkdir(parents=True, exist_ok=True)
+    gz_data = gzip.compress(json.dumps(pkg_dict).encode())
+    (d / "map_package.json.gz").write_bytes(gz_data)
+
+
+def load_package(map_id: str) -> dict:
+    gz = (map_dir(map_id) / "map_package.json.gz").read_bytes()
+    return json.loads(gzip.decompress(gz))
+
+
+def package_exists(map_id: str) -> bool:
+    return (map_dir(map_id) / "map_package.json.gz").exists()
+
+
+def save_overrides(map_id: str, overrides: dict[str, str]) -> None:
+    d = map_dir(map_id)
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "symbol_overrides.json").write_text(json.dumps(overrides), encoding="utf-8")
+
+
+def load_overrides(map_id: str) -> dict[str, str]:
+    p = map_dir(map_id) / "symbol_overrides.json"
+    if not p.exists():
+        return {}
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+def save_forced_standard(map_id: str, standard: str | None) -> None:
+    p = map_dir(map_id) / "forced_standard.txt"
+    if standard is None:
+        p.unlink(missing_ok=True)
+    else:
+        p.write_text(standard, encoding="utf-8")
+
+
+def load_forced_standard(map_id: str) -> str | None:
+    p = map_dir(map_id) / "forced_standard.txt"
+    if not p.exists():
+        return None
+    return p.read_text(encoding="utf-8").strip() or None
+
+
+def load_symbol_library() -> dict[str, str]:
+    p = _data_dir() / "symbol_library.json"
+    if not p.exists():
+        return {}
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+def save_symbol_library(library: dict[str, str]) -> None:
+    p = _data_dir() / "symbol_library.json"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(library, indent=2), encoding="utf-8")

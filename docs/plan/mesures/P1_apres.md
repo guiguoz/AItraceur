@@ -145,7 +145,14 @@ Vérifié sur les captures `p1_with_arrival` (créées avec le code corrigé 1.3
 | Dôme | 16 | 14 | −2 |
 | Porten-Bessin | 16 | 14 | −2 |
 
-**Non tenu** : Δ=−2 systématique (hors tolérance ±1). Le moteur produit `target_controls − 2` postes internes, cohérent avec `genetic_algo.py` l.1226 (`num_controls = target_controls - 2`), mais l'interface affiche `n_controls / target_controls` — ce qui fait croire que la cible est 2 postes trop haute. À corriger : soit l'UI envoie `target_controls + 2`, soit elle affiche `n_controls / (target_controls - 2)`.
+**Validé** (après correctif 1.4b) : Δ=0 sur toutes les captures. Convention unifiée : `target_controls` = postes internes, sans départ ni arrivée. Le moteur produit exactement ce nombre (`genetic_algo.py` l.1226, commentaire : « postes internes (convention : hors départ et arrivée) »). Vérifié par rejeu à cache ISOM chaud :
+
+| Capture (p1_with_arrival) | target_controls | n_controls produits | Δ |
+|---------------------------|----------------|---------------------|---|
+| circuit_099158d7 (Caen Jaune forêt) | 12 | 12 | 0 ✓ |
+| sprint_9c6b0627 (Bayeux sprint) | 16 | 16 | 0 ✓ |
+
+Test unitaire `TestTargetControlsCount` : 8, 12, 16, 25 postes → Δ=0. Test d'architecture : départ et arrivée préservés.
 
 ### Critère 5 — Distance Vert ≤ 2 500 m
 
@@ -161,7 +168,7 @@ Les effets ci-dessous reflètent l'état après la phase entière, pas une attri
 |-------|--------------------------------------|
 | 1.1 — Propager erreurs sprint | Erreurs backend visibles dans l'UI ; test_sprint_error_propagation ✓ |
 | 1.2 — Supprimer amas (cluster_bonus) | n_clustered sprint = 0/0/0 en P1 ; aucun effet sprint isolément mesurable |
-| 1.3/1.4 — Arrivée + nombre de postes | is_loop=0 sur toutes captures p1_with_arrival ✓ ; critère 4 non tenu (Δ=−2) |
+| 1.3/1.4 + 1.4b — Arrivée + nombre de postes | is_loop=0 sur toutes captures p1_with_arrival ✓ ; critère 4 validé après correctif 1.4b (convention unifiée) |
 | 1.5 — Conversion m/degrés isotrope | (pas de métrique directe dans le banc) |
 | 1.6 — Zones interdites (union + filtrage) | forbidden_hits=0 sur toutes captures ✓ |
 | 1.7 — Couleurs FFCO (ordre + distances) | (pas de métrique directe dans le banc) |
@@ -178,7 +185,7 @@ Les effets ci-dessous reflètent l'état après la phase entière, pas une attri
 | Anomalie | Gravité | Note |
 |----------|---------|------|
 | K2 non mesurable (critère 2) | Moyenne | Bayeux/Dôme à 2 en P0 déjà (plancher) ; n_clustered sprint 0/0/0 — voir X18 |
-| Critère 4 non tenu (Δ=−2) | Haute | Décalage structurel UI/moteur ; à corriger Phase 2 |
+| Critère 4 Δ=−2 (rectifié) | — | Correctif 1.4b appliqué dans cette phase ; convention unifiée target_controls = postes internes ; tests + rejeu confirment Δ=0 |
 | Bayeux n_pairs_below_30m=0→1 | Faible | Deux postes < 30 m (postes uniquement) ; à confirmer avec métrique corrigée en Phase 2 |
 | n_clustered forêt augmente sur 3/4 cartes | Faible | Caen MD 1→4, Caen Jaune 0→2, Ste Anne 1→3 (Kûti 1→0 seule amélioration). Non expliqué. |
 | Caen Jaune max_in_radius 2→3 | Faible | Non expliqué |

@@ -130,3 +130,33 @@ class TestComputeNavContext:
         # Vérifie que la méthode ne plante pas sur des coords quelconques
         result = ga.compute_nav_context(0.0, 0.0, 1.0, 1.0)
         assert set(result.keys()) == self._EXPECTED_KEYS
+
+
+# ---------------------------------------------------------------------------
+# Convention target_controls = postes internes (hors départ et arrivée)
+# Un circuit initialisé avec target_controls=N doit contenir exactement N
+# postes internes, soit N+2 contrôles au total (départ + N + arrivée).
+# ---------------------------------------------------------------------------
+
+class TestTargetControlsCount:
+
+    @pytest.mark.parametrize("n", [8, 12, 16, 25])
+    def test_create_random_circuit_produces_n_internal(self, n):
+        cfg = GenerationConfig(circuit_type="forest", technical_level=3, target_controls=n)
+        ga = GeneticAlgorithm(config=cfg)
+        start = (2.0, 48.0)
+        end = (2.05, 48.05)
+        circuit = ga._create_random_circuit(start, end, forbidden_zones=[])
+        internal = len(circuit.controls) - 2  # hors départ et arrivée
+        assert internal == n, (
+            f"target_controls={n} → {internal} postes internes (attendu {n})"
+        )
+
+    def test_create_random_circuit_start_end_preserved(self):
+        cfg = GenerationConfig(circuit_type="sprint", target_controls=12)
+        ga = GeneticAlgorithm(config=cfg)
+        start = (2.0, 48.0)
+        end = (2.05, 48.05)
+        circuit = ga._create_random_circuit(start, end, forbidden_zones=[])
+        assert circuit.controls[0] == start
+        assert circuit.controls[-1] == end

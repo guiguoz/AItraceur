@@ -55,7 +55,7 @@ class GenerationConfig:
     # Paramètres du circuit cible
     target_length_m: float = 4000  # Longueur cible en mètres
     target_climb_m: float = 200  # D+ cible
-    target_controls: int = 10  # Nombre de postes
+    target_controls: int = 10  # Nombre de postes internes (hors départ et arrivée)
     winning_time_min: float = 30  # Temps gagnant estimé
 
     # Bounding box WGS84 {min_x, min_y, max_x, max_y} — pour contraindre les positions
@@ -1223,7 +1223,7 @@ class GeneticAlgorithm:
         controls = [start]
 
         # Générer des positions intermédiaires
-        num_controls = self.config.target_controls - 2  # - départ et arrivée
+        num_controls = self.config.target_controls  # postes internes (convention : hors départ et arrivée)
 
         for _ in range(num_controls):
             # Générer une position aléatoire dans une zone raisonnable
@@ -1247,11 +1247,11 @@ class GeneticAlgorithm:
         aléatoire, au lieu de placer uniformément dans toute la bbox.
         Garantit une longueur initiale proche de la cible → gradient de fitness actif.
         """
-        n_intermediate = self.config.target_controls - 2
+        n_intermediate = self.config.target_controls  # postes internes (convention : hors départ et arrivée)
         if n_intermediate <= 0:
             return Circuit(controls=[start, end])
 
-        target_leg_m = self.config.target_length_m / self.config.target_controls
+        target_leg_m = self.config.target_length_m / max(self.config.target_controls + 1, 1)
         lat_deg = target_leg_m / M_PER_DEG_LAT
         lng_deg = target_leg_m / m_per_deg_lng(start[1])
 
@@ -1963,7 +1963,7 @@ class GeneticAlgorithm:
     ) -> List[Tuple[float, float]]:
         """Déplacement isotrope de rayon uniforme dans [0, 12% jambe] d'un poste aléatoire."""
         idx = random.randint(1, len(controls) - 2)
-        leg_m = self.config.target_length_m / max(self.config.target_controls, 1)
+        leg_m = self.config.target_length_m / max(self.config.target_controls + 1, 1)
         r_max = leg_m * 0.12
         r = random.uniform(0, r_max)
         theta = random.uniform(0, 2 * math.pi)
@@ -2077,7 +2077,7 @@ class GeneticAlgorithm:
         80% snap OCAD dans ≤80m ; sinon 40% snap vers candidat voisin.
         """
         idx = random.randint(1, len(controls) - 2)
-        leg_m = self.config.target_length_m / max(self.config.target_controls, 1)
+        leg_m = self.config.target_length_m / max(self.config.target_controls + 1, 1)
         r_max = leg_m * 0.25
         r = random.uniform(0, r_max)
         theta = random.uniform(0, 2 * math.pi)
@@ -2202,7 +2202,7 @@ class GeneticAlgorithm:
         _STYLE_FACTOR = {"ld": 1.15, "md": 1.0, "sprint": 0.8, "foret": 1.0, "forest": 1.0}
         _ct = (config.circuit_type or "forest").lower()
         _n_legs = len(leg_m)
-        _n_legs_target = max(config.target_controls - 1, 1)
+        _n_legs_target = max(config.target_controls + 1, 1)  # n_legs = internal + 1
         _base_leg = config.target_length_m / _n_legs_target
         _target_leg = _base_leg * _STYLE_FACTOR.get(_ct, 1.0)
         _mean_leg = float(leg_m.mean()) if _n_legs > 0 else _target_leg
@@ -2647,7 +2647,7 @@ class GeneticAlgorithm:
 
         # Pénalité quadratique si trop peu de postes par rapport à la cible
         n_postes = len(controls) - 2  # hors départ et arrivée
-        deficit = max(0, config.target_controls - 2 - n_postes)
+        deficit = max(0, config.target_controls - n_postes)  # target_controls = postes internes
         density_penalty = deficit ** 2 * _density_mult if deficit > 0 else 0.0
 
         _n_crossings = self._count_leg_crossings(controls)
@@ -3215,7 +3215,7 @@ class GeneticAlgorithm:
         equity_score = max(0.0, 100.0 - dog_legs * 15 - too_close * 20)
 
         # --- 6. Sécurité (10%) : pénalité si nb postes incorrect ---
-        control_diff = abs(len(controls) - config.target_controls)
+        control_diff = abs(len(controls) - 2 - config.target_controls)  # len includes start+finish
         safety_score = max(0.0, 100.0 - control_diff * 10)
 
         # --- 7. Terrain quality (10%) : V2 visual (HeatmapCache) ou fallback ISOM ---

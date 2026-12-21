@@ -1,0 +1,791 @@
+{
+  "standard": "ISOM2000",
+  "source": "ISOM2000_15000.xmap",
+  "symbols": [
+    {
+      "code": "101",
+      "kind": "L",
+      "name_en": "Contour"
+    },
+    {
+      "code": "102",
+      "kind": "L",
+      "name_en": "Index contour"
+    },
+    {
+      "code": "103",
+      "kind": "L",
+      "name_en": "Form line"
+    },
+    {
+      "code": "104",
+      "kind": "P",
+      "name_en": "Slope line"
+    },
+    {
+      "code": "105",
+      "kind": "T",
+      "name_en": "Contour value"
+    },
+    {
+      "code": "106",
+      "kind": "L",
+      "name_en": "Earth bank"
+    },
+    {
+      "code": "106.0.1",
+      "kind": "P",
+      "name_en": "Earth bank, minimum size"
+    },
+    {
+      "code": "106.1",
+      "kind": "L",
+      "name_en": "Earth bank, very high"
+    },
+    {
+      "code": "106.1.1",
+      "kind": "P",
+      "name_en": "Earth bank, very high, minimum size"
+    },
+    {
+      "code": "106.2",
+      "kind": "L",
+      "name_en": "Earth bank, tag line"
+    },
+    {
+      "code": "107",
+      "kind": "L",
+      "name_en": "Earth wall"
+    },
+    {
+      "code": "108",
+      "kind": "L",
+      "name_en": "Small earth wall"
+    },
+    {
+      "code": "109",
+      "kind": "L",
+      "name_en": "Erosion gully"
+    },
+    {
+      "code": "110",
+      "kind": "L",
+      "name_en": "Small erosion gully"
+    },
+    {
+      "code": "112",
+      "kind": "P",
+      "name_en": "Small knoll"
+    },
+    {
+      "code": "113",
+      "kind": "P",
+      "name_en": "Elongated knoll"
+    },
+    {
+      "code": "115",
+      "kind": "P",
+      "name_en": "Small depression"
+    },
+    {
+      "code": "116",
+      "kind": "P",
+      "name_en": "Pit"
+    },
+    {
+      "code": "117.1",
+      "kind": "P",
+      "name_en": "Broken ground, small"
+    },
+    {
+      "code": "117.2",
+      "kind": "P",
+      "name_en": "Broken ground, big"
+    },
+    {
+      "code": "118",
+      "kind": "P",
+      "name_en": "Special land form feature"
+    },
+    {
+      "code": "201",
+      "kind": "L",
+      "name_en": "Impassable cliff"
+    },
+    {
+      "code": "201.0.1",
+      "kind": "P",
+      "name_en": "Impassable cliff, minimum size"
+    },
+    {
+      "code": "201.1",
+      "kind": "L",
+      "name_en": "Impassable cliff, no tags"
+    },
+    {
+      "code": "201.2",
+      "kind": "L",
+      "name_en": "Impassable cliff, tag line"
+    },
+    {
+      "code": "202",
+      "kind": "A",
+      "name_en": "Rock pillars/cliffs"
+    },
+    {
+      "code": "203",
+      "kind": "L",
+      "name_en": "Passable rock face"
+    },
+    {
+      "code": "203.0.1",
+      "kind": "P",
+      "name_en": "Passable rock face, minimum size"
+    },
+    {
+      "code": "203.1",
+      "kind": "L",
+      "name_en": "Passable rock face, no tags"
+    },
+    {
+      "code": "203.1.1",
+      "kind": "P",
+      "name_en": "Passable rock face, no tags, minimum size"
+    },
+    {
+      "code": "203.2",
+      "kind": "L",
+      "name_en": "Passable rock face, no tags, rounded"
+    },
+    {
+      "code": "203.2.1",
+      "kind": "P",
+      "name_en": "Passable rock face, no tags, rounded, minimum size"
+    },
+    {
+      "code": "204",
+      "kind": "P",
+      "name_en": "Rocky pit"
+    },
+    {
+      "code": "205",
+      "kind": "P",
+      "name_en": "Cave"
+    },
+    {
+      "code": "206",
+      "kind": "P",
+      "name_en": "Boulder"
+    },
+    {
+      "code": "206.1",
+      "kind": "P",
+      "name_en": "Boulder, enlarged"
+    },
+    {
+      "code": "207",
+      "kind": "P",
+      "name_en": "Large boulder"
+    },
+    {
+      "code": "208",
+      "kind": "P",
+      "name_en": "Boulder field"
+    },
+    {
+      "code": "208.1",
+      "kind": "P",
+      "name_en": "Boulder field, large"
+    },
+    {
+      "code": "209",
+      "kind": "P",
+      "name_en": "Boulder cluster"
+    },
+    {
+      "code": "209.1",
+      "kind": "P",
+      "name_en": "Boulder cluster, large"
+    },
+    {
+      "code": "210",
+      "kind": "P",
+      "name_en": "Stony ground, small"
+    },
+    {
+      "code": "210.1",
+      "kind": "P",
+      "name_en": "Stony ground"
+    },
+    {
+      "code": "211",
+      "kind": "A",
+      "name_en": "Open sandy ground"
+    },
+    {
+      "code": "212",
+      "kind": "A",
+      "name_en": "Bare rock"
+    },
+    {
+      "code": "301",
+      "kind": "A",
+      "name_en": "Lake"
+    },
+    {
+      "code": "301.1",
+      "kind": "L",
+      "name_en": "Lake, bank line"
+    },
+    {
+      "code": "301.2",
+      "kind": "C",
+      "name_en": "Lake, with bank line"
+    },
+    {
+      "code": "302",
+      "kind": "A",
+      "name_en": "Pond"
+    },
+    {
+      "code": "303",
+      "kind": "P",
+      "name_en": "Waterhole"
+    },
+    {
+      "code": "305",
+      "kind": "L",
+      "name_en": "Crossable watercourse"
+    },
+    {
+      "code": "306",
+      "kind": "L",
+      "name_en": "Crossable small watercourse"
+    },
+    {
+      "code": "307",
+      "kind": "L",
+      "name_en": "Minor water channel"
+    },
+    {
+      "code": "308",
+      "kind": "L",
+      "name_en": "Narrow marsh"
+    },
+    {
+      "code": "309",
+      "kind": "A",
+      "name_en": "Uncrossable marsh"
+    },
+    {
+      "code": "309.1",
+      "kind": "L",
+      "name_en": "Uncrossable marsh, border line"
+    },
+    {
+      "code": "309.2",
+      "kind": "C",
+      "name_en": "Uncrossable marsh, with border line"
+    },
+    {
+      "code": "310",
+      "kind": "A",
+      "name_en": "Marsh"
+    },
+    {
+      "code": "310.1",
+      "kind": "P",
+      "name_en": "Marsh, minimum size"
+    },
+    {
+      "code": "311",
+      "kind": "A",
+      "name_en": "Indistinct marsh"
+    },
+    {
+      "code": "311.1",
+      "kind": "P",
+      "name_en": "Indistinct marsh, minimum size"
+    },
+    {
+      "code": "312",
+      "kind": "P",
+      "name_en": "Well"
+    },
+    {
+      "code": "313",
+      "kind": "P",
+      "name_en": "Spring"
+    },
+    {
+      "code": "314",
+      "kind": "P",
+      "name_en": "Special water feature"
+    },
+    {
+      "code": "401",
+      "kind": "A",
+      "name_en": "Open land"
+    },
+    {
+      "code": "402",
+      "kind": "A",
+      "name_en": "Open land with scattered trees"
+    },
+    {
+      "code": "403",
+      "kind": "A",
+      "name_en": "Rough open land"
+    },
+    {
+      "code": "404",
+      "kind": "A",
+      "name_en": "Rough open land with scattered trees"
+    },
+    {
+      "code": "405",
+      "kind": "A",
+      "name_en": "Forest: easy running"
+    },
+    {
+      "code": "406",
+      "kind": "A",
+      "name_en": "Forest: slow running"
+    },
+    {
+      "code": "407",
+      "kind": "A",
+      "name_en": "Undergrowth: slow running"
+    },
+    {
+      "code": "408",
+      "kind": "A",
+      "name_en": "Forest: difficult to run"
+    },
+    {
+      "code": "409",
+      "kind": "A",
+      "name_en": "Undergrowth: difficult to run"
+    },
+    {
+      "code": "410",
+      "kind": "A",
+      "name_en": "Vegetation: very difficult to run, impassable"
+    },
+    {
+      "code": "410.1",
+      "kind": "L",
+      "name_en": "Vegetation: very difficult to run, impassable, line"
+    },
+    {
+      "code": "411.0",
+      "kind": "A",
+      "name_en": "Forest runnable in one direction, 1"
+    },
+    {
+      "code": "411.1",
+      "kind": "A",
+      "name_en": "Forest runnable in one direction, 2"
+    },
+    {
+      "code": "411.2",
+      "kind": "A",
+      "name_en": "Forest runnable in one direction, 3"
+    },
+    {
+      "code": "412",
+      "kind": "A",
+      "name_en": "Orchard"
+    },
+    {
+      "code": "413",
+      "kind": "A",
+      "name_en": "Vineyard"
+    },
+    {
+      "code": "414",
+      "kind": "L",
+      "name_en": "Distinct cultivation boundary"
+    },
+    {
+      "code": "415",
+      "kind": "A",
+      "name_en": "Cultivated land"
+    },
+    {
+      "code": "416",
+      "kind": "L",
+      "name_en": "Distinct vegetation boundary"
+    },
+    {
+      "code": "418",
+      "kind": "P",
+      "name_en": "Special vegetation feature"
+    },
+    {
+      "code": "419",
+      "kind": "P",
+      "name_en": "Special vegetation feature"
+    },
+    {
+      "code": "420",
+      "kind": "P",
+      "name_en": "Special vegetation feature"
+    },
+    {
+      "code": "501.0",
+      "kind": "C",
+      "name_en": "Motorway"
+    },
+    {
+      "code": "501.5",
+      "kind": "C",
+      "name_en": "Motorway, under construction"
+    },
+    {
+      "code": "502",
+      "kind": "L",
+      "name_en": "Major road, minimum width"
+    },
+    {
+      "code": "502.1",
+      "kind": "L",
+      "name_en": "Major road, minimum width, under construction"
+    },
+    {
+      "code": "503",
+      "kind": "L",
+      "name_en": "Minor road"
+    },
+    {
+      "code": "503.1",
+      "kind": "L",
+      "name_en": "Minor road, under construction"
+    },
+    {
+      "code": "504",
+      "kind": "L",
+      "name_en": "Road"
+    },
+    {
+      "code": "505",
+      "kind": "L",
+      "name_en": "Vehicle track"
+    },
+    {
+      "code": "506",
+      "kind": "L",
+      "name_en": "Footpath"
+    },
+    {
+      "code": "507",
+      "kind": "L",
+      "name_en": "Small path"
+    },
+    {
+      "code": "508",
+      "kind": "L",
+      "name_en": "Less distinct small path"
+    },
+    {
+      "code": "509",
+      "kind": "L",
+      "name_en": "Narrow ride"
+    },
+    {
+      "code": "512",
+      "kind": "P",
+      "name_en": "Footbridge"
+    },
+    {
+      "code": "515",
+      "kind": "L",
+      "name_en": "Railway"
+    },
+    {
+      "code": "516",
+      "kind": "L",
+      "name_en": "Power line"
+    },
+    {
+      "code": "517",
+      "kind": "L",
+      "name_en": "Major power line"
+    },
+    {
+      "code": "518",
+      "kind": "L",
+      "name_en": "Tunnel"
+    },
+    {
+      "code": "518.1",
+      "kind": "P",
+      "name_en": "Tunnel, minimum size"
+    },
+    {
+      "code": "519",
+      "kind": "L",
+      "name_en": "Stone wall"
+    },
+    {
+      "code": "520",
+      "kind": "L",
+      "name_en": "Ruined stone wall"
+    },
+    {
+      "code": "521",
+      "kind": "L",
+      "name_en": "High stone wall"
+    },
+    {
+      "code": "522",
+      "kind": "L",
+      "name_en": "Fence"
+    },
+    {
+      "code": "523",
+      "kind": "L",
+      "name_en": "Ruined fence"
+    },
+    {
+      "code": "524",
+      "kind": "L",
+      "name_en": "High fence"
+    },
+    {
+      "code": "525",
+      "kind": "P",
+      "name_en": "Crossing point"
+    },
+    {
+      "code": "526",
+      "kind": "A",
+      "name_en": "Building"
+    },
+    {
+      "code": "526.1",
+      "kind": "P",
+      "name_en": "Building, minimum size"
+    },
+    {
+      "code": "527",
+      "kind": "A",
+      "name_en": "Settlement"
+    },
+    {
+      "code": "527.1",
+      "kind": "A",
+      "name_en": "Settlement"
+    },
+    {
+      "code": "528",
+      "kind": "A",
+      "name_en": "Permanently out of bounds"
+    },
+    {
+      "code": "528.1",
+      "kind": "L",
+      "name_en": "Permanently out of bounds, bounding line"
+    },
+    {
+      "code": "529",
+      "kind": "A",
+      "name_en": "Paved area"
+    },
+    {
+      "code": "529.1",
+      "kind": "L",
+      "name_en": "Paved area, bounding line"
+    },
+    {
+      "code": "529.2",
+      "kind": "C",
+      "name_en": "Paved area, with bounding line"
+    },
+    {
+      "code": "530",
+      "kind": "L",
+      "name_en": "Ruin"
+    },
+    {
+      "code": "530.1",
+      "kind": "L",
+      "name_en": "Ruin, no dashes"
+    },
+    {
+      "code": "530.2",
+      "kind": "P",
+      "name_en": "Ruin, minimum size"
+    },
+    {
+      "code": "531",
+      "kind": "L",
+      "name_en": "Firing range"
+    },
+    {
+      "code": "532",
+      "kind": "P",
+      "name_en": "Grave"
+    },
+    {
+      "code": "533",
+      "kind": "L",
+      "name_en": "Crossable pipeline"
+    },
+    {
+      "code": "534",
+      "kind": "L",
+      "name_en": "Uncrossable pipeline"
+    },
+    {
+      "code": "535",
+      "kind": "P",
+      "name_en": "High tower"
+    },
+    {
+      "code": "536",
+      "kind": "P",
+      "name_en": "Small tower"
+    },
+    {
+      "code": "537",
+      "kind": "P",
+      "name_en": "Cairn"
+    },
+    {
+      "code": "538",
+      "kind": "P",
+      "name_en": "Fodder rack"
+    },
+    {
+      "code": "539",
+      "kind": "P",
+      "name_en": "Special man-made feature"
+    },
+    {
+      "code": "540",
+      "kind": "P",
+      "name_en": "Special man-made feature"
+    },
+    {
+      "code": "601",
+      "kind": "L",
+      "name_en": "Magnetic north line"
+    },
+    {
+      "code": "601.1",
+      "kind": "A",
+      "name_en": "North lines pattern"
+    },
+    {
+      "code": "601.2",
+      "kind": "L",
+      "name_en": "Magnetic north line, blue"
+    },
+    {
+      "code": "601.3",
+      "kind": "A",
+      "name_en": "North lines pattern, blue"
+    },
+    {
+      "code": "602",
+      "kind": "P",
+      "name_en": "Registration mark"
+    },
+    {
+      "code": "603.0",
+      "kind": "P",
+      "name_en": "Spot height, dot"
+    },
+    {
+      "code": "603.1",
+      "kind": "T",
+      "name_en": "Spot height, text"
+    },
+    {
+      "code": "701",
+      "kind": "P",
+      "name_en": "Start"
+    },
+    {
+      "code": "702",
+      "kind": "P",
+      "name_en": "Control point"
+    },
+    {
+      "code": "703",
+      "kind": "T",
+      "name_en": "Control number"
+    },
+    {
+      "code": "704",
+      "kind": "L",
+      "name_en": "Line"
+    },
+    {
+      "code": "705",
+      "kind": "L",
+      "name_en": "Marked route"
+    },
+    {
+      "code": "706",
+      "kind": "P",
+      "name_en": "Finish"
+    },
+    {
+      "code": "707",
+      "kind": "L",
+      "name_en": "Uncrossable boundary"
+    },
+    {
+      "code": "708",
+      "kind": "P",
+      "name_en": "Crossing point"
+    },
+    {
+      "code": "709",
+      "kind": "A",
+      "name_en": "Out-of-bounds area"
+    },
+    {
+      "code": "709.1",
+      "kind": "L",
+      "name_en": "Out-of-bounds area, solid boundary"
+    },
+    {
+      "code": "709.2",
+      "kind": "L",
+      "name_en": "Out-of-bounds area, dashed boundary"
+    },
+    {
+      "code": "710",
+      "kind": "A",
+      "name_en": "Dangerous area"
+    },
+    {
+      "code": "711",
+      "kind": "P",
+      "name_en": "Forbidden route"
+    },
+    {
+      "code": "712",
+      "kind": "P",
+      "name_en": "First aid post"
+    },
+    {
+      "code": "713",
+      "kind": "P",
+      "name_en": "Refreshment point"
+    },
+    {
+      "code": "799",
+      "kind": "L",
+      "name_en": "Simple Orienteering Course"
+    },
+    {
+      "code": "999",
+      "kind": "P",
+      "name_en": "OpenOrienteering Logo"
+    }
+  ]
+}

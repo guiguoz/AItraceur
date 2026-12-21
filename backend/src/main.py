@@ -49,7 +49,6 @@ from src.services.knowledge_base import (
     AIAssistant,
     RAGBuilder,
     DocumentLoader,
-    LiveloxScraper,
     VikazimutScraper,
     OfficialDocuments,
     KnowledgeChunk,
@@ -185,9 +184,10 @@ def startup_event():
     print("[OK] Router /contribute charge")
 
     # Vérification et téléchargement automatique du modèle ML (thread daemon)
-    import threading
-    from src.services.learning.model_updater import check_and_download
-    threading.Thread(target=check_and_download, daemon=True, name="ml-model-updater").start()
+    if settings.AITRACEUR_ONLINE:
+        import threading
+        from src.services.learning.model_updater import check_and_download
+        threading.Thread(target=check_and_download, daemon=True, name="ml-model-updater").start()
     _purge_old_heatmap_caches()
 
 
@@ -1691,55 +1691,6 @@ def get_official_documents():
 
 
 @app.post(
-    "/api/v1/knowledge/load-livelox",
-    summary="Charge un événement Livelox",
-    description="Récupère et indexe un événement Livelox",
-)
-def load_livelox_event(
-    event_id: str,
-    index: bool = True,
-):
-    """Charge un événement Livelox."""
-    scraper = LiveloxScraper()
-    event = scraper.get_event(event_id)
-
-    if not event:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Événement {event_id} non trouvé",
-        )
-
-    # Indexer si demandé
-    if index:
-        assistant = get_assistant()
-        if assistant.rag:
-            # Exporter en texte
-            from src.services.knowledge_base.scrapers.livelox import (
-                export_event_to_text,
-            )
-
-            text = export_event_to_text(event)
-
-            chunk = KnowledgeChunk(
-                chunk_id=f"livelox_{event_id}",
-                content=text,
-                source=event.url or f"livelox:{event_id}",
-                source_type="livelox",
-                metadata={"event_id": event_id},
-            )
-            assistant.rag.add_chunk(chunk)
-
-    return {
-        "event_id": event.livelox_id,
-        "name": event.name,
-        "date": event.date,
-        "club": event.club,
-        "courses": event.courses,
-        "indexed": index,
-    }
-
-
-@app.post(
     "/api/v1/knowledge/reset-chat",
     summary="Reset la conversation",
     description="Reset l'historique de conversation avec l'assistant",
@@ -2127,9 +2078,21 @@ def _circuit_impl(body: dict) -> dict:
     num_variants = int(body.get("num_variants", 3))
     map_context = body.get("map_context")
     start_position_raw = body.get("start_position")
+    _ep_raw = body.get("end_position")
+    end_position_raw: Optional[tuple] = (
+        (float(_ep_raw[0]), float(_ep_raw[1]))
+        if isinstance(_ep_raw, (list, tuple)) and len(_ep_raw) >= 2
+        else None
+    )
     forbidden_zones_polygons = list(body.get("forbidden_zones_polygons") or [])
     required_controls_raw = body.get("required_controls") or []
     candidate_points = list(body.get("candidate_points") or [])
+
+    if not settings.AITRACEUR_ONLINE and not candidate_points:
+        return {
+            "error": "Génération hors ligne : chargez une carte OCAD, ou activez le mode en ligne (AITRACEUR_ONLINE=1) pour utiliser OpenStreetMap.",
+        }
+
     _seg_cache_id = body.get("segment_cache_id")
     _seg_index_circuit = _seg_index_cache.get(_seg_cache_id) if _seg_cache_id else None
     _raw_features = list(body.get("ocad_geojson_features") or [])
@@ -2233,6 +2196,7 @@ def _circuit_impl(body: dict) -> dict:
         required_controls=required_controls_raw,
         candidate_points=candidate_points,
         start_position=tuple(start_position_raw) if start_position_raw and len(start_position_raw) >= 2 else None,
+        end_position=end_position_raw,
         map_scale=map_scale,
         ocad_line_segments=ocad_line_segments,
         segment_index=_seg_index_circuit,
@@ -2360,26 +2324,12 @@ def _circuit_impl(body: dict) -> dict:
             print(f"[circuit] RouteAnalyzer non bloquant: {_ra_err}", flush=True)
 
     if heatmap_cache is not None or elevation_cache is not None or _route_analyzer_circuit is not None:
-        request = GenerationRequest(
-            bounding_box=request.bounding_box,
-            category=request.category,
-            technical_level=request.technical_level,
-            circuit_type=request.circuit_type,
-            target_length_m=request.target_length_m,
-            target_climb_m=request.target_climb_m,
-            target_controls=request.target_controls,
-            winning_time_minutes=request.winning_time_minutes,
-            map_context=request.map_context,
-            forbidden_zones=request.forbidden_zones,
-            required_controls=request.required_controls,
-            candidate_points=request.candidate_points,
-            start_position=request.start_position,
+        import dataclasses as _dc
+        request = _dc.replace(
+            request,
             heatmap_cache=heatmap_cache,
             elevation_cache=elevation_cache,
             route_analyzer=_route_analyzer_circuit,
-            map_scale=request.map_scale,
-            ocad_line_segments=request.ocad_line_segments,
-            segment_index=request.segment_index,
         )
 
     generator = AIGenerator()
@@ -4044,8 +3994,21 @@ def _sprint_impl(task_id: str, body: dict) -> None:
     technical_level = body.get("technical_level", "TD2")
     max_iterations = min(int(body.get("max_iterations", 8)), 8)
     candidate_points = body.get("candidate_points", [])
+
+    if not settings.AITRACEUR_ONLINE and not candidate_points:
+        return {
+            "error": "Génération hors ligne : chargez une carte OCAD, ou activez le mode en ligne (AITRACEUR_ONLINE=1) pour utiliser OpenStreetMap.",
+            "dialogue": [],
+        }
+
     forbidden_zones = body.get("forbidden_zones_polygons", [])
     start_position = body.get("start_position", None)
+    _ep_sprint = body.get("end_position")
+    end_position_sprint: Optional[tuple] = (
+        (float(_ep_sprint[0]), float(_ep_sprint[1]))
+        if isinstance(_ep_sprint, (list, tuple)) and len(_ep_sprint) >= 2
+        else None
+    )
     existing_controls = body.get("existing_controls", [])  # mode compétition
     force_mode = body.get("force_mode", None)  # "sprint" | "forest" | None (auto)
     map_id = body.get("map_id", None)        # mapId du tile service (PNG OCAD rendu)
@@ -4098,7 +4061,7 @@ def _sprint_impl(task_id: str, body: dict) -> None:
             from src.services.learning.ocad_pipeline import fetch_ocad_forbidden_zones as _fetch_fz
             _ocad_fz = _fetch_fz(map_id, timeout=10)
             if _ocad_fz:
-                oob_polygons = _ocad_fz  # remplace les zones frontend (plus précis)
+                oob_polygons = list(forbidden_zones) + list(_ocad_fz)
                 ocad_oob_fetched = True
                 print(f"{_tag} [OK] OCAD forbidden zones: {len(oob_polygons)} polygones (vecteurs)", flush=True)
         except Exception as _fz_err:
@@ -4119,15 +4082,12 @@ def _sprint_impl(task_id: str, body: dict) -> None:
             if not ocad_oob_fetched:
                 oob_polygons = oob_polygons + (osm_result.get("oob_polygons") or [])
 
-            # Fusion OCAD + OSM : dédupliquer les points trop proches (~10m ≈ 0.00009°)
-            DEDUP_THRESH = 0.00009
-            merged = list(candidate_points)
-            for ocp in osm_candidates:
-                ox, oy = ocp.get("x", 0), ocp.get("y", 0)
-                if not any(abs(p.get("x",0)-ox) < DEDUP_THRESH and abs(p.get("y",0)-oy) < DEDUP_THRESH
-                           for p in merged):
-                    merged.append(ocp)
-            candidate_points = merged[:800]
+            # Fusion OCAD + OSM : filtre OOB et déduplication
+            from src.services.generation.candidate_merge import merge_candidates as _merge_cands
+            candidate_points = _merge_cands(
+                candidate_points, osm_candidates, oob_polygons,
+                dedup_deg=0.00009, limit=800,
+            )
 
             # Sauvegarde disque pour profiling Mode B (chargée par scripts/profile_ga.py)
             try:
@@ -4326,6 +4286,7 @@ def _sprint_impl(task_id: str, body: dict) -> None:
         candidate_points=candidate_points,
         forbidden_zones=oob_polygons,
         start_position=start_position,
+        end_position=end_position_sprint,
         heatmap_cache=heatmap_cache,
         elevation_cache=_elevation_cache,
         route_analyzer=route_analyzer,   # re-ranker choix d'itinéraire sprint
@@ -4379,10 +4340,12 @@ def _sprint_impl(task_id: str, body: dict) -> None:
     _generation_warning = None
     _distance_ratio = 1.0
     if best_controls and target_length_m > 0:
+        from src.services.generation.geo_utils import m_per_deg_lng as _m_per_deg_lng
         _actual_len = sum(
             math.sqrt(
-                ((best_controls[i+1].get("x", 0) - best_controls[i].get("x", 0)) * 72600) ** 2 +
-                ((best_controls[i+1].get("y", 0) - best_controls[i].get("y", 0)) * 111000) ** 2
+                ((best_controls[i+1].get("x", 0) - best_controls[i].get("x", 0))
+                 * _m_per_deg_lng((best_controls[i].get("y", 0) + best_controls[i+1].get("y", 0)) / 2.0)) ** 2 +
+                ((best_controls[i+1].get("y", 0) - best_controls[i].get("y", 0)) * 111320) ** 2
             )
             for i in range(len(best_controls) - 1)
         ) if len(best_controls) >= 2 else 0.0
@@ -4841,10 +4804,12 @@ def _sprint_impl(task_id: str, body: dict) -> None:
                         _W_AI = 0.0
 
                     # Terme B : pénalité distance — le plus dominant (W_DIST=40)
+                    from src.services.generation.geo_utils import m_per_deg_lng as _m_per_deg_lng_dbg
                     _dbg_legs_m = [
                         _math_dbg.sqrt(
-                            ((_dbg_ctrls[i+1][0]-_dbg_ctrls[i][0])*72600)**2 +
-                            ((_dbg_ctrls[i+1][1]-_dbg_ctrls[i][1])*111000)**2
+                            ((_dbg_ctrls[i+1][0]-_dbg_ctrls[i][0])
+                             * _m_per_deg_lng_dbg((_dbg_ctrls[i][1]+_dbg_ctrls[i+1][1])/2.0))**2 +
+                            ((_dbg_ctrls[i+1][1]-_dbg_ctrls[i][1])*111320)**2
                         )
                         for i in range(len(_dbg_ctrls)-1)
                     ]
@@ -4941,7 +4906,14 @@ def _sprint_impl(task_id: str, body: dict) -> None:
 def _run_sprint_task(task_id: str, body: dict) -> None:
     """Wrapper try/except pour _sprint_impl — exécuté dans ThreadPoolExecutor."""
     try:
-        _sprint_impl(task_id, body)
+        result = _sprint_impl(task_id, body)
+        if isinstance(result, dict) and result.get("error"):
+            _sprint_tasks[task_id] = {"status": "error", "result": result}
+        elif _sprint_tasks.get(task_id, {}).get("status") == "processing":
+            _sprint_tasks[task_id] = {
+                "status": "error",
+                "result": {"error": "Fin de traitement sans résultat.", "dialogue": []},
+            }
     except Exception as _exc:
         _sprint_tasks[task_id] = {
             "status": "error",

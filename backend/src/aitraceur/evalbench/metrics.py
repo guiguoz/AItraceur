@@ -160,15 +160,11 @@ def course_metrics(
     else:
         leg_cv = 0.0
 
-    # --- Distance minimale entre toutes les paires (sauf paire départ–arrivée) ---
-    all_pts = pts
+    # --- Distance minimale entre postes (hors départ et arrivée) ---
     min_pair = math.inf
-    for i in range(len(all_pts)):
-        for j in range(i + 1, len(all_pts)):
-            # exclure la paire (start, end) si c'est bien départ–arrivée
-            if (i == 0 and j == len(all_pts) - 1):
-                continue
-            d = _dist(all_pts[i], all_pts[j])
+    for i in range(len(controls)):
+        for j in range(i + 1, len(controls)):
+            d = _dist(controls[i], controls[j])
             if d < min_pair:
                 min_pair = d
     min_pair_dist_m = min_pair if min_pair != math.inf else 0.0

@@ -67,7 +67,6 @@ class GAWeights:
     w_variety: float    = 0.04   # variété terrain CNN par jambe (std midpoints)
     # Sprint uniquement
     w_sprint_leg: float = 0.00   # remplace w_climb en sprint
-    w_cluster: float    = 0.00
 
 
 @dataclass
@@ -206,7 +205,6 @@ class FFCORulesEngine:
                 w_coverage=0.20,
                 w_variety=0.01,
                 w_sprint_leg=0.20,
-                w_cluster=0.15,
             )
         # Forêt, MD, LD, Couleur — pondérations standard
         return GAWeights(

@@ -252,6 +252,8 @@ Rayon d'amas : 60 m si `kind == "sprint"`, 150 m sinon. Zone : `bounding_box` du
 Polygones interdits : `forbidden_zones_polygons` du corps capturé (c'est la vérité *selon le moteur
 v1* ; la vraie vérité arrive en phase 3).
 
+**Préchauffage obligatoire** : avant de lancer les graines 0–4, rejouer chaque capture avec la graine −1 (ou 0) et vérifier que `hmc_npz_after == hmc_npz_before` dans `run_metadata.json`. Si le compteur croît encore, rejouer jusqu'à stabilisation. Les passes de mesure ne commencent qu'une fois le cache saturé pour toutes les captures : un cache non chaud introduit du non-déterminisme qui n'est pas un défaut du code (voir E46, V25 et banc P1 §1).
+
 ### 0.9 — Ligne de base sur les cartes du traceur
 
 À faire avec le traceur (15 à 30 minutes de sa part) :

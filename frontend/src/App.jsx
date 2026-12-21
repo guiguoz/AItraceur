@@ -14,20 +14,14 @@ import { OcadAnalysisPanel } from './components/OcadAnalysisPanel'
 import { OcadDiagPanel } from './components/OcadDiagPanel'
 import { TerrainAuditPanel } from './components/TerrainAuditPanel'
 import { buildSymbolInventory, resolveHighlightFeatures } from './services/ocadInventory'
+import { buildGenerationParams } from './services/generationParams'
+import { FALLBACK_COLOR as _FALLBACK_COLOR } from './services/ffcoDefaults'
 
 // IOF/FFCO reference params — fallback hardcodé (remplacé par API au démarrage)
 const _FALLBACK_BASE = {
   sprint: { target_length_m: 2800, winning_time_minutes: 12, technical_level: 'TD3', target_controls: 12 },
   md:     { target_length_m: 8000, winning_time_minutes: 30, technical_level: 'TD4', target_controls: 18 },
   ld:     { target_length_m: 14000, winning_time_minutes: 60, technical_level: 'TD4', target_controls: 25 },
-}
-const _FALLBACK_COLOR = {
-  Jaune:  { target_length_m: 1500, technical_level: 'TD1', target_controls: 8 },
-  Orange: { target_length_m: 2000, technical_level: 'TD2', target_controls: 10 },
-  Vert:   { target_length_m: 2500, technical_level: 'TD2', target_controls: 10 },
-  Bleu:   { target_length_m: 3500, technical_level: 'TD3', target_controls: 12 },
-  Violet: { target_length_m: 5000, technical_level: 'TD4', target_controls: 15 },
-  Noir:   { target_length_m: 7000, technical_level: 'TD5', target_controls: 20 },
 }
 const _FALLBACK_AGE = {
   '10': 0.38, '12': 0.48, '14': 0.62, '16': 0.78, '18': 0.88,
@@ -970,56 +964,27 @@ function App() {
 
       console.log(`[AI Generate] ${isSprintCircuit ? 'SPRINT' : 'FORET'} — ${candidatePoints.length} candidats, bbox:`, bbox)
 
-      const params = {
-        bounding_box: bbox,
-        method: 'genetic',
-        num_variants: 1,
-        circuit_type: activeCircuit.type,
-        ...circuitParams,
-        target_controls: Math.ceil((circuitParams.target_controls ?? 12) * 1.5),
-        ...(mapContext && { map_context: mapContext }),
-        ...(startControl && { start_position: [startControl.lng, startControl.lat] }),
-        // Forbidden zones: user-drawn + OCAD OOB + bâtiments OSM (sprint)
-        forbidden_zones_polygons: oobZones,
-        // Pass already-placed mandatory controls
-        required_controls: activeCircuit.controls
-          .filter(c => c.type === 'control')
-          .map(c => ({ lat: c.lat, lng: c.lng })),
-        // OCAD/OSM feature candidates for terrain-aware placement
-        candidate_points: candidatePoints.slice(0, 600),
-        ...(segmentCacheId ? { segment_cache_id: segmentCacheId } : {}),
-        ocad_geojson_features: ocadLineFeatures,  // toujours envoyé — fallback si cache évincé
-        // OCAD map pour HeatmapCache CNN (même logique que sprint)
-        ...(ocadMapId && ocadBounds ? {
-          map_id: ocadMapId,
-          ocad_sw: ocadBounds.southWest,
-          ocad_ne: ocadBounds.northEast,
-        } : {}),
-        ...(ocadScale != null ? { map_scale: ocadScale } : {}),
-      }
+      const { forestParams, sprintParams } = buildGenerationParams({
+        circuit: activeCircuit,
+        circuitParams,
+        bbox,
+        candidatePoints,
+        oobZones,
+        ocadLineFeatures,
+        mapContext,
+        segmentCacheId,
+        forceMode,
+        detectedMode,
+        ocadMapId,
+        ocadBounds,
+        ocadScale,
+        competitionMode,
+        getAllExistingControls,
+      })
 
       let controls
       if (isSprintCircuit) {
         setProgressLabel('Dialogue traceur↔contrôleur…')
-        const sprintParams = {
-          bounding_box: bbox,
-          ...circuitParams,
-          ...(startControl && { start_position: [startControl.lng, startControl.lat] }),
-          forbidden_zones_polygons: oobZones,
-          candidate_points: candidatePoints.slice(0, 600),
-          ...(segmentCacheId ? { segment_cache_id: segmentCacheId } : {}),
-          ocad_geojson_features: ocadLineFeatures,  // toujours envoyé — fallback si cache évincé
-          existing_controls: competitionMode
-            ? getAllExistingControls().map(c => ({ lat: c.lat, lng: c.lng, circuitName: c.circuitName }))
-            : [],
-          ...(forceMode !== 'auto' ? { force_mode: forceMode } : detectedMode ? { force_mode: detectedMode } : {}),
-          ...(ocadMapId && ocadBounds ? {
-            map_id: ocadMapId,
-            ocad_sw: ocadBounds.southWest,
-            ocad_ne: ocadBounds.northEast,
-          } : {}),
-          ...(ocadScale != null ? { map_scale: ocadScale } : {}),
-        }
         const { data: { task_id } } = await generateSprint(sprintParams)
         const data = await _pollSprintStatus(task_id, setProgressLabel)
         console.log('[Generate Sprint] response:', data)
@@ -1052,7 +1017,7 @@ function App() {
         setNavContextCache({})  // invalider le cache nav lors d'une nouvelle génération
       } else {
         setProgressLabel('Génération en cours…')
-        const { data: { task_id } } = await generateCircuitAsync(params)
+        const { data: { task_id } } = await generateCircuitAsync(forestParams)
         const data = await _pollCircuitStatus(task_id, setProgressLabel)
         console.log('[AI Generate] response:', data)
         const best = data.circuits?.[0]

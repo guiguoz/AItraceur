@@ -13,6 +13,8 @@ from datetime import datetime
 
 import numpy as np
 
+from .geo_utils import m_per_deg_lng, offset_lnglat, M_PER_DEG_LAT
+
 try:
     from ..learning.ocad_patch_scorer import OcadPatchScorer as _OcadPatchScorer
     _PATCH_SCORER_CLASS = _OcadPatchScorer
@@ -53,7 +55,7 @@ class GenerationConfig:
     # Paramètres du circuit cible
     target_length_m: float = 4000  # Longueur cible en mètres
     target_climb_m: float = 200  # D+ cible
-    target_controls: int = 10  # Nombre de postes
+    target_controls: int = 10  # Nombre de postes internes (hors départ et arrivée)
     winning_time_min: float = 30  # Temps gagnant estimé
 
     # Bounding box WGS84 {min_x, min_y, max_x, max_y} — pour contraindre les positions
@@ -1221,7 +1223,7 @@ class GeneticAlgorithm:
         controls = [start]
 
         # Générer des positions intermédiaires
-        num_controls = self.config.target_controls - 2  # - départ et arrivée
+        num_controls = self.config.target_controls  # postes internes (convention : hors départ et arrivée)
 
         for _ in range(num_controls):
             # Générer une position aléatoire dans une zone raisonnable
@@ -1245,13 +1247,13 @@ class GeneticAlgorithm:
         aléatoire, au lieu de placer uniformément dans toute la bbox.
         Garantit une longueur initiale proche de la cible → gradient de fitness actif.
         """
-        n_intermediate = self.config.target_controls - 2
+        n_intermediate = self.config.target_controls  # postes internes (convention : hors départ et arrivée)
         if n_intermediate <= 0:
             return Circuit(controls=[start, end])
 
-        target_leg_m = self.config.target_length_m / self.config.target_controls
-        lat_deg = target_leg_m / 111000.0
-        lng_deg = target_leg_m / 72600.0
+        target_leg_m = self.config.target_length_m / max(self.config.target_controls + 1, 1)
+        lat_deg = target_leg_m / M_PER_DEG_LAT
+        lng_deg = target_leg_m / m_per_deg_lng(start[1])
 
         bb = self.config.bounding_box
         controls = [start]
@@ -1959,15 +1961,14 @@ class GeneticAlgorithm:
         controls: List[Tuple[float, float]],
         forbidden_zones: List[Dict],
     ) -> List[Tuple[float, float]]:
-        """Déplacement ±12% d'une jambe cible d'un poste aléatoire (WGS84 en degrés).
-
-        Proportionnel à la longueur cible : ±30m pour sprint, ±56m pour circuit long.
-        """
+        """Déplacement isotrope de rayon uniforme dans [0, 12% jambe] d'un poste aléatoire."""
         idx = random.randint(1, len(controls) - 2)
-        leg_m = self.config.target_length_m / max(self.config.target_controls, 1)
-        delta_m = random.uniform(-leg_m * 0.12, leg_m * 0.12)
-        x = controls[idx][0] + delta_m / 72600
-        y = controls[idx][1] + delta_m / 111000
+        leg_m = self.config.target_length_m / max(self.config.target_controls + 1, 1)
+        r_max = leg_m * 0.12
+        r = random.uniform(0, r_max)
+        theta = random.uniform(0, 2 * math.pi)
+        x, y = offset_lnglat(controls[idx][0], controls[idx][1],
+                              r * math.cos(theta), r * math.sin(theta))
         # Clamp à la bounding box (évite postes dans le blanc hors-carte)
         if self.config.bounding_box:
             bb = self.config.bounding_box
@@ -2025,20 +2026,22 @@ class GeneticAlgorithm:
         mid_x = (prev[0] + nxt[0]) / 2
         mid_y = (prev[1] + nxt[1]) / 2
 
-        # Vecteur perpendiculaire à prev→nxt
-        dx = nxt[0] - prev[0]
-        dy = nxt[1] - prev[1]
-        length = math.sqrt(dx**2 + dy**2)
-        if length == 0:
+        # Vecteur prev→nxt en mètres (isotrope)
+        lat_mid = (prev[1] + nxt[1]) / 2.0
+        dx_m = (nxt[0] - prev[0]) * m_per_deg_lng(lat_mid)
+        dy_m = (nxt[1] - prev[1]) * M_PER_DEG_LAT
+        length_m = math.sqrt(dx_m**2 + dy_m**2)
+        if length_m == 0:
             return self._mutate_random_walk(controls, forbidden_zones)
 
-        perp_x = -dy / length
-        perp_y =  dx / length
-        # offset en mètres converti en degrés WGS84
+        # Perpendiculaire normalisée en mètres
+        perp_dx_m = -dy_m / length_m
+        perp_dy_m =  dx_m / length_m
         offset_m = random.uniform(60, 150)
         sign = random.choice([-1, 1])
-        new_x = mid_x + perp_x * (offset_m / 72600) * sign
-        new_y = mid_y + perp_y * (offset_m / 111000) * sign
+        new_x, new_y = offset_lnglat(mid_x, mid_y,
+                                     perp_dx_m * offset_m * sign,
+                                     perp_dy_m * offset_m * sign)
         # Clamp à la bounding box
         if self.config.bounding_box:
             bb = self.config.bounding_box
@@ -2069,16 +2072,17 @@ class GeneticAlgorithm:
         controls: List[Tuple[float, float]],
         forbidden_zones: List[Dict],
     ) -> List[Tuple[float, float]]:
-        """Déplacement fort ±25% d'une jambe cible pour sortir des minima locaux.
+        """Déplacement isotrope de rayon uniforme dans [0, 25% jambe] pour sortir des minima locaux.
 
-        40% de probabilité de snapper sur un feature OCAD attractif voisin.
-        Proportionnel à la longueur cible : ±62m pour sprint, ±117m pour circuit long.
+        80% snap OCAD dans ≤80m ; sinon 40% snap vers candidat voisin.
         """
         idx = random.randint(1, len(controls) - 2)
-        leg_m = self.config.target_length_m / max(self.config.target_controls, 1)
-        delta_m = random.uniform(-leg_m * 0.25, leg_m * 0.25)
-        x = controls[idx][0] + delta_m / 72600
-        y = controls[idx][1] + delta_m / 111000
+        leg_m = self.config.target_length_m / max(self.config.target_controls + 1, 1)
+        r_max = leg_m * 0.25
+        r = random.uniform(0, r_max)
+        theta = random.uniform(0, 2 * math.pi)
+        x, y = offset_lnglat(controls[idx][0], controls[idx][1],
+                              r * math.cos(theta), r * math.sin(theta))
         # Clamp à la bounding box
         if self.config.bounding_box:
             bb = self.config.bounding_box
@@ -2198,7 +2202,7 @@ class GeneticAlgorithm:
         _STYLE_FACTOR = {"ld": 1.15, "md": 1.0, "sprint": 0.8, "foret": 1.0, "forest": 1.0}
         _ct = (config.circuit_type or "forest").lower()
         _n_legs = len(leg_m)
-        _n_legs_target = max(config.target_controls - 1, 1)
+        _n_legs_target = max(config.target_controls + 1, 1)  # n_legs = internal + 1
         _base_leg = config.target_length_m / _n_legs_target
         _target_leg = _base_leg * _STYLE_FACTOR.get(_ct, 1.0)
         _mean_leg = float(leg_m.mean()) if _n_legs > 0 else _target_leg
@@ -2643,7 +2647,7 @@ class GeneticAlgorithm:
 
         # Pénalité quadratique si trop peu de postes par rapport à la cible
         n_postes = len(controls) - 2  # hors départ et arrivée
-        deficit = max(0, config.target_controls - 2 - n_postes)
+        deficit = max(0, config.target_controls - n_postes)  # target_controls = postes internes
         density_penalty = deficit ** 2 * _density_mult if deficit > 0 else 0.0
 
         _n_crossings = self._count_leg_crossings(controls)
@@ -3211,7 +3215,7 @@ class GeneticAlgorithm:
         equity_score = max(0.0, 100.0 - dog_legs * 15 - too_close * 20)
 
         # --- 6. Sécurité (10%) : pénalité si nb postes incorrect ---
-        control_diff = abs(len(controls) - config.target_controls)
+        control_diff = abs(len(controls) - 2 - config.target_controls)  # len includes start+finish
         safety_score = max(0.0, 100.0 - control_diff * 10)
 
         # --- 7. Terrain quality (10%) : V2 visual (HeatmapCache) ou fallback ISOM ---
@@ -3272,27 +3276,6 @@ class GeneticAlgorithm:
                 _max_leg = float(_rules_rc.get("max_leg_m", 200))
                 _long = sum(1 for l in leg_lengths if l > _max_leg)
                 _sls = max(0.0, 100.0 - _long * 25)
-            # cluster_bonus preview (pré-calcul pour le log)
-            _cb = 0.0
-            if config.sprint_mode:
-                _cr = float(self._placement_rules.get("disorientation_cluster_radius_m", 0))
-                _cs = int(self._placement_rules.get("disorientation_cluster_size", 0))
-                _cc = int(self._placement_rules.get("disorientation_cluster_count", 0))
-                if _cr > 0 and _cs >= 3 and _cc > 0:
-                    _inner2 = controls[1:-1] if len(controls) > 2 else controls
-                    _fc = 0
-                    _seen: set = set()
-                    if len(_inner2) >= _cs:
-                        _arr2 = np.asarray(_inner2, dtype=np.float64)
-                        _pm = _haversine_batch(_arr2[:, 0:1], _arr2[:, 1:2], _arr2[:, 0], _arr2[:, 1])
-                        for _ii in range(len(_inner2)):
-                            if _ii in _seen:
-                                continue
-                            _nb = [_ii] + [_jj for _jj in range(len(_inner2)) if _jj != _ii and _jj not in _seen and _pm[_ii, _jj] <= _cr]
-                            if len(_nb) >= _cs:
-                                _fc += 1
-                                _seen.update(_nb[:_cs])
-                    _cb = min(100.0, (_fc / _cc) * 100.0)
             return {  # type: ignore[return-value]
                 "terrain": terrain_score,
                 "length": length_score,
@@ -3305,7 +3288,6 @@ class GeneticAlgorithm:
                 "monotony": monotony_score,
                 "safety": safety_score,
                 "sprint_leg": _sls,
-                "cluster": _cb,
                 "raster_count": _raster_count,
                 "crossings": _n_crossings,
             }
@@ -3316,42 +3298,8 @@ class GeneticAlgorithm:
             long_legs = sum(1 for l in leg_lengths if l > max_leg_m)
             sprint_leg_score = max(0.0, 100.0 - long_legs * 25)
 
-            # Bonus cluster de désorientation
-            cluster_bonus = 0.0
-            cluster_radius = float(_rules.get("disorientation_cluster_radius_m", 0))
-            cluster_target_size = int(_rules.get("disorientation_cluster_size", 0))
-            cluster_target_count = int(_rules.get("disorientation_cluster_count", 0))
-            if cluster_radius > 0 and cluster_target_size >= 3:
-                # Utiliser uniquement les contrôles intermédiaires (pas start[0] ni finish[-1])
-                # — cohérent avec _check_c16_disorientation_clusters() du contrôleur
-                _inner = controls[1:-1] if len(controls) > 2 else controls
-                _n_inner = len(_inner)
-                found_clusters = 0
-                counted_in_cluster = set()
-                if _n_inner >= cluster_target_size:
-                    _arr_inner = np.asarray(_inner, dtype=np.float64)
-                    _pm_inner = _haversine_batch(
-                        _arr_inner[:, 0:1], _arr_inner[:, 1:2],
-                        _arr_inner[:, 0], _arr_inner[:, 1],
-                    )
-                    for i in range(_n_inner):
-                        if i in counted_in_cluster:
-                            continue
-                        nearby = [i] + [
-                            j for j in range(_n_inner)
-                            if j != i and j not in counted_in_cluster
-                            and _pm_inner[i, j] <= cluster_radius
-                        ]
-                        if len(nearby) >= cluster_target_size:
-                            found_clusters += 1
-                            counted_in_cluster.update(nearby[:cluster_target_size])
-                if cluster_target_count > 0:
-                    cluster_bonus = min(100.0, (found_clusters / cluster_target_count) * 100.0)
-
-            # Pondération sprint : dénivelé remplacé par jambe_sprint + terrain_quality + cluster
-            # cluster_weight=0.15 > coverage antiforce (0.20) : cluster vaut plus que 75% de couverture
-            cluster_weight = 0.15 if cluster_radius > 0 else 0.0
-            base_weight_adj = 1.0 - cluster_weight
+            cluster_weight = 0.0
+            base_weight_adj = 1.0
             _w = self._ga_weights
             if _w is not None:
                 return (
@@ -3366,7 +3314,6 @@ class GeneticAlgorithm:
                     + alternation_score * _w.w_alternation
                     + coverage_score    * _w.w_coverage
                     + variety_score     * _w.w_variety) * base_weight_adj
-                    + cluster_bonus * cluster_weight
                 ) - _raster_count * 20.0 - _n_crossings * 2.0
             _raw = (
                 (length_score       * 0.20
@@ -3380,7 +3327,6 @@ class GeneticAlgorithm:
                 + alternation_score * 0.02
                 + coverage_score    * 0.20
                 + variety_score     * 0.01) * base_weight_adj
-                + cluster_bonus * cluster_weight
             )
             return _raw - _raster_count * 20.0 - _n_crossings * 2.0
 

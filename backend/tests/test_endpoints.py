@@ -248,3 +248,34 @@ def test_multi_gpx_synthetic():
     assert result["legs_analyzed"] >= 1, "Au moins 1 jambe analysée"
     assert isinstance(result["speed_per_leg"], dict), "speed_per_leg doit être un dict"
     assert isinstance(result["difficulty_per_leg"], dict), "difficulty_per_leg doit être un dict"
+
+
+# ============================================================
+# Tests 1.1 — Visibilité des erreurs de génération sprint
+# ============================================================
+
+@pytest.mark.asyncio
+async def test_sprint_error_propagation(client):
+    """Quand _sprint_impl retourne un dict d'erreur, GET sprint-status expose status=error."""
+    import asyncio
+    from unittest.mock import patch
+
+    error_result = {"error": "GA boom en test", "dialogue": []}
+
+    with patch("src.main._sprint_impl", return_value=error_result):
+        response = await client.post(
+            "/api/v1/generation/generate-sprint",
+            json={"bounding_box": {"min_lat": 49.1, "max_lat": 49.2,
+                                   "min_lng": 5.5, "max_lng": 5.6}},
+        )
+        assert response.status_code == 202
+        task_id = response.json()["task_id"]
+
+        # Laisser le thread de fond (ThreadPoolExecutor) traiter la tâche
+        await asyncio.sleep(0.5)
+
+        status_resp = await client.get(f"/api/v1/generation/sprint-status/{task_id}")
+
+    data = status_resp.json()
+    assert data["status"] == "error", f"Statut attendu 'error', obtenu : {data['status']}"
+    assert data.get("error"), f"Champ 'error' vide ou absent : {data}"

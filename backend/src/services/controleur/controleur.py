@@ -202,10 +202,6 @@ class ControleurSprint:
             issues += self._check_c14_attack_point(ordered, _nav_scores, _td_key)
             issues += self._check_c15_catching_feature(ordered, _nav_scores, _td_key)
 
-        # C16 — clusters de désorientation (sprint uniquement)
-        if self.circuit_type == "sprint":
-            issues += self._check_c16_disorientation_clusters(ordered, circuit_config)
-
         # C17 — poste TD1 trop loin d'une feature évidente (chemin, lisière, eau)
         # Données pré-calculées par GA via compute_td1_path_distances(), passées via circuit_config.
         # Silencieux si clé absente (pas de carte OCAD, ou TD != 1).
@@ -336,20 +332,32 @@ class ControleurSprint:
         return issues
 
     def _check_c02_too_close(self, controls: List[Dict]) -> List[ControleurIssue]:
-        """C02 — Postes consécutifs trop proches."""
-        min_dist = self.rules.get("control_placement", {}).get("min_separation_m", 30)
+        """C02 — Distance minimale entre postes : toutes les paires de type 'control'."""
+        default_min = 15 if self.circuit_type == "sprint" else 30
+        min_dist = self.rules.get("control_placement", {}).get("min_separation_m", default_min)
         issues = []
-        for i in range(len(controls) - 1):
-            a, b = controls[i], controls[i + 1]
-            dist = _haversine_m(a["lat"], a["lng"], b["lat"], b["lng"])
-            if dist < min_dist:
-                issues.append(ControleurIssue(
-                    code="C02", severity="ERROR",
-                    control_index=i + 1, leg_from=i, leg_to=i + 1,
-                    message=f"Postes {i + 1}→{i + 2} trop proches ({dist:.0f}m < {min_dist}m minimum).",
-                    suggestion=f"Éloigner le poste {i + 2} d'au moins {min_dist - dist:.0f}m supplémentaires.",
-                    rule_reference="ISSprOM 2019 §6.1"
-                ))
+        ctrl_only = [c for c in controls if c.get("type") == "control"]
+        for i in range(len(ctrl_only)):
+            for j in range(i + 1, len(ctrl_only)):
+                a, b = ctrl_only[i], ctrl_only[j]
+                dist = _haversine_m(a["lat"], a["lng"], b["lat"], b["lng"])
+                if dist < min_dist:
+                    ord_a = a.get("order", i + 1)
+                    ord_b = b.get("order", j + 1)
+                    issues.append(ControleurIssue(
+                        code="C02", severity="ERROR",
+                        control_index=j, leg_from=i, leg_to=j,
+                        message=(
+                            f"Postes {ord_a} et {ord_b} trop proches ({dist:.0f}m < {min_dist}m minimum)."
+                        ),
+                        suggestion=(
+                            f"Éloigner le poste {ord_b} d'au moins {min_dist - dist:.0f}m supplémentaires."
+                        ),
+                        rule_reference=(
+                            "FFCO, Règles techniques et de sécurité en Course d'Orientation, éd. mai 2025, "
+                            "\"Distance minimale entre les postes\", p. 9/12"
+                        ),
+                    ))
         return issues
 
     def _check_c03_leg_too_long(self, controls: List[Dict]) -> List[ControleurIssue]:
@@ -649,74 +657,6 @@ class ControleurSprint:
                     rule_reference=f"IOF Guidelines §Catching Feature / FFCO {td_key}"
                 ))
         return issues
-
-    def _check_c16_disorientation_clusters(
-        self, controls: List[Dict], circuit_config: Optional[Dict]
-    ) -> List[ControleurIssue]:
-        """C16 — Clusters de désorientation sprint insuffisants.
-
-        IOF Sprint Guidelines §4.5 : groupes de 3-4 postes dans 80m qui créent
-        une zone confuse nécessitant une lecture rapide. Config par TD dans
-        placement_rules.json.
-        """
-        td_key = (circuit_config or {}).get("td_level", "TD4")
-        radius_m = 80.0
-        min_cluster_size = 3
-        min_cluster_count = 1
-        try:
-            _pr_path = os.path.join(
-                os.path.dirname(__file__), "..", "knowledge_base", "placement_rules.json"
-            )
-            with open(_pr_path, encoding="utf-8") as _f:
-                _pr = json.load(_f)
-            _td_rules = _pr.get("sprint", {}).get(td_key, {})
-            radius_m = float(_td_rules.get("disorientation_cluster_radius_m", radius_m))
-            min_cluster_size = int(_td_rules.get("disorientation_cluster_size", min_cluster_size))
-            min_cluster_count = int(_td_rules.get("disorientation_cluster_count", min_cluster_count))
-        except Exception:
-            pass
-
-        intermediate = [c for c in controls if c.get("type") == "control"]
-
-        # Comptage des clusters distincts (composantes connexes de taille ≥ min_cluster_size)
-        visited = [False] * len(intermediate)
-        clusters_found = 0
-        for i in range(len(intermediate)):
-            if visited[i]:
-                continue
-            group = [i]
-            queue = [i]
-            visited[i] = True
-            while queue:
-                cur = queue.pop(0)
-                for j in range(len(intermediate)):
-                    if not visited[j] and _haversine_m(
-                        intermediate[cur]["lat"], intermediate[cur]["lng"],
-                        intermediate[j]["lat"], intermediate[j]["lng"],
-                    ) <= radius_m:
-                        visited[j] = True
-                        group.append(j)
-                        queue.append(j)
-            if len(group) >= min_cluster_size:
-                clusters_found += 1
-
-        if clusters_found < min_cluster_count:
-            return [ControleurIssue(
-                code="C16", severity="WARNING",
-                control_index=-1, leg_from=-1, leg_to=-1,
-                message=(
-                    f"Sprint {td_key} : {clusters_found} cluster(s) de désorientation "
-                    f"détecté(s), minimum {min_cluster_count} recommandé "
-                    f"({min_cluster_size} postes dans {radius_m:.0f}m)."
-                ),
-                suggestion=(
-                    f"Grouper {min_cluster_size} postes dans un rayon de {radius_m:.0f}m "
-                    "pour créer une zone de désorientation (rues parallèles, passage rapide, "
-                    "bâtiments identiques, etc.)."
-                ),
-                rule_reference="IOF Sprint Course Planning Guidelines §4.5"
-            )]
-        return []
 
     def _check_c17_td1_path_feature(
         self, controls: List[Dict], td1_path_distances: dict

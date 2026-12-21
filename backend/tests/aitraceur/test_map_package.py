@@ -40,9 +40,9 @@ def test_village_has_19_objects():
     assert len(pkg.objects) == 19
 
 
-def test_bois_has_13_objects():
+def test_bois_has_11_objects():
     pkg = load_map_package(bois())
-    assert len(pkg.objects) == 13
+    assert len(pkg.objects) == 11
 
 
 # ---------------------------------------------------------------------------
@@ -128,7 +128,7 @@ def test_to_wgs84_georef():
 def test_load_from_json_string():
     pkg_dict = bois()
     pkg = load_map_package(json.dumps(pkg_dict))
-    assert len(pkg.objects) == 13
+    assert len(pkg.objects) == 11
 
 
 def test_load_from_gzip_bytes():

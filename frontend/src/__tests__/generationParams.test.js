@@ -61,6 +61,14 @@ describe('mapIdV2', () => {
     expect(sprintParams.candidate_points).toEqual(candidatePoints)
   })
 
+  it('si getV1Inputs échoue, buildGenerationParams rejette avec la même erreur', async () => {
+    const mockFn = vi.fn().mockRejectedValue(new Error('réseau hors ligne'))
+
+    await expect(
+      buildGenerationParams({ ...baseArgs(), mapIdV2: 'abc123', _getV1InputsFn: mockFn })
+    ).rejects.toThrow('réseau hors ligne')
+  })
+
   it('avec mapIdV2, zones_source="registry" et candidats viennent de getV1Inputs', async () => {
     const v2Candidates = [{ x: 2.3, y: 48.8, isom: 401, attractiveness: 0.7 }]
     const v2Forbidden  = [[[2.3, 48.8], [2.31, 48.8], [2.31, 48.81]]]

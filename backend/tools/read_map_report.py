@@ -52,10 +52,10 @@ def report(path: pathlib.Path) -> None:
             print(f"  {ev}")
     print()
 
-    # Compteurs
-    n_known   = sum(1 for r in reading.readings.values() if r.status not in ("unknown",))
-    n_unknown = sum(1 for r in reading.readings.values() if r.status == "unknown")
+    # Compteurs (status "inconnu" = non classifié ; "ignore" = ignoré)
     n_ignore  = sum(1 for r in reading.readings.values() if r.status == "ignore")
+    n_unknown = sum(1 for r in reading.readings.values() if r.status == "inconnu")
+    n_known   = sum(1 for r in reading.readings.values() if r.status not in ("inconnu", "ignore"))
     print(f"Symboles classifiés : {n_known}  |  inconnus : {n_unknown}  |  ignorés : {n_ignore}")
     print()
 
@@ -80,7 +80,7 @@ def report(path: pathlib.Path) -> None:
         print()
         print(f"Symboles INCONNUS ({n_unknown}) — à classer manuellement :")
         for sym_num, r in sorted(reading.readings.items()):
-            if r.status == "unknown":
+            if r.status == "inconnu":
                 code = str(sym_num // 1000) + "." + str(sym_num % 1000)
                 sname = r.symbol.name if r.symbol else "(sans nom)"
                 print(f"  {code:<10}  {sname}")

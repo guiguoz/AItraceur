@@ -100,6 +100,7 @@ async def get_v1_inputs(
     building_polygons: list[list[list[float]]] = []
     raw_candidates: list[dict] = []
     line_features: list[dict] = []
+    chemin_line_geoms: list = []  # pour détection de jonctions sans sommet commun
 
     for obj in pkg.objects:
         sem = sem_by_sym.get(obj.sym_num) if obj.sym_num is not None else None
@@ -150,6 +151,8 @@ async def get_v1_inputs(
                         })
                 if sem.site in ("jonction", "coude", "extremite"):
                     raw_candidates.extend(_line_endpoints(obj.geom, pkg, sem))
+                if sem.family == "chemin":
+                    chemin_line_geoms.append(obj.geom)
 
         # --- Points ---
         elif obj.kind == "P" and obj.geom is not None and sem.site:
@@ -165,6 +168,9 @@ async def get_v1_inputs(
                 "description": desc,
                 "role": sem.site,
             })
+
+    # Jonctions entre chemins sans sommet commun (intersections intérieures)
+    raw_candidates.extend(_find_line_junctions(chemin_line_geoms, pkg))
 
     # Filtrer les candidats en zone interdite
     forbidden_geoms = [obj.geom for obj in pkg.objects
@@ -258,6 +264,57 @@ def _line_endpoints(geom, pkg, sem) -> list[dict]:
     except Exception:
         pass
     return candidates
+
+
+def _find_line_junctions(line_geoms: list, pkg) -> list[dict]:
+    """Détecte les jonctions de chemin sans sommet commun (intersections intérieures).
+
+    Utilisé pour les croisements où (300,200) est à l'intérieur des deux lignes :
+    _line_endpoints ne les voit pas car ce n'est pas un endpoint.
+    """
+    if len(line_geoms) < 2:
+        return []
+    try:
+        candidates = []
+        n = len(line_geoms)
+        for i in range(n):
+            g1 = line_geoms[i]
+            for j in range(i + 1, n):
+                g2 = line_geoms[j]
+                if not g1.intersects(g2):
+                    continue
+                inter = g1.intersection(g2)
+                pts = []
+                if inter.geom_type == "Point":
+                    pts = [inter]
+                elif inter.geom_type == "MultiPoint":
+                    pts = list(inter.geoms)
+                elif inter.geom_type == "GeometryCollection":
+                    for geom in inter.geoms:
+                        if geom.geom_type == "Point":
+                            pts.append(geom)
+                g1_ep = {list(g1.coords)[0], list(g1.coords)[-1]}
+                g2_ep = {list(g2.coords)[0], list(g2.coords)[-1]}
+                for pt in pts:
+                    tup = (pt.x, pt.y)
+                    # Sommet partagé par les deux lignes → déjà traité par _line_endpoints
+                    if tup in g1_ep and tup in g2_ep:
+                        continue
+                    try:
+                        wgs_pts = to_wgs84(pkg, [(pt.x, pt.y)])
+                        lng, lat = wgs_pts[0]
+                        candidates.append({
+                            "x": lng, "y": lat,
+                            "isom": 401,
+                            "attractiveness": 0.70,
+                            "description": "jonction de chemins",
+                            "role": "jonction",
+                        })
+                    except Exception:
+                        pass
+        return candidates
+    except Exception:
+        return []
 
 
 def _angle_deg(p0, p1, p2) -> float:

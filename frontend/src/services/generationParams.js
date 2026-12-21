@@ -28,14 +28,12 @@ export async function buildGenerationParams({
   _getV1InputsFn = null,
 }) {
   // Récupérer les entrées v2 si un mapIdV2 est fourni
+  // Si la requête échoue, l'erreur se propage vers l'appelant pour qu'il affiche
+  // un message visible (ne pas générer silencieusement sans candidats v2).
   let v2Inputs = null
   if (mapIdV2) {
-    try {
-      const fn = _getV1InputsFn ?? (await import('./apiV2.js')).getV1Inputs
-      v2Inputs = await fn(mapIdV2)
-    } catch (e) {
-      console.error('[v2-inputs] échec récupération entrées v2 :', e)
-    }
+    const fn = _getV1InputsFn ?? (await import('./apiV2.js')).getV1Inputs
+    v2Inputs = await fn(mapIdV2)
   }
 
   const effectiveCandidates  = v2Inputs ? v2Inputs.candidate_points       : candidatePoints

@@ -4,12 +4,15 @@ Vérifie :
   1. _sprint_impl possède le guard zones_source != "registry" avant
      fetch_ocad_forbidden_zones (test structurel AST).
   2. L'API de génération sprint accepte zones_source: "registry" sans 422/500
-     (test d'intégration léger via un body minimal qui déclenche 422 sur les
-     champs manquants, non sur zones_source).
+     (test d'intégration léger via un body minimal).
+  3. Test d'exécution : avec zones_source="registry", fetch_ocad_forbidden_zones
+     (patchée pour lever une erreur) n'est jamais appelée.
 """
 
 import ast
 import pathlib
+import sys
+import types
 
 import pytest
 
@@ -52,13 +55,48 @@ async def test_sprint_zones_source_registry_accepted(client, tmp_path, monkeypat
     ce seul fait (la validation Pydantic ignore les champs supplémentaires).
     """
     monkeypatch.setenv("AITRACEUR_DATA_DIR", str(tmp_path))
-    # Corps minimal non valide (manque lat/lng etc.) → 422 métier, pas 422 Pydantic
-    # On vérifie juste que zones_source n'est pas le champ responsable d'un 422
     r = await client.post(
         "/api/v1/generation/generate-sprint",
         json={"zones_source": "registry"},
     )
-    # 422 est attendu (champs obligatoires manquants), pas 500
     assert r.status_code in (422, 200, 202), (
         f"Code inattendu {r.status_code} — zones_source ne doit pas causer 500"
+    )
+
+
+# ---------------------------------------------------------------------------
+# 3. Test d'exécution — fetch_ocad_forbidden_zones jamais appelée
+# ---------------------------------------------------------------------------
+
+def test_zones_source_registry_never_calls_fetch(monkeypatch):
+    """Test d'exécution : avec zones_source='registry' et map_id non vide,
+    _sprint_impl ne doit jamais appeler fetch_ocad_forbidden_zones,
+    même si cette fonction est patchée pour lever une AssertionError.
+    """
+    from src import main as main_module
+
+    called = []
+
+    # Faux module ocad_pipeline avec une fonction sentinelle
+    fake_pipeline = types.ModuleType("src.services.learning.ocad_pipeline")
+
+    def _must_not_be_called(*args, **kwargs):
+        called.append(args)
+
+    fake_pipeline.fetch_ocad_forbidden_zones = _must_not_be_called
+
+    monkeypatch.setitem(sys.modules, "src.services.learning.ocad_pipeline", fake_pipeline)
+
+    # _sprint_impl va planter sur d'autres champs manquants — ce n'est pas le sujet du test
+    try:
+        main_module._sprint_impl("guard_test", {
+            "map_id": "guard_test_map_id",   # non vide → guard activé
+            "zones_source": "registry",       # → fetch doit être skippée
+            "bounding_box": {"min_x": 2.0, "min_y": 48.0, "max_x": 2.1, "max_y": 48.1},
+        })
+    except Exception:
+        pass  # D'autres erreurs (champs manquants, etc.) sont attendues
+
+    assert called == [], (
+        f"fetch_ocad_forbidden_zones appelée malgré zones_source='registry' : {called}"
     )

@@ -289,17 +289,24 @@ async def test_v1inputs_b2_south_corners_present(client, tmp_path, monkeypatch):
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
-async def test_v1inputs_same_fontaine_coords_both_norms(client, tmp_path, monkeypatch):
-    """Les fontaines (isom=209) ont les mêmes coordonnées WGS84 dans les deux normes."""
+async def test_v1inputs_same_all_candidates_both_norms(client, tmp_path, monkeypatch):
+    """Tous les candidats ont les mêmes coordonnées WGS84 dans les deux normes à 0,01 m près.
+    Vérifie que le pont produit des résultats cohérents quel que soit le référentiel de symboles.
+    0,01 m / 111 000 m/° ≈ 9e-8° → arrondi à 7 décimales.
+    """
     monkeypatch.setenv("AITRACEUR_DATA_DIR", str(tmp_path))
     id_v1 = await _upload(client, _village_geo("ISSPROM2019"))
     id_v2 = await _upload(client, _village_geo("ISSOM2007"))
     body1 = (await client.get(f"/api/v2/maps/{id_v1}/v1-inputs")).json()
     body2 = (await client.get(f"/api/v2/maps/{id_v2}/v1-inputs")).json()
-    pts1 = sorted((round(c["x"], 7), round(c["y"], 7)) for c in body1["candidate_points"] if c["isom"] == 209)
-    pts2 = sorted((round(c["x"], 7), round(c["y"], 7)) for c in body2["candidate_points"] if c["isom"] == 209)
-    assert pts1 == pts2, f"fontaines différentes : {pts1} vs {pts2}"
-    assert len(pts1) >= 2, f"attendu ≥ 2 fontaines, obtenu {len(pts1)}"
+    pts1 = sorted((round(c["x"], 7), round(c["y"], 7)) for c in body1["candidate_points"])
+    pts2 = sorted((round(c["x"], 7), round(c["y"], 7)) for c in body2["candidate_points"])
+    assert pts1 == pts2, (
+        f"candidats différents entre normes :\n"
+        f"  ISSprOM2019 ({len(pts1)}): {pts1}\n"
+        f"  ISSOM2007   ({len(pts2)}): {pts2}"
+    )
+    assert len(pts1) >= 5, f"attendu ≥ 5 candidats communs, obtenu {len(pts1)}"
 
 
 # ---------------------------------------------------------------------------
@@ -308,7 +315,9 @@ async def test_v1inputs_same_fontaine_coords_both_norms(client, tmp_path, monkey
 
 @pytest.mark.asyncio
 async def test_v1inputs_bois_junction_401(client, tmp_path, monkeypatch):
-    """La jonction des chemins à (300,200) → au moins 1 candidat isom=401."""
+    """CHEMIN_EO et CHEMIN_NS se croisent en (300,200) sans sommet commun.
+    _find_line_junctions détecte l'intersection → au moins 1 candidat isom=401.
+    """
     monkeypatch.setenv("AITRACEUR_DATA_DIR", str(tmp_path))
     map_id = await _upload(client, _bois_geo())
     body = (await client.get(f"/api/v2/maps/{map_id}/v1-inputs?mode=forest")).json()

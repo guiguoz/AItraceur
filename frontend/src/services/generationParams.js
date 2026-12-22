@@ -26,12 +26,15 @@ export async function buildGenerationParams({
   getAllExistingControls = () => [],
   mapIdV2 = null,
   _getV1InputsFn = null,
+  _v2InputsPreloaded = null,
 }) {
-  // Récupérer les entrées v2 si un mapIdV2 est fourni
+  // Récupérer les entrées v2 si un mapIdV2 est fourni.
+  // Si _v2InputsPreloaded est déjà disponible (pré-fetch de l'appelant), on l'utilise
+  // directement pour éviter un double appel réseau.
   // Si la requête échoue, l'erreur se propage vers l'appelant pour qu'il affiche
   // un message visible (ne pas générer silencieusement sans candidats v2).
-  let v2Inputs = null
-  if (mapIdV2) {
+  let v2Inputs = _v2InputsPreloaded ?? null
+  if (!v2Inputs && mapIdV2) {
     const fn = _getV1InputsFn ?? (await import('./apiV2.js')).getV1Inputs
     v2Inputs = await fn(mapIdV2)
   }

@@ -295,3 +295,49 @@ def bois() -> dict:
         symbols=symbols,
         objects=objects,
     )
+
+
+# ---------------------------------------------------------------------------
+# bois_t() — jonction en T (extremité d'un chemin dans l'intérieur d'un autre)
+# ---------------------------------------------------------------------------
+
+def bois_t() -> dict:
+    """Deux chemins formant un T : CHEMIN_EO (horizontal) + CHEMIN_T (vertical
+    dont l'extrémité inférieure tombe en (100,200), intérieur de CHEMIN_EO).
+
+    CHEMIN_EO : (0,200) → (600,200)   — extrémités (0,200) et (600,200)
+    CHEMIN_T  : (100,0) → (100,200)   — extrémité inf. (100,200) = intérieur de CHEMIN_EO
+
+    _find_line_junctions doit détecter la jonction en T :
+      • (100,200) n'est PAS dans les extrémités de CHEMIN_EO → n'est pas skippé
+      • (100,200) EST une extrémité de CHEMIN_T → condition AND = False → jonction détectée
+    """
+    _SYM_CHEMIN = 505000
+
+    objects = [
+        {"oi": 1, "s": 405000,    "k": "A", "c": [_rect(0, 0, 600, 400)]},  # FORET (surface portante)
+        {"oi": 2, "s": _SYM_CHEMIN, "k": "L", "c": [[0, 200], [600, 200]]},  # CHEMIN_EO
+        {"oi": 3, "s": _SYM_CHEMIN, "k": "L", "c": [[100, 0], [100, 200]]},  # CHEMIN_T
+    ]
+
+    _SYM_NAMES = {
+        405000:    ("A", "Forêt ouverte"),
+        _SYM_CHEMIN: ("L", "Chemin"),
+    }
+
+    counts: dict[int, int] = {}
+    for obj in objects:
+        sym = obj["s"]
+        counts[sym] = counts.get(sym, 0) + 1
+
+    symbols = [
+        _make_sym(sym_num, _SYM_NAMES[sym_num][0], _SYM_NAMES[sym_num][1], counts.get(sym_num, 0))
+        for sym_num in sorted(counts.keys())
+    ]
+
+    return _make_package(
+        standard="ISOM2017_2",
+        scale=10000,
+        symbols=symbols,
+        objects=objects,
+    )

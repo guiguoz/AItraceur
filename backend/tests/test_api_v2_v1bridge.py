@@ -5,7 +5,7 @@ from io import BytesIO
 
 import pytest
 
-from tests.aitraceur.fixtures.maps import bois, village
+from tests.aitraceur.fixtures.maps import bois, bois_t, village
 
 
 # ---------------------------------------------------------------------------
@@ -29,6 +29,25 @@ def _shift_coords(coords, dx: float, dy: float):
 def _village_geo(standard: str = "ISSPROM2019") -> bytes:
     """Village géoréférencé Lambert-93 (EPSG:2154)."""
     pkg = dict(village(standard))
+    pkg["georef"] = {
+        **pkg["georef"],
+        "georeferenced": True,
+        "epsg": 2154,
+        "easting": _L93_X0,
+        "northing": _L93_Y0,
+    }
+    pkg["objects"] = [
+        {**obj, "c": _shift_coords(obj["c"], _L93_X0, _L93_Y0)}
+        for obj in pkg["objects"]
+    ]
+    b = pkg["bbox"]
+    pkg["bbox"] = [b[0] + _L93_X0, b[1] + _L93_Y0, b[2] + _L93_X0, b[3] + _L93_Y0]
+    return json.dumps(pkg).encode()
+
+
+def _bois_t_geo() -> bytes:
+    """Carte bois-T géoréférencée Lambert-93 : CHEMIN_EO + CHEMIN_T (jonction en T)."""
+    pkg = dict(bois_t())
     pkg["georef"] = {
         **pkg["georef"],
         "georeferenced": True,
@@ -323,6 +342,26 @@ async def test_v1inputs_bois_junction_401(client, tmp_path, monkeypatch):
     body = (await client.get(f"/api/v2/maps/{map_id}/v1-inputs?mode=forest")).json()
     junctions = [c for c in body["candidate_points"] if c["isom"] == 401]
     assert len(junctions) >= 1, "aucun candidat jonction (isom=401) trouvé"
+
+
+# ---------------------------------------------------------------------------
+# Bois — jonction en T (extremité d'un chemin dans l'intérieur d'un autre)
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_v1inputs_bois_t_junction_401(client, tmp_path, monkeypatch):
+    """CHEMIN_T se termine en (100,200), intérieur de CHEMIN_EO → jonction en T.
+    _find_line_junctions détecte l'intersection : (100,200) n'est PAS dans les
+    extrémités de CHEMIN_EO, donc la condition AND = False → non skippé → candidat isom=401.
+    """
+    monkeypatch.setenv("AITRACEUR_DATA_DIR", str(tmp_path))
+    map_id = await _upload(client, _bois_t_geo())
+    body = (await client.get(f"/api/v2/maps/{map_id}/v1-inputs?mode=forest")).json()
+    junctions = [c for c in body["candidate_points"] if c["isom"] == 401]
+    assert len(junctions) >= 1, (
+        f"aucun candidat jonction en T (isom=401) trouvé — "
+        f"candidats: {[(c['isom'], c.get('role')) for c in body['candidate_points']]}"
+    )
 
 
 # ---------------------------------------------------------------------------

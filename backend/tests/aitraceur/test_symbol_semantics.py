@@ -176,3 +176,111 @@ class TestStructure:
                 assert entry["passability"] in {
                     "libre", "lent", "infranchissable", "interdit", "ouvre"
                 }, f"{sem_file} {key} passability invalide"
+
+
+class TestSurimpressionSymbols:
+    """Un test par ligne du tableau §2.7 (symboles de surimpression 700-799).
+
+    Chaque test vérifie la passabilité selon la norme.  Les clés sémantiques
+    s'appuient sur le code principal (major key) pour couvrir les variants mineurs
+    (ex.  "710/P" couvre "710.1/P" par le mécanisme de fallback de _lookup_semantics).
+    """
+
+    # ── ISOM 2017-2 + ISSprOM 2019 ───────────────────────────────────────────
+
+    def test_708_line_interdit_post2017(self):
+        """708/L : limite hors-limites → interdit dans ISOM 2017-2 et ISSprOM 2019."""
+        for f in ("isom2017_2.json", "issprom2019.json"):
+            sem = _load_sem(f)
+            assert sem["708/L"]["passability"] == "interdit", f"{f} 708/L"
+            assert sem["708/L"]["family"] == "interdit", f"{f} 708/L family"
+
+    def test_709_area_interdit_post2017(self):
+        """709/A : zone hors-limites → interdit dans ISOM 2017-2 et ISSprOM 2019."""
+        for f in ("isom2017_2.json", "issprom2019.json"):
+            sem = _load_sem(f)
+            assert sem["709/A"]["passability"] == "interdit", f"{f} 709/A"
+
+    def test_710_crossing_ouvre_post2017(self):
+        """710/P (et 710/L pour ISSprOM) : point/section de passage → ouvre."""
+        sem17 = _load_sem("isom2017_2.json")
+        assert sem17["710/P"]["passability"] == "ouvre"
+        assert sem17["710/P"]["family"] == "ouvrage"
+
+        sem_sp = _load_sem("issprom2019.json")
+        assert sem_sp["710/P"]["passability"] == "ouvre"
+        assert sem_sp["710/L"]["passability"] == "ouvre"
+
+    def test_711_forbidden_route_isom2017(self):
+        """711/L et 711/P : itinéraire interdit → interdit dans ISOM 2017-2 uniquement."""
+        sem = _load_sem("isom2017_2.json")
+        assert sem["711/L"]["passability"] == "interdit"
+        assert sem["711/P"]["passability"] == "interdit"
+        # ISOM 2000 ne connaît pas 711/L
+        sem00 = _load_sem("isom2000.json")
+        assert "711/L" not in sem00
+
+    def test_714_temp_closed_issprom(self):
+        """714/A et 714/P : zone temporairement fermée → interdit dans ISSprOM 2019 uniquement."""
+        sem = _load_sem("issprom2019.json")
+        assert sem["714/A"]["passability"] == "interdit"
+        assert sem["714/P"]["passability"] == "interdit"
+        # ISOM 2017-2 ne connaît pas 714
+        sem17 = _load_sem("isom2017_2.json")
+        assert "714/A" not in sem17
+
+    # ── ISOM 2000 + ISSOM 2007 ───────────────────────────────────────────────
+
+    def test_707_line_interdit_old_norms(self):
+        """707/L : limite infranchissable → interdit dans ISOM 2000 et ISSOM 2007."""
+        for f in ("isom2000.json", "issom2007.json"):
+            sem = _load_sem(f)
+            assert sem["707/L"]["passability"] == "interdit", f"{f} 707/L"
+        # Absent des normes post-2017
+        for f in ("isom2017_2.json", "issprom2019.json"):
+            assert "707/L" not in _load_sem(f), f"{f} ne devrait pas contenir 707/L"
+
+    def test_708_crossing_ouvre_old_norms(self):
+        """708/P (et 708/L pour ISSOM 2007) : point/section de passage → ouvre dans ISOM 2000 / ISSOM 2007."""
+        sem00 = _load_sem("isom2000.json")
+        assert sem00["708/P"]["passability"] == "ouvre"
+        assert sem00["708/P"]["family"] == "ouvrage"
+
+        sem07 = _load_sem("issom2007.json")
+        assert sem07["708/P"]["passability"] == "ouvre"
+        assert sem07["708/L"]["passability"] == "ouvre"
+
+    def test_709_area_interdit_old_norms(self):
+        """709/A : zone hors-limites → interdit dans ISOM 2000 et ISSOM 2007."""
+        for f in ("isom2000.json", "issom2007.json"):
+            sem = _load_sem(f)
+            assert sem["709/A"]["passability"] == "interdit", f"{f} 709/A"
+
+    def test_710_dangerous_interdit_isom2000(self):
+        """710/A : zone dangereuse → interdit dans ISOM 2000 uniquement."""
+        sem = _load_sem("isom2000.json")
+        assert sem["710/A"]["passability"] == "interdit"
+        # Absent de ISSOM 2007
+        assert "710/A" not in _load_sem("issom2007.json")
+
+    def test_711_forbidden_route_isom2000(self):
+        """711/P : itinéraire interdit → interdit dans ISOM 2000 uniquement."""
+        sem = _load_sem("isom2000.json")
+        assert sem["711/P"]["passability"] == "interdit"
+        assert "711/P" not in _load_sem("issom2007.json")
+
+    def test_714_temp_closed_issom2007(self):
+        """714/A : zone temporairement fermée → interdit dans ISSOM 2007 uniquement (normes anciennes)."""
+        sem = _load_sem("issom2007.json")
+        assert sem["714/A"]["passability"] == "interdit"
+        # Absent de ISOM 2000
+        assert "714/A" not in _load_sem("isom2000.json")
+
+    # ── Cohérence inter-normes ────────────────────────────────────────────────
+
+    def test_708_semantics_differ_between_norm_generations(self):
+        """708 a des sémantiques opposées : interdit (post-2017) vs ouvre (pré-2017)."""
+        assert _load_sem("isom2017_2.json")["708/L"]["passability"] == "interdit"
+        assert _load_sem("issprom2019.json")["708/L"]["passability"] == "interdit"
+        assert _load_sem("isom2000.json")["708/P"]["passability"] == "ouvre"
+        assert _load_sem("issom2007.json")["708/P"]["passability"] == "ouvre"

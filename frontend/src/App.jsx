@@ -223,7 +223,7 @@ function extractOobZones(geojson) {
     const sym = f.properties?.sym
     if (!sym) continue
     const isom = Math.floor(sym / 1000)
-    if (![520, 526, 709, 714, 715].includes(isom)) continue
+    if (![520, 526, 528, 709, 714, 715].includes(isom)) continue // noqa:symbol-table — pont-de-secours quand le registre v2 est absent
     const geom = f.geometry
     if (!geom) continue
     if (geom.type === 'Polygon') {
@@ -667,8 +667,17 @@ function App() {
       const mapContext = ocadData?.geojson ? buildMapContext(ocadData.geojson) : null
       const isSprintCircuit = activeCircuit.type === 'sprint'
 
-      // OOB zones first — needed to filter candidates
-      const ocadOobZones = ocadData?.geojson ? extractOobZones(ocadData.geojson) : []
+      // Pré-fetch du pont v2 si disponible — nécessaire avant le filtrage OSM
+      let v2InputsPreloaded = null
+      if (mapIdV2) {
+        const { getV1Inputs } = await import('./services/apiV2.js')
+        v2InputsPreloaded = await getV1Inputs(mapIdV2)
+      }
+
+      // OOB zones — forbidden_zones_polygons du pont si disponible, sinon extractOobZones fallback
+      const ocadOobZones = v2InputsPreloaded
+        ? v2InputsPreloaded.forbidden_zones_polygons
+        : (ocadData?.geojson ? extractOobZones(ocadData.geojson) : [])
       const oobZones = [...activeCircuit.forbiddenZones, ...ocadOobZones]
 
       // Segments linéaires OCAD pour termes N/O/P (extraction domaine côté backend)
@@ -713,6 +722,7 @@ function App() {
         competitionMode,
         getAllExistingControls,
         mapIdV2,
+        _v2InputsPreloaded: v2InputsPreloaded,
       })
 
       let controls

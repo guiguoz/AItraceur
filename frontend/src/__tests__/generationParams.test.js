@@ -69,6 +69,35 @@ describe('mapIdV2', () => {
     ).rejects.toThrow('réseau hors ligne')
   })
 
+  it('si getV1Inputs retourne 422 (non géoréférencée), rejette avec le message serveur', async () => {
+    const errorMsg = "La carte n'est pas géoréférencée : conversion WGS84 impossible."
+    const mockFn = vi.fn().mockRejectedValue(new Error(errorMsg))
+
+    await expect(
+      buildGenerationParams({ ...baseArgs(), mapIdV2: 'abc123', _getV1InputsFn: mockFn })
+    ).rejects.toThrow(errorMsg)
+  })
+
+  it('_v2InputsPreloaded fourni → getV1Inputs non appelé (pas de double fetch)', async () => {
+    const v2Inputs = {
+      candidate_points: [{ x: 2.3, y: 48.8, isom: 401, attractiveness: 0.7 }],
+      forbidden_zones_polygons: [],
+      line_features: [],
+    }
+    const mockFn = vi.fn()
+
+    const { sprintParams } = await buildGenerationParams({
+      ...baseArgs(),
+      mapIdV2: 'abc123',
+      _v2InputsPreloaded: v2Inputs,
+      _getV1InputsFn: mockFn,
+    })
+
+    expect(mockFn).not.toHaveBeenCalled()
+    expect(sprintParams.zones_source).toBe('registry')
+    expect(sprintParams.candidate_points).toEqual(v2Inputs.candidate_points)
+  })
+
   it('avec mapIdV2, zones_source="registry" et candidats viennent de getV1Inputs', async () => {
     const v2Candidates = [{ x: 2.3, y: 48.8, isom: 401, attractiveness: 0.7 }]
     const v2Forbidden  = [[[2.3, 48.8], [2.31, 48.8], [2.31, 48.81]]]

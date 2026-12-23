@@ -1064,9 +1064,9 @@
     "flags": [],
     "label_fr": "pilier (ISSOM 2007)",
     "line": null,
-    "obviousness": null,
+    "obviousness": 3,
     "passability": "infranchissable",
-    "site": null,
+    "site": "ponctuel",
     "source": "implementation",
     "speed": null
   },

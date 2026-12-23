@@ -1,7 +1,11 @@
 """Tests des tables de sémantique des symboles (étape 2.2)."""
 
 import json
+import subprocess
+import sys
 from pathlib import Path
+
+import pytest
 
 STANDARDS_DIR = Path(__file__).parent.parent.parent / "src" / "aitraceur" / "symbols" / "standards"
 SEMANTICS_DIR = Path(__file__).parent.parent.parent / "src" / "aitraceur" / "symbols" / "semantics"
@@ -11,6 +15,12 @@ NORM_FILES = {
     "ISSPROM2019": ("issprom2019.json", "issprom2019.json"),
     "ISOM2000": ("isom2000.json", "isom2000.json"),
     "ISSOM2007": ("issom2007.json", "issom2007.json"),
+}
+
+
+# Symboles plus récents que les fichiers de référence d'OpenOrienteering Mapper.
+ADDED_SINCE = {
+    "issprom2019.json": {"533/A"},   # ISSprOM 2019-2, révision du 1er février 2024
 }
 
 
@@ -54,6 +64,7 @@ class TestNoOrphanEntry:
             major = _code_to_major(code_part)
             if major not in available or kind not in available.get(major, set()):
                 orphans.append(key)
+        orphans = sorted(set(orphans) - ADDED_SINCE.get(sem_file, set()))
         assert not orphans, f"Entrées orphelines dans {sem_file}: {orphans}"
 
     def test_isom2017_2_no_orphan(self):
@@ -284,3 +295,17 @@ class TestSurimpressionSymbols:
         assert _load_sem("issprom2019.json")["708/L"]["passability"] == "interdit"
         assert _load_sem("isom2000.json")["708/P"]["passability"] == "ouvre"
         assert _load_sem("issom2007.json")["708/P"]["passability"] == "ouvre"
+
+
+@pytest.mark.parametrize("name", ["isom2017_2", "issprom2019", "isom2000", "issom2007"])
+def test_files_are_what_the_tool_writes(name, tmp_path):
+    """Relancer l'outil ne doit rien perdre : il oubliait les zones hors limites (708, 709, 714)."""
+    tool = Path(__file__).resolve().parents[2] / "tools" / "build_semantics.py"
+    subprocess.run([sys.executable, str(tool), "--out", str(tmp_path)], check=True, capture_output=True)
+    assert _load_sem(f"{name}.json") == json.loads((tmp_path / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def test_area_with_obstacles_slows_down():
+    """ISSprOM 2019-2, révision de février 2024 : « cannot be crossed at full speed »."""
+    sem = _load_sem("issprom2019.json")["533/A"]
+    assert (sem["passability"], sem["speed"]) == ("libre", "V3")

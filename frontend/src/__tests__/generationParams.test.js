@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import {
-  bridgeMode, buildGenerationParams, loadMapInputs, mapFields, MAX_CANDIDATES, stratifiedSample,
+  buildGenerationParams, loadMapInputs, mapFields, MAX_CANDIDATES, stratifiedSample,
 } from '../services/generationParams'
 
 const makeBbox = () => ({ min_x: 5.5, min_y: 49.1, max_x: 5.6, max_y: 49.2 })
@@ -62,9 +62,18 @@ const makeMapInputs = (extra = {}) => ({
   ...extra,
 })
 
+it('mapFields envoie tous les emplacements, même au-delà des candidats retenus', () => {
+  const candidate_points = Array.from({ length: MAX_CANDIDATES + 50 }, (_, i) => ({ x: 5 + i / 1e4, y: 49, role: 'coin' }))
+  const fields = mapFields({ mapInputs: makeMapInputs({ candidate_points }) })
+  expect(fields.candidate_points).toHaveLength(MAX_CANDIDATES)
+  expect(fields.site_points).toHaveLength(MAX_CANDIDATES + 50)
+  expect(fields.site_points[0]).toEqual([5, 49])
+  expect('site_points' in mapFields({ mapInputs: null })).toBe(false)
+})
+
 describe('loadMapInputs', () => {
   const args = (extra = {}) => ({
-    hasOcadMap: true, mapIdV2: 'abc123', circuitType: 'sprint',
+    hasOcadMap: true, mapIdV2: 'abc123',
     getV1Inputs: vi.fn().mockResolvedValue(makeMapInputs()), ...extra,
   })
 
@@ -74,13 +83,11 @@ describe('loadMapInputs', () => {
     expect(a.getV1Inputs).not.toHaveBeenCalled()
   })
 
-  it.each([['sprint', 'sprint'], ['md', 'forest'], ['ld', 'forest']])(
-    'circuit %s : le pont est appelé en mode %s', async (circuitType, mode) => {
-      const a = args({ circuitType })
-      expect(await loadMapInputs(a)).toEqual(makeMapInputs())
-      expect(a.getV1Inputs).toHaveBeenCalledWith('abc123', mode)
-      expect(bridgeMode(circuitType)).toBe(mode)
-    })
+  it('avec une carte lue : les entrées du pont', async () => {
+    const a = args()
+    expect(await loadMapInputs(a)).toEqual(makeMapInputs())
+    expect(a.getV1Inputs).toHaveBeenCalledWith('abc123')
+  })
 
   it('carte refusée par le registre : erreur avec la cause, pas de génération sans zones', async () => {
     const a = args({ mapIdV2: null, mapErrorV2: 'Fichier illisible.' })

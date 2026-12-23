@@ -39,6 +39,16 @@ function makeGeoJson(features) {
 }
 
 // --- Surface à trou ---
+describe("géoréférencement", () => {
+  it("la grivation est en degrés, comme son nom l'indique", () => {
+    const pkg = buildMapPackage({
+      ocadFile: makeMockOcadFile(), objectsGeoJson: makeGeoJson([]),
+      fileName: "a.ocd", sha256: "x", parserVersion: "2.1.20",
+    });
+    expect(pkg.georef.grivation_deg).toBeCloseTo(42.9718, 3);   // 0,75 radian
+  });
+});
+
 describe("buildMapPackage — surface à trou", () => {
   it("garde les deux anneaux d'une surface avec trou", () => {
     const ocadFile = makeMockOcadFile({

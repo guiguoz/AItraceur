@@ -57,7 +57,7 @@ export function buildMapPackage({ ocadFile, objectsGeoJson, fileName, sha256, pa
     scale: crs.scale ?? 0,
     easting: round(crs.easting ?? 0, 1),
     northing: round(crs.northing ?? 0, 1),
-    grivation_deg: round(crs.grivation ?? 0, 4),
+    grivation_deg: round(((crs.grivation ?? 0) * 180) / Math.PI, 4),   // getCrs() la donne en radians
   };
 
   // --- Source ---

@@ -10,6 +10,7 @@ par sa numérotation imprimée « n/12 ».
 | MF | `Méthode Fédérale - Edition 2016.pdf` | FFCO | Règles T1–T17 par couleur, sprint p. 10-13 (A2, phases 4 et 6) |
 | GC | `Guide de mise en place des circuits de couleur 2024.pdf` | FFCO | Six couleurs, distances par format (A2 §2 et §6) |
 | RTS | `RTS_CO_(Ed.mai2025)_b6e41MU.pdf` — *Règles techniques et de sécurité en CO* | FFCO | Âges et temps, distances minimales, dénivelé (A2, phases 6 et 7) |
+| RTS 12/2025 | [Édition de décembre 2025](https://www.ffcorientation.fr/document/1783941185_6a54c8414c601/) (13 pages, modifiée par le Bureau directeur le 17 décembre 2025), non copiée dans le dépôt | FFCO | **Édition en vigueur**, lue en ligne le 23 décembre 2026. Remplace la précédente ; différences utiles au plan en §5 |
 | TP | `TRACAGE PRINCIPES.pdf` | FFCO | Principes de traçage : qualité des interpostes, postes, lignes (phases 6 et 7) |
 | TAP | `TRACAGE ASPECTS PRATIQUES.pdf` | FFCO | Types de lignes L1-L3, parcours vert, bleu, jaune (A1 §3, A2) |
 | ISOM | `ISOM2017_2_FR_EN  (mars2022).pdf` | IOF (traduction FFCO) | Symboles, vitesses, dimensions minimales (A1, phases 3 et 5) |
@@ -76,3 +77,18 @@ Toute bibliothèque ajoutée doit être compatible avec l'AGPL-3.0 du projet et 
 - Comparatifs de modèles locaux et d'appels d'outils (indicatifs, à refaire en phase 8) :
   <https://localaimaster.com/blog/best-ollama-models-tool-calling>,
   <https://insiderllm.com/guides/function-calling-local-llms/>
+
+## 5. Textes en vigueur, vérifiés le 23 décembre 2026
+
+Demande du traceur (23 décembre 2026) : tracer d'après les derniers règlements. À revérifier au début
+de chaque phase et avant chaque version. Lus en ligne, sans copie dans le dépôt.
+
+| Texte | Édition en vigueur | Ce qui compte pour le traçage |
+|-------|--------------------|-------------------------------|
+| Règles techniques et de sécurité, FFCO | [décembre 2025](https://www.ffcorientation.fr/document/1783941185_6a54c8414c601/) | §3.2.3 a : distances entre postes inchangées. §3.2.2 d : durée maximale **du vainqueur** par âge ; ligne 17-18 ans ajoutée (120 min, orange, ou violet si le niveau est acquis) ; un jeune qui a acquis la couleur suivante peut la courir ; violet et noir à partir de 15 ans. À appliquer en phase 4 |
+| Règles de compétition, IOF | [1er janvier 2026](https://metodika.ceskyorientak.cz/upload/2026/10/IOF-Rules-2026.pdf) | 19.4 : en sprint, 25 m de course et 15 m à vol d'oiseau ; annexe 2, 3.5.5 : distance de course mesurée autour des bâtiments, sans contrainte de plus pour des éléments semblables ; 3.5.6 : l'emplacement et le point marqué sur la carte doivent être indiscutables |
+| Définitions de postes, IOF | [2024](https://oksyd.dk/Dokumenter/IOF%20Control%20Descriptions%202024.pdf), [résumé FFCO](https://www.ffcorientation.fr/document/1785514118_6a6cc886af100/) | 5.11 : un pilier qui soutient un toit est un poste possible (nouveau) ; 12.1 : côté d'un élément, exemple « Building, east side » (déjà dans [l'édition 2018](https://www.vosges.ffcorientation.fr/media/cms_page_media/6665/D%C3%A9finition%20des%20postes%202018_ec7dJ7d.pdf)) ; si la colonne C ne suffit pas à lever l'ambiguïté, l'élément ne convient pas (nouveau) |
+| ISSprOM 2019-2 | révision du 1er février 2024, [nouveautés selon la FFCO](https://www.ffcorientation.fr/document/1785514118_6a6cc88666073/) | nouveaux symboles 105.2 (mur de soutènement en terre), 533 (zone avec obstacles), 715 (reprise après changement de carte) |
+
+Textes de l'IOF lus chez des fédérations ou des organisateurs qui les hébergent, faute d'accès
+automatique au site de l'IOF.

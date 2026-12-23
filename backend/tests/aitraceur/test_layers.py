@@ -1,0 +1,229 @@
+"""Tests des calques de terrain (étapes 3.3 et 3.4)."""
+
+import numpy as np
+import pytest
+from shapely.geometry import Point, box
+
+from aitraceur.mapmodel.package import load_map_package
+from aitraceur.symbols.classify import read_map
+from aitraceur.terrain.layers import UnresolvedSymbols, build_terrain, mapped_area
+from tests.aitraceur.fixtures.maps import _make_package, _make_sym, _rect, bois, village
+
+
+def terrain_of(pkg_dict, *, standard=None, **kwargs):
+    """`standard` : à donner pour une carte trop petite pour que sa norme se devine."""
+    pkg = load_map_package(pkg_dict)
+    return build_terrain(pkg, read_map(pkg, forced_standard=standard), **kwargs)
+
+
+def add_object(pkg_dict, sym_num, kind, name, coords, width_mm=None):
+    """Ajoute un objet, et son symbole s'il est nouveau."""
+    if all(s["sym_num"] != sym_num for s in pkg_dict["symbols"]):
+        pkg_dict["symbols"].append(
+            {**_make_sym(sym_num, kind, name), "line_width_mm": width_mm}
+        )
+    n = len(pkg_dict["objects"])
+    pkg_dict["objects"].append({"i": n, "oi": n + 1, "s": sym_num, "k": kind, "c": coords})
+    return pkg_dict
+
+
+@pytest.fixture(scope="module")
+def town():
+    return terrain_of(village())
+
+
+@pytest.fixture(scope="module")
+def forest():
+    return terrain_of(bois())
+
+
+def at(terrain, layer, x, y):
+    return getattr(terrain, layer)[terrain.grid.cell_of(x, y)]
+
+
+def test_town_grid(town):
+    assert (town.choice.res_m, town.choice.policy) == (0.5, "prudente")
+    assert town.grid.shape == (300, 400)
+    assert town.mapped.all()
+
+
+@pytest.mark.parametrize("x, y, forbidden, impassable", [
+    (20, 120, True, False),    # olive
+    (10, 75, True, False),     # zone fermée
+    (45, 120, True, True),     # bâtiment dans l'olive
+    (150, 110, True, True),    # B2, posé sur l'olive est
+    (100, 106, False, True),   # pilier
+    (20, 60, False, True),     # mur
+])
+def test_town_obstacles(town, x, y, forbidden, impassable):
+    assert at(town, "forbidden", x, y) == forbidden
+    assert at(town, "impassable", x, y) == impassable
+    assert not at(town, "passable", x, y)
+    assert at(town, "speed_class", x, y) == 0
+
+
+@pytest.mark.parametrize("x, y", [
+    (100, 75),    # carrefour
+    (100, 104),   # sous l'auvent
+    (45, 30),     # parc
+    (160, 30),    # dans l'enclos : franchissable, l'atteignabilité vient après
+])
+def test_town_open_ground(town, x, y):
+    assert at(town, "passable", x, y)
+    assert at(town, "speed_class", x, y) == 1
+
+
+def test_gap_in_the_wall_is_open(town):
+    assert at(town, "passable", 45, 60)
+    assert not at(terrain_of(village(gap_m=0)), "passable", 45, 60)
+
+
+def test_crossable_fence_costs_time(town):
+    assert at(town, "passable", 125, 30)
+    assert at(town, "cross_penalty_s", 125, 30) == 4.0
+    assert at(town, "cross_penalty_s", 45, 30) == 0.0
+
+
+def test_both_standards_give_the_same_layers(town):
+    old = terrain_of(village("ISSOM2007"))
+    for layer in ("mapped", "forbidden", "impassable", "passable", "speed_class", "cross_penalty_s"):
+        assert np.array_equal(getattr(town, layer), getattr(old, layer)), layer
+
+
+def test_forest(forest):
+    assert (forest.choice.res_m, forest.choice.policy) == (2.0, "centre")
+    assert forest.mapped.all()
+    assert at(forest, "impassable", 490, 100)
+    for x, y, speed in [(300, 200, 1), (150, 300, 3), (150, 100, 4), (20, 390, 2)]:
+        assert at(forest, "speed_class", x, y) == speed
+
+
+# --- Géométries exactes ---
+
+def test_exact_geometries(town):
+    assert town.forbidden_geom.contains(Point(20, 120))
+    # Le coin sud de B2 est sur la limite : pas « dedans ».
+    assert not town.forbidden_geom.contains(Point(130, 90))
+    assert town.building_geom.area == pytest.approx(30 * 30 + 40 * 35 + Point(0, 0).buffer(0.5).area)
+
+
+# --- Ouvertures ---
+
+def _wall_with_opening(kind, sym_num, name, coords):
+    pkg = village(gap_m=0)
+    return terrain_of(add_object(pkg, sym_num, kind, name, coords))
+
+
+def test_tunnel_opens_a_wall():
+    terrain = _wall_with_opening("L", 512000, "Passage souterrain", [[45, 58], [45, 62]])
+    assert at(terrain, "passable", 45, 60)
+    assert at(terrain, "speed_class", 45, 60) == 1
+
+
+def test_bridge_never_opens_a_private_area():
+    terrain = _wall_with_opening("L", 512000, "Pont", [[20, 85], [20, 100]])
+    assert not at(terrain, "passable", 20, 95)
+
+
+# --- Drapeaux ---
+
+def _with_railway(**kwargs):
+    pkg = add_object(village(), 509000, "L", "Voie ferrée", [[0, 10], [80, 10]])
+    return terrain_of(pkg, **kwargs)
+
+
+def test_railway_blocks_until_decided():
+    undecided = _with_railway()
+    assert at(undecided, "impassable", 40, 10)
+    assert any("Voie ferrée" in w for w in undecided.warnings)
+    free = _with_railway(flag_decisions={"voie_ferree": "libre"})
+    assert at(free, "passable", 40, 10)
+    assert not any("Voie ferrée" in w for w in free.warnings)
+    closed = _with_railway(flag_decisions={"voie_ferree": "interdit"})
+    assert at(closed, "forbidden", 40, 10) and not at(closed, "impassable", 40, 10)
+
+
+def test_crop_is_free_until_decided():
+    pkg = add_object(bois(), 412000, "A", "Culture", [_rect(520, 200, 590, 390)])
+    undecided = terrain_of(pkg)
+    assert at(undecided, "passable", 550, 300)
+    assert "saisonnier" in undecided.flagged_geom
+    assert any("Culture" in w for w in undecided.warnings)
+    assert at(terrain_of(pkg, flag_decisions={"saisonnier": "interdit"}), "forbidden", 550, 300)
+
+
+def test_unknown_decision_is_refused():
+    with pytest.raises(ValueError, match="Décision inconnue"):
+        terrain_of(village(), flag_decisions={"voie_ferree": "peut-être"})
+
+
+# --- Symboles à confirmer ---
+
+def test_unresolved_symbol_stops_the_build():
+    pkg = add_object(village(), 850000, "A", "Truc de club", [_rect(20, 10, 30, 20)])
+    with pytest.raises(UnresolvedSymbols, match="850.0 Truc de club"):
+        terrain_of(pkg)
+    terrain = terrain_of(pkg, allow_unresolved=True)
+    assert at(terrain, "passable", 25, 15)
+    assert any("Truc de club" in w for w in terrain.warnings)
+
+
+def test_conflicting_symbol_stays_closed_while_waiting():
+    """Dans le doute, on ne fait pas passer la course dans une zone interdite."""
+    pkg = add_object(village(), 402000, "A", "Zone interdite club", [_rect(20, 10, 30, 20)])
+    assert at(terrain_of(pkg, allow_unresolved=True), "forbidden", 25, 15)
+
+
+# --- Zone cartographiée ---
+
+def _two_blocks(second_size):
+    x = 600
+    return _make_package(
+        standard="ISSPROM2019", scale=4000,
+        symbols=[_make_sym(401000, "A", "Terrain découvert", 2)],
+        objects=[
+            {"oi": 1, "s": 401000, "k": "A", "c": [_rect(0, 0, 100, 100)]},
+            {"oi": 2, "s": 401000, "k": "A", "c": [_rect(x, 0, x + second_size, second_size)]},
+        ],
+    )
+
+
+def _mapped(pkg_dict):
+    pkg = load_map_package(pkg_dict)
+    return mapped_area(pkg, [o.geom for o in pkg.objects], radius_m=30.0)
+
+
+def test_two_distant_blocks_are_two_areas():
+    zone, dropped = _mapped(_two_blocks(100))
+    assert len(zone.geoms) == 2 and dropped == 0
+    assert not zone.contains(Point(350, 50))
+
+
+def test_legend_far_from_the_map_is_dropped():
+    zone, dropped = _mapped(_two_blocks(5))
+    assert len(zone.geoms) == 1 and dropped == 1
+
+
+def test_white_area_inside_the_map_is_mapped():
+    """Blanc d'une carte = forêt : un vide entouré d'objets fait partie du terrain."""
+    pkg = bois()
+    pkg["objects"] = [o for o in pkg["objects"] if o["s"] != 405000]
+    pkg["objects"] += [
+        {"i": 90 + k, "oi": 90 + k, "s": 505000, "k": "L", "c": c}
+        for k, c in enumerate([[[0, 0], [600, 0]], [[600, 0], [600, 400]], [[600, 400], [0, 400]], [[0, 400], [0, 0]]])
+    ]
+    zone, _ = _mapped(pkg)
+    assert zone.contains(Point(300, 100)) and len(zone.geoms) == 1
+
+
+def test_course_area_replaces_the_computation():
+    terrain = terrain_of(village(), course_area=box(20, 0, 100, 80))
+    assert terrain.grid.shape == (160, 160)
+    assert terrain.grid.cell_of(150, 30) is None
+
+
+def test_path_drawn_across_a_private_area_is_reported_and_stays_closed():
+    pkg = add_object(village(), 505000, "L", "Chemin", [[70, 80], [70, 140]])
+    terrain = terrain_of(pkg)
+    assert any(w.startswith("1 chemin(s)") for w in terrain.warnings)
+    assert not at(terrain, "passable", 70, 120)

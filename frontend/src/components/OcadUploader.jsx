@@ -3,6 +3,7 @@ import { Buffer } from "buffer";
 import ocad2geojson from 'ocad2geojson';
 import { reprojectToWgs84 } from '../services/ocadCrs';
 import { computeFileFingerprint } from '../services/ocadInventory';
+import { readMapScale } from '../services/mapScale.js';
 
 /**
  * Composant pour uploader et parser les fichiers OCAD (.ocd)
@@ -96,27 +97,8 @@ const OcadUploader = ({ onOcadLoaded, onLoading, onError }) => {
 
           const symbols = ocadMap.symbols || {};
 
-          const normalizeScale = (raw) => {
-            const candidate = raw?.value ?? raw?.scale ?? raw;
-            let parsed;
-            if (typeof candidate === "string") {
-              const m = candidate.match(/(\d[\d\s]*)\s*$/);
-              parsed = m ? parseInt(m[1].replace(/\s/g, ""), 10) : null;
-            } else {
-              parsed = candidate != null ? Math.round(candidate) : null;
-            }
-            if (!Number.isFinite(parsed)) return null;
-            return (parsed >= 1000 && parsed <= 50000) ? parsed : null;
-          };
-          const rawScale =
-            ocadMap.setup?.scales?.[0]?.value ??
-            ocadMap.setup?.scales?.[0] ??
-            ocadMap.setup?.Scale ??
-            ocadMap.setup?.scale ??
-            ocadMap.header?.scale ??
-            null;
-          const scale = normalizeScale(rawScale);
-          if (!scale) console.warn("[OcadUploader] map_scale introuvable ou hors plage", rawScale);
+          const scale = readMapScale(ocadMap, crs);
+          if (!scale) console.warn("[OcadUploader] échelle introuvable");
 
           if (onOcadLoaded) {
             onOcadLoaded({
@@ -129,7 +111,7 @@ const OcadUploader = ({ onOcadLoaded, onLoading, onError }) => {
               rawObjectsGeoJson: rawObjectsGeojson, // coordonnées projetées natives — pour paquet v2
               symbols,
               rawFile: file,
-              scale,            // depuis setup — utilisé pour map_scale dans la génération
+              scale,            // utilisée pour map_scale dans la génération
               crsScale,         // depuis getCrs().scale — pour affichage diagnostic
               crsCode,          // EPSG code — pour l'affichage diagnostic
               featuresTotal,

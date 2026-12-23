@@ -1,0 +1,68 @@
+"""Un site : emplacement de poste réel, et la place où se tient le coureur (étape 3.6)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+XY = tuple[float, float]
+
+REJECT_REASONS = (
+    "symbole_a_confirmer", "terrain_absent", "terrain_inaccessible", "hors_zone",
+    "bord_de_carte", "interdit", "multi_niveaux", "inaccessible",
+)
+
+
+@dataclass(frozen=True)
+class Site:
+    id: str                       # stable : "<symbole>:<objet>:<rang>"
+    xy: XY                        # l'élément (centre du cercle de poste)
+    stand_xy: XY | None           # où se tient le coureur ; bout des itinéraires
+    kind: str                     # jonction | croisement | coude | extremite | coin | cote | ponctuel | petite_surface
+    family: str
+    label_fr: str
+    obviousness: int              # 1 (évident) … 4 (difficile), après correction de contexte
+    n_similar: int                # autres sites valables de même label_fr dans le voisinage
+    line_classes: tuple[str, ...]
+    sym_num: int
+    object_index: int | None
+    access_bearing_deg: float | None   # direction élément → coureur ; None s'il se tient dessus
+    rejected: str | None          # None = site valable
+
+
+@dataclass(frozen=True)
+class SiteConfig:
+    """Distances en mètres. Deux jeux : ville et forêt (`SPRINT`, `FOREST`). Source : plan §3.6,
+    sauf mention « implementation »."""
+
+    small_surface_max_m: float
+    corner_min_side_m: float
+    simplify_m: float
+    stand_radius_m: float
+    stand_radius_cells: float
+    edge_margin_m: float
+    similar_radius_m: float
+    merge_m: float
+    # Côté de bâtiment, en ville. La règle vient de l'IOF (définitions de postes 2024, 12.1 :
+    # « Building, east side ») ; les longueurs sont « implementation ».
+    facade_min_m: float | None = None
+    facade_max_m: float | None = None
+    corner_min_turn_deg: float = 60.0
+    bend_min_turn_deg: float = 45.0
+    bend_arm_m: float = 10.0
+    snap_mm: float = 0.3            # bouts de chemin regroupés, en mm sur la carte
+    free_end_mm: float = 0.15       # implementation : un mur qui s'arrête plus près d'un autre le touche
+    drawing_error_mm: float = 0.05  # implementation : débord de dessin toléré au bord d'un interdit
+    near_forbidden_m: float = 0.5
+    noding_grid_m: float = 0.01     # implementation
+
+
+SPRINT = SiteConfig(
+    small_surface_max_m=10.0, corner_min_side_m=3.0, simplify_m=0.5,
+    stand_radius_m=1.5, stand_radius_cells=2.5, edge_margin_m=5.0,
+    similar_radius_m=30.0, merge_m=2.0, facade_min_m=8.0, facade_max_m=30.0,
+)
+FOREST = SiteConfig(
+    small_surface_max_m=30.0, corner_min_side_m=10.0, simplify_m=2.0,
+    stand_radius_m=4.0, stand_radius_cells=2.0, edge_margin_m=15.0,
+    similar_radius_m=60.0, merge_m=8.0,
+)

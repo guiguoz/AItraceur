@@ -354,8 +354,8 @@ class ControleurSprint:
                             f"Éloigner le poste {ord_b} d'au moins {min_dist - dist:.0f}m supplémentaires."
                         ),
                         rule_reference=(
-                            "FFCO, Règles techniques et de sécurité en Course d'Orientation, éd. mai 2025, "
-                            "\"Distance minimale entre les postes\", p. 9/12"
+                            "FFCO, Règles techniques et de sécurité en Course d'Orientation, éd. décembre 2025, "
+                            "§3.2.3 a, distances minimales entre postes"
                         ),
                     ))
         return issues

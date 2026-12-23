@@ -104,7 +104,7 @@ Avant chaque génération GA, une grille 30×30 d'altitudes est précomputée vi
 
 ### map_scale — Propagation échelle OCAD
 
-L'échelle de la carte OCAD est extraite dans `OcadUploader.jsx` via `normalizeScale()` (gère string `"1:10 000"`, objet, number) et propagée jusqu'au `GenerationConfig` :
+L'échelle de la carte OCAD est lue par `readMapScale()` (`services/mapScale.js` : réglages du fichier, sinon système de coordonnées) et propagée jusqu'au `GenerationConfig` :
 
 ```
 OcadUploader.scale → App.jsx ocadScale → request body map_scale
@@ -165,11 +165,22 @@ GA génère circuit
 - À l'ouverture d'un `.ocd`, le frontend envoie un paquet de carte (`services/mapPackage.js`) à
   `POST /api/v2/maps`. Le panneau « Lecture de la carte » montre la norme reconnue et le sens donné à
   chaque symbole ; le traceur peut corriger, et retenir la correction pour ses autres cartes.
-- Génération et complétion demandent `GET /api/v2/maps/{id}/v1-inputs?mode=sprint|forest`
-  (`backend/src/api/v2/v1_bridge.py`) : zones interdites, bâtiments, lignes, candidats.
+- `GET /api/v2/maps/{id}/terrain` et `/sites` : terrain, zones interdites, infranchissables et
+  inaccessibles, emplacements de poste possibles ou refusés avec leur motif. Calcul rangé avec la
+  carte (`terrain_store.py`), refait seulement si la carte, un choix du traceur ou le code change.
+  Affiché par `TerrainLayersPanel.jsx` et `TerrainOverlay.jsx`.
+- Les observations de terrain du navigateur sont envoyées à `PUT /api/v2/maps/{id}/observations` :
+  un élément absent ou inaccessible n'est plus un emplacement de poste.
+- Génération et complétion demandent `GET /api/v2/maps/{id}/v1-inputs`
+  (`backend/src/api/v2/v1_bridge.py`) : zones où l'on ne peut pas courir (hors carte compris),
+  bâtiments, lignes, emplacements.
+- Après la génération, `services/generation/site_projection.py` ramène chaque poste sur un
+  emplacement valable (30 m au plus en ville, 80 m en forêt) ou le retire ; la réponse donne
+  `n_projected` et `n_removed`.
 - Carte non lue ou norme non reconnue → message au traceur, jamais de génération sans zones.
 - `stratifiedSample` (`services/generationParams.js`) garde 600 candidats, répartis par secteur et par type.
 - `building_polygons` est à part : intérieur interdit, coins et murs utilisables comme postes.
+- Règles de tracé : `docs/plan/A4_sources.md` §5 donne les éditions en vigueur, à revérifier à chaque phase.
 - Aucun numéro de symbole en dur hors de `backend/src/aitraceur/symbols/` (tests d'architecture).
 
 ### Complétion de circuit + intercalation (App.jsx)

@@ -260,7 +260,7 @@ Cette annexe est la source des fichiers `backend/src/aitraceur/symbols/semantics
 | `521/P` | Building, minimum size | batiment | infranchissable | — | — | ponctuel | 2 | — | bâtiment, taille minimale |
 | `522/A` | Canopy | batiment | libre | V1 | — | coin | 2 | — | auvent, passage couvert : franchissable |
 | `522/L` | Canopy | batiment | libre | — | — | — | — | — | contour d'auvent : sans effet propre |
-| `522/P` | Pillar | batiment | infranchissable | — | — | — | — | — | pilier : obstacle, pas un site |
+| `522/P` | Pillar | batiment | infranchissable | — | — | ponctuel | 3 | — | pilier : obstacle, et emplacement de poste depuis les définitions de postes IOF 2024 (5.11, « A pillar supporting a roof ») |
 | `524/P` | High tower | ouvrage | libre | — | — | ponctuel | 3 | — | grande tour |
 | `525/P` | Small tower | ouvrage | libre | — | — | ponctuel | 3 | — | petite tour, affût |
 | `526/P` | Cairn, memorial, small monument or boundary stone | ouvrage | libre | — | — | ponctuel | 4 | — | cairn, borne, petit monument |
@@ -270,6 +270,7 @@ Cette annexe est la source des fichiers `backend/src/aitraceur/symbols/semantics
 | `530/P` | Prominent man-made feature – ring | ouvrage | libre | — | — | ponctuel | 3 | — | élément particulier (cercle) |
 | `531/P` | Prominent man-made feature – x | ouvrage | libre | — | — | ponctuel | 3 | — | élément particulier (croix) |
 | `532/L` | Stairway, footprint: 1.6 m | chemin | libre | V3 | L1 | extremite | 2 | — | escalier |
+| `533/A` | Area with obstacles | ouvrage | libre | V3 | — | — | — | — | ajouté à ISSprOM 2019-2 le 1er février 2024 : « cannot be crossed at full speed » ; classe V3 : `implementation` |
 ### 2.3 — Clés précises ISSprOM 2019
 
 Clés précises (à ajouter si les sous-numéros de la carte sont ceux de la norme ; sinon
@@ -419,7 +420,7 @@ butte ; `206/P` → rocher ; `537/P` → cairn.
 | `526/A` | Building (526.1) | `batiment`, `infranchissable`, L1, site `coin`, évidence 1 | Clé générale = le sens le plus restrictif. |
 | `526.2/A` | Canopy | `batiment`, `libre`, V1, site `coin`, évidence 2 | Clé précise : auvent franchissable. |
 | `526/P` | Building, minimum size | `batiment`, `infranchissable`, site `ponctuel`, évidence 2 | |
-| `526.3/P` | Pillar | `batiment`, `infranchissable`, pas de site | Clé précise. |
+| `526.3/P` | Pillar | `batiment`, `infranchissable`, site `ponctuel`, évidence 3 | Clé précise ; même règle que `522/P` d'ISSprOM 2019. |
 | `529/L` | Paved road ; step or edge of paved area ; stairway | règle de largeur de trait du §2.5 | Trois sens sous le même numéro. |
 | `519/A` | Passable wall, plan shape | `ouvrage`, `libre`, V4 | Aucune correspondance. |
 | `521/A` | Impassable wall, plan shape | `ouvrage`, `infranchissable` | Aucune correspondance. |

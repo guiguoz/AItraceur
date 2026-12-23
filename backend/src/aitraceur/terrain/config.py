@@ -1,0 +1,63 @@
+"""Réglages du terrain (phase 3). Toute constante numérique du paquet `terrain` est ici."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from aitraceur.symbols.roles import SpeedClass
+
+PRUDENT = "prudente"
+CENTER = "centre"
+
+SPRINT_STANDARDS = frozenset({"ISSPROM2019", "ISSOM2007"})
+
+
+@dataclass(frozen=True)
+class TerrainConfig:
+    # --- Grille ---
+    min_gap_mm: float = 0.40
+    """Passage minimal entre deux infranchissables. source="ISSprOM 2019-2, symbole 521 :
+    « The minimum gap between buildings and other uncrossable features shall be 0.40 mm. »"""
+    prudent_cells_per_gap: float = 3.2
+    """Largeur, en cellules, d'un passage toujours conservé. source="implementation" (E16)"""
+    sprint_res_min_m: float = 0.25
+    sprint_res_max_m: float = 0.5
+    res_step_m: float = 0.125
+    forest_res_m: float = 2.0            # échelle ≤ 1:10 000
+    forest_res_small_scale_m: float = 3.0
+    max_cells: int = 130_000_000
+    """source="implementation" : Port-en-Bessin (6,8 × 4,3 km à 0,5 m, 118 millions de cases) se
+    construit en 12 s avec 2,5 Go de mémoire. Le plan disait 25 millions, ce qui fermait les
+    ruelles de Bayeux et de Port-en-Bessin."""
+
+    # --- Zone cartographiée ---
+    coarse_res_m: float = 10.0
+    mapped_radius_sprint_m: float = 30.0
+    mapped_radius_forest_m: float = 100.0
+    min_piece_share: float = 0.02
+    """Un morceau isolé plus petit que cette part du plus grand (légende, logo, essai de
+    dessin) n'est pas du terrain. source="implementation"""
+
+    # --- Obstacles et ouvertures ---
+    line_seal_cells: float = 0.75        # demi-largeur minimale d'un trait étanche (E12)
+    prudent_buffer_cells: float = 0.7072  # demi-diagonale d'une cellule (E15)
+    point_obstacle_radius_m: float = 0.5
+    opening_half_width_m: float = 1.0
+    opening_point_radius_m: float = 1.5
+
+    # --- Vitesse ---
+    default_speed: SpeedClass = SpeedClass.V2
+    """Blanc de la carte = forêt. source="ISOM 2017-2, symbole 405"""
+
+    # --- Atteignabilité ---
+    start_search_m: float = 10.0
+    narrow_min_area_m2: float = 200.0
+    inaccessible_min_area_m2: float = 4.0
+    """Plus petite zone fermée dessinée au traceur. source="implementation"""
+
+
+DEFAULT_CONFIG = TerrainConfig()
+
+
+def is_sprint(standard: str) -> bool:
+    return standard in SPRINT_STANDARDS

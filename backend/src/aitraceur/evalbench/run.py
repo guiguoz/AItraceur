@@ -5,6 +5,9 @@ Usage depuis backend/ :
         --captures ../captures \\
         --seeds 0 1 2 3 4 \\
         --out ../runs/p0_baseline
+
+Avec `--packages <dossier>`, ajoute `unreachable_hits` (K1) : le paquet de la carte doit y porter
+le même nom que la capture.
 """
 from __future__ import annotations
 
@@ -28,19 +31,27 @@ def main() -> None:
     p.add_argument("--captures", required=True, type=Path)
     p.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2, 3, 4])
     p.add_argument("--out", required=True, type=Path)
+    p.add_argument("--packages", type=Path, help="paquets de carte, un par capture")
     args = parser.parse_args()
 
     if args.command == "v1":
-        run_v1(captures=args.captures, seeds=args.seeds, out_dir=args.out)
+        run_v1(captures=args.captures, seeds=args.seeds, out_dir=args.out, packages=args.packages)
 
 
-def run_v1(captures: Path, seeds: list[int], out_dir: Path) -> None:
+def run_v1(captures: Path, seeds: list[int], out_dir: Path, packages: Path | None = None) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     capture_files = sorted(captures.glob("*.json"))
     if not capture_files:
         print(f"[bench] Aucun fichier capture dans {captures}", file=sys.stderr)
         sys.exit(1)
+
+    if packages is not None:
+        # Python trouve le paquet `aitraceur` dans src/, comme src/main.py.
+        sys.path.append(str(Path(__file__).resolve().parents[2]))
+        missing = [cap.name for cap in capture_files if not (packages / cap.name).exists()]
+        if missing:
+            sys.exit(f"[bench] Paquet de carte absent de {packages} : {', '.join(missing)}")
 
     results: list[dict] = []
     determinism: dict[str, dict] = {}
@@ -53,6 +64,11 @@ def run_v1(captures: Path, seeds: list[int], out_dir: Path) -> None:
         bbox_wgs = _bbox_from_body(body)
         forbidden_wgs: list = body.get("forbidden_zones_polygons") or []
         building_wgs: list = body.get("building_polygons") or []
+
+        count_unreachable = None
+        if packages is not None:
+            from aitraceur.evalbench.access import unreachable_counter
+            count_unreachable = unreachable_counter(packages / cap.name)
 
         # ── Préchauffage (non mesuré) ──────────────────────────────────────────
         # Chauffe le cache sprint_features : froid et chaud produisent des
@@ -92,6 +108,8 @@ def run_v1(captures: Path, seeds: list[int], out_dir: Path) -> None:
                         rr.points_lnglat, bbox_wgs, forbidden_wgs, cluster_r,
                         building_wgs=building_wgs,
                     ))
+                    if count_unreachable is not None:
+                        row["unreachable_hits"] = count_unreachable(rr.points_lnglat)
                 except Exception as exc:
                     row["metrics_error"] = str(exc)
             results.append(row)
@@ -209,6 +227,7 @@ _SUMMARY_KEYS = [
     "min_pair_dist_m", "n_pairs_below_30m", "n_pairs_below_60m",
     "crossings", "doglegs", "max_in_radius", "n_clustered",
     "coverage_4x4", "hull_ratio", "is_loop", "forbidden_hits", "building_hits",
+    "unreachable_hits",
 ]
 
 

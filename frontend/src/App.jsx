@@ -18,6 +18,7 @@ import { buildGenerationParams, loadMapInputs, mapFields } from './services/gene
 import { buildMapPackage } from './services/mapPackage'
 import { uploadMapPackage, getMapReading, getV1Inputs } from './services/apiV2'
 import MapReadingPanel from './components/v2/MapReadingPanel'
+import TerrainLayersPanel from './components/v2/TerrainLayersPanel'
 import { FALLBACK_COLOR as _FALLBACK_COLOR } from './services/ffcoDefaults'
 
 // IOF/FFCO reference params — fallback hardcodé (remplacé par API au démarrage)
@@ -337,6 +338,8 @@ function App() {
   const [mapIdV2, setMapIdV2] = useState(null)       // identifiant de la carte dans le registre v2
   const [mapErrorV2, setMapErrorV2] = useState(null) // pourquoi le registre n'a pas pu lire la carte
   const [mapReading, setMapReading] = useState(null) // norme détectée et sens de chaque symbole
+  const [terrainRevision, setTerrainRevision] = useState(0) // lecture ou observations changées
+  const [terrainDisplay, setTerrainDisplay] = useState({ layers: [], sites: null })
   const [ocadBounds, setOcadBounds] = useState(null) // { southWest:[lat,lng], northEast:[lat,lng] }
   const [ocadScale, setOcadScale] = useState(null)   // échelle OCAD (ex: 4000 pour 1:4000)
 
@@ -404,6 +407,7 @@ function App() {
   const refreshMapReading = async () => {
     try {
       setMapReading(await getMapReading(mapIdV2))
+      setTerrainRevision(n => n + 1)
     } catch (err) {
       setMapErrorV2(err.message)
     }
@@ -676,7 +680,7 @@ function App() {
       const isSprintCircuit = activeCircuit.type === 'sprint'
 
       const mapInputs = await loadMapInputs({
-        hasOcadMap: !!ocadData, mapIdV2, mapErrorV2, circuitType: activeCircuit.type, getV1Inputs,
+        hasOcadMap: !!ocadData, mapIdV2, mapErrorV2, getV1Inputs,
       })
 
       // Sans carte OCAD, un sprint part des éléments OpenStreetMap (le serveur le fait aussi si <50)
@@ -873,7 +877,7 @@ function App() {
     setProgressLabel('Complétion du circuit…')
     try {
       const mapInputs = await loadMapInputs({
-        hasOcadMap: !!ocadData, mapIdV2, mapErrorV2, circuitType: activeCircuit.type, getV1Inputs,
+        hasOcadMap: !!ocadData, mapIdV2, mapErrorV2, getV1Inputs,
       })
       const mapRequest = {
         ...mapFields({ mapInputs, userZones: activeCircuit.forbiddenZones ?? [] }),
@@ -1261,6 +1265,19 @@ function App() {
                 </div>
               )}
 
+              {/* Terrain et emplacements (3.8) — où l'on peut courir et poser un poste */}
+              {mapIdV2 && mapReading?.detection.standard && (
+                <div className="bg-gray-700/50 p-4 rounded-xl border border-gray-700">
+                  <h2 className="text-sm font-semibold text-gray-200 mb-3">Terrain et emplacements</h2>
+                  <TerrainLayersPanel
+                    mapId={mapIdV2}
+                    revision={terrainRevision}
+                    onDisplay={setTerrainDisplay}
+                    onCenter={([lng, lat]) => mapRef.current?.setView([lat, lng], 19)}
+                  />
+                </div>
+              )}
+
               {/* OCAD Diagnostic Panel (14a) — inventaire factuel symboles */}
               {ocadData && (
                 <OcadDiagPanel
@@ -1301,6 +1318,8 @@ function App() {
               {auditFingerprint && (
                 <TerrainAuditPanel
                   fingerprint={auditFingerprint}
+                  mapId={mapIdV2}
+                  onSaved={() => setTerrainRevision(n => n + 1)}
                   selectedFeatureIndex={selectedFeatureIndex}
                   selectedOcadObjectId={selectedOcadObjectId}
                   selectedSymNum={selectedSymNum}
@@ -1622,6 +1641,7 @@ function App() {
           ocadMode={mapMode === 'ocad' && !!imageData}
           backgroundControls={competitionMode ? getAllExistingControls() : []}
           highlightGeoJson={highlightGeoJson}
+          terrainDisplay={terrainDisplay}
         />
       </main>
 

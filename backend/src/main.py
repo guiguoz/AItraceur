@@ -176,6 +176,7 @@ app.include_router(_terrain_v2_router)
 app.include_router(_v1_bridge_router)
 
 from src.services.generation.registry_zones import is_registry, shrink_rings
+from src.services.generation.site_projection import project_controls, site_points, straight_length_m
 
 
 # =============================================
@@ -2407,6 +2408,21 @@ def _circuit_impl(body: dict) -> dict:
                 print(f"[circuit] Mode compétition : {_n_reused} poste(s) réutilisé(s)", flush=True)
     # ────────────────────────────────────────────────────────────────────────────
 
+    # ── Retour sur les emplacements réels de la carte (registre v2) ──────────
+    _sites = site_points(body)
+    _chosen = [tuple(p[:2]) for p in (request.start_position, request.end_position) if p]
+    _chosen += [(float(c["lng"]), float(c["lat"])) for c in required_controls_raw]
+    _moves: list = []
+    for _circ in circuits:
+        _before_m = straight_length_m(_circ.controls)
+        _circ.controls, _n_proj, _n_rem = project_controls(
+            _circ.controls, _sites, "sprint" if circuit_type == "sprint" else "forest", keep=_chosen,
+        )
+        if _before_m > 0:
+            _circ.total_length_m *= straight_length_m(_circ.controls) / _before_m
+        _moves.append((_n_proj, _n_rem))
+    _n_projected, _n_removed = _moves[0] if _moves else (0, 0)
+
     # ── Navigation quality (meilleur circuit, post-snap) ─────────────────────
     _circ_nav_quality: list = []
     _circ_nav_summary: dict = {}
@@ -2446,6 +2462,8 @@ def _circuit_impl(body: dict) -> dict:
             "method": method,
         },
         "circuits_generated": len(circuits),
+        "n_projected": _n_projected,
+        "n_removed": _n_removed,
         "navigation_quality": _circ_nav_quality,
         "nav_summary": _circ_nav_summary,
         "circuits": [
@@ -4672,6 +4690,25 @@ def _sprint_impl(task_id: str, body: dict) -> None:
                 "message": f"Clip bbox : {len(_inner_after_clip)}/{len(_inner_original)} postes conservés — circuit initial restauré (qualité dégradée)."
             })
 
+    # ── Retour sur les emplacements réels de la carte (registre v2) ──────────
+    _sites = site_points(body)
+    _chosen = [tuple(p[:2]) for p in (start_position, end_position_sprint) if p]
+    _on_sites, _n_projected, _n_removed = project_controls(
+        _to_xy(current_controls), _sites, "sprint", keep=_chosen,
+    )
+    if _n_projected or _n_removed:
+        current_controls = _to_latlng(_on_sites)
+        if target_length_m > 0:
+            _distance_ratio = round(straight_length_m(_on_sites) / target_length_m, 3)
+        dialogue.append({
+            "role": "system", "step": 99,
+            "message": f"Emplacements de la carte : {_n_projected} poste(s) déplacé(s), {_n_removed} retiré(s)."
+        })
+        final_report = controleur.validate(
+            current_controls, oob_polygons=oob_polygons,
+            circuit_config={"category": category}, route_analyzer=route_analyzer,
+        )
+
     # ── Navigation quality (post-corrections, sur circuit final) ─────────────
     # Calcul nav_scores une seule fois sur le circuit final — utilise la même GA
     # avec son KDTree ISOM déjà initialisé. Neutre (vide) si KDTree absent.
@@ -4802,8 +4839,9 @@ def _sprint_impl(task_id: str, body: dict) -> None:
             _diverse = _sdc([(_c, _cp_) for _c, _cp_, _ in _pool], n_select=3)
             for _dc_circ, _dc_cp in _diverse:
                 _dc_ep = next(ep_ for c_, cp_, ep_ in _pool if c_ is _dc_circ)
+                _dc_controls, _, _ = project_controls(_dc_circ.controls, _sites, "sprint", keep=_chosen)
                 _circuits_array.append({
-                    "controls": [{"x": c["x"], "y": c["y"], "type": c.get("type", "control"), "order": c.get("order", i)} for i, c in enumerate(_dc_circ.controls)],
+                    "controls": [{"x": c["x"], "y": c["y"], "type": c.get("type", "control"), "order": c.get("order", i)} for i, c in enumerate(_dc_controls)],
                     "score": round(float(getattr(_dc_circ, "score", 0.0)), 3),
                     "fitness": round(float(getattr(_dc_circ, "fitness", 0.0)), 3),
                     "course_profile": _div_dc.asdict(_dc_cp),
@@ -4918,6 +4956,8 @@ def _sprint_impl(task_id: str, body: dict) -> None:
             "navigation_quality": _nav_quality,
             "nav_summary": _nav_summary,
             "warning": _generation_warning,
+            "n_projected": _n_projected,
+            "n_removed": _n_removed,
             "distance_ratio": _distance_ratio,
             "course_profile": _course_profile_dict,
             "map_profile": _map_profile_dict,

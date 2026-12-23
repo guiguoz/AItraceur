@@ -19,6 +19,7 @@ import shapely
 from aitraceur.mapmodel.package import MapPackage
 from aitraceur.sites.extract import extract_sites
 from aitraceur.sites.model import Site
+from aitraceur.symbols.classify import MapReading
 from aitraceur.terrain.layers import build_terrain
 from aitraceur.terrain.reach import compute_reachability, inaccessible_geom
 from pyproj import Transformer
@@ -79,16 +80,32 @@ def terrain_data(map_id: str) -> TerrainData:
 
 def _compute(map_id: str) -> TerrainData:
     pkg, reading, _ = read_stored_map(map_id)
+    return compute(
+        pkg, reading,
+        course_ring=storage.load_json(map_id, COURSE_AREA),
+        flag_decisions=storage.load_json(map_id, FLAG_DECISIONS, {}),
+        observations=storage.load_json(map_id, OBSERVATIONS, []),
+    )
+
+
+def compute(
+    pkg: MapPackage,
+    reading: MapReading,
+    *,
+    course_ring: list | None = None,
+    flag_decisions: Mapping[str, str] | None = None,
+    observations: Iterable[Mapping] = (),
+) -> TerrainData:
+    """Terrain et sites d'une carte lue. `course_ring` : zone de course, [[lng, lat], …]."""
     if not pkg.georef.georeferenced or pkg.georef.epsg is None:
         raise MapNotReady("La carte n'est pas géoréférencée : impossible de la placer sur le terrain.")
     if reading.detection.standard is None:
         raise MapNotReady("La norme de la carte n'est pas reconnue : choisissez-la dans « Lecture de la carte ».")
-
     try:
         terrain = build_terrain(
             pkg, reading,
-            course_area=_course_area(map_id, pkg),
-            flag_decisions=storage.load_json(map_id, FLAG_DECISIONS, {}),
+            course_area=_course_area(course_ring, pkg.georef.epsg),
+            flag_decisions=flag_decisions,
             allow_unresolved=True,   # un symbole en attente est signalé dans les avertissements
         )
     except ValueError as exc:
@@ -96,9 +113,7 @@ def _compute(map_id: str) -> TerrainData:
     if not terrain.passable.any():
         raise MapNotReady("Aucun terrain franchissable sur cette carte.")
     reach = compute_reachability(terrain)
-    sites = extract_sites(
-        pkg, reading, terrain, reach, observations=storage.load_json(map_id, OBSERVATIONS, []),
-    )
+    sites = extract_sites(pkg, reading, terrain, reach, observations=observations)
     closed = inaccessible_geom(terrain, reach)
     cell = terrain.grid.cell_area_m2
     summary = {
@@ -129,11 +144,10 @@ def _compute(map_id: str) -> TerrainData:
     return TerrainData(pkg.georef.epsg, summary, tuple(sites), geoms)
 
 
-def _course_area(map_id: str, pkg: MapPackage) -> Polygon | None:
-    ring = storage.load_json(map_id, COURSE_AREA)
+def _course_area(ring: list | None, epsg: int) -> Polygon | None:
     if not ring:
         return None
-    to_map = Transformer.from_crs("EPSG:4326", f"EPSG:{pkg.georef.epsg}", always_xy=True)
+    to_map = Transformer.from_crs("EPSG:4326", f"EPSG:{epsg}", always_xy=True)
     return shapely.make_valid(Polygon(list(zip(*to_map.transform(*zip(*ring))))))
 
 

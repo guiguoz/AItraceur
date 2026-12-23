@@ -676,7 +676,7 @@ function App() {
       const isSprintCircuit = activeCircuit.type === 'sprint'
 
       const mapInputs = await loadMapInputs({
-        hasOcadMap: !!ocadData, mapIdV2, mapErrorV2, circuitType: activeCircuit.type, getV1Inputs,
+        hasOcadMap: !!ocadData, mapIdV2, mapErrorV2, getV1Inputs,
       })
 
       // Sans carte OCAD, un sprint part des éléments OpenStreetMap (le serveur le fait aussi si <50)
@@ -873,7 +873,7 @@ function App() {
     setProgressLabel('Complétion du circuit…')
     try {
       const mapInputs = await loadMapInputs({
-        hasOcadMap: !!ocadData, mapIdV2, mapErrorV2, circuitType: activeCircuit.type, getV1Inputs,
+        hasOcadMap: !!ocadData, mapIdV2, mapErrorV2, getV1Inputs,
       })
       const mapRequest = {
         ...mapFields({ mapInputs, userZones: activeCircuit.forbiddenZones ?? [] }),

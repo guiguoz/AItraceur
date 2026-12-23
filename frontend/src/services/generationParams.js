@@ -82,9 +82,6 @@ export function stratifiedSample(candidates, n) {
 /** Nombre de candidats que le moteur v1 accepte par requête. */
 export const MAX_CANDIDATES = 600
 
-/** Mode du pont v1 (seuils de fusion et de taille) pour un type de circuit. */
-export const bridgeMode = circuitType => (circuitType === 'sprint' ? 'sprint' : 'forest')
-
 /**
  * Entrées de génération tirées de la carte chargée, via le registre de symboles v2.
  *
@@ -92,7 +89,7 @@ export const bridgeMode = circuitType => (circuitType === 'sprint' ? 'sprint' : 
  * Avec une carte OCAD que le registre n'a pas pu lire : erreur, avec un message pour le
  * traceur. Il ne faut jamais générer en silence sans emplacements ni zones interdites.
  */
-export async function loadMapInputs({ hasOcadMap, mapIdV2, mapErrorV2 = null, circuitType, getV1Inputs }) {
+export async function loadMapInputs({ hasOcadMap, mapIdV2, mapErrorV2 = null, getV1Inputs }) {
   if (!hasOcadMap) return null
   if (mapErrorV2) {
     throw new Error(`La carte n'a pas pu être lue : ${mapErrorV2} Génération annulée. Rechargez la carte.`)
@@ -101,7 +98,7 @@ export async function loadMapInputs({ hasOcadMap, mapIdV2, mapErrorV2 = null, ci
     throw new Error('La carte est encore en cours de lecture. Réessayez dans quelques secondes.')
   }
   try {
-    return await getV1Inputs(mapIdV2, bridgeMode(circuitType))
+    return await getV1Inputs(mapIdV2)
   } catch (err) {
     throw new Error(`La carte n'a pas pu être lue : ${err.message} Génération annulée.`)
   }
@@ -121,6 +118,8 @@ export function mapFields({ mapInputs, userZones = [], candidatePoints = [], osm
     // À part : l'intérieur est interdit, mais un coin de bâtiment est un bon poste.
     building_polygons: mapInputs.building_polygons,
     candidate_points: stratifiedSample(mapInputs.candidate_points, MAX_CANDIDATES),
+    // Tous les emplacements valables : chaque poste généré y est ramené.
+    site_points: mapInputs.candidate_points.map(c => [c.x, c.y]),
     ocad_geojson_features: mapInputs.line_features,
     zones_source: 'registry',
   }

@@ -51,11 +51,10 @@ export async function forceStandard(mapId, standard) {
 /**
  * Récupère les entrées v1 (candidats, zones interdites, lignes) depuis le registre v2.
  * @param {string} mapId
- * @param {'sprint'|'forest'} [mode='sprint']
  * @returns {{ forbidden_zones_polygons, building_polygons, candidate_points, line_features }}
  */
-export async function getV1Inputs(mapId, mode = "sprint") {
-  return _fetch(`/api/v2/maps/${mapId}/v1-inputs?mode=${mode}`);
+export async function getV1Inputs(mapId) {
+  return _fetch(`/api/v2/maps/${mapId}/v1-inputs`);
 }
 
 /**

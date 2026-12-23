@@ -271,3 +271,31 @@ def test_path_crossing_a_stream():
     pkg = add_object(bois(), 305000, "L", "Petit cours d'eau", [[360, 170], [360, 230]])
     s = only(sites_of(pkg), 360, 200)
     assert (s.kind, s.label_fr, s.obviousness) == ("croisement", "chemin × petit cours d'eau franchissable", 2)
+
+
+def test_two_pieces_end_to_end_are_not_a_junction():
+    sites = _with_paths([[330, 100], [360, 100]], [[360, 100], [410, 100]])
+    assert near(sites, 360, 100, dist=2) == []
+    assert only(sites, 330, 100).kind == "extremite"
+
+
+def test_bend_drawn_with_several_points_is_one_site():
+    sites = _with_paths([[330, 20], [378, 20], [380, 21], [381, 23], [381, 120]],
+                        [[320, 230], [350, 230], [376, 245]])   # 30° : pas un coude
+    assert len([s for s in sites if s.kind == "coude"]) == 1
+
+
+@pytest.mark.parametrize("size, kind", [(9, "petite_surface"), (12, None)])
+def test_small_surface_in_town(size, kind):
+    ring = [[50, 20], [50 + size, 20], [50 + size, 25], [50, 25], [50, 20]]
+    sites = sites_of(add_object(village(), 206000, "A", "Rocher", [ring]))
+    assert (kind == "petite_surface") is any(
+        s.kind == "petite_surface" and 50 < s.xy[0] < 50 + size for s in sites
+    )
+
+
+def test_sites_do_not_depend_on_object_order():
+    package = village()
+    mirrored = {**package, "objects": package["objects"][::-1]}
+    assert {(s.xy, s.kind, s.rejected) for s in sites_of(package)} == {
+        (s.xy, s.kind, s.rejected) for s in sites_of(mirrored)}

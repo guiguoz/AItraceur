@@ -1,0 +1,169 @@
+"""Assemblage et retouche des circuits (étapes 6.6 et 6.7)."""
+
+import math
+from dataclasses import replace
+from itertools import pairwise, permutations
+
+import numpy as np
+import pytest
+
+from aitraceur.courses.assemble import DEFAULT_ASSEMBLE, assemble, propose, similarity
+from aitraceur.courses.constraints import Rulebook
+from aitraceur.courses.model import CourseBrief
+from aitraceur.courses.polish import alternatives_at, best_legs_from, polish
+from aitraceur.legs.catalog import FINISH, START
+from aitraceur.levels.ffco import Color
+from aitraceur.levels.formats import Format
+from tests.aitraceur.fixtures.catalogs import catalog
+from tests.aitraceur.test_catalog import Forest
+
+
+def scattered(n, seed, side=900.0, **options):
+    """`n` postes au hasard, à 100 m au moins les uns des autres, et des jambes d'intérêt inégal."""
+    rng = np.random.default_rng(seed)
+    points = [(side / 2, 0.0), (side / 2, 60.0)]
+    while len(points) < n + 2:
+        xy = tuple(rng.uniform(0, side, 2).tolist())
+        if min(math.dist(xy, p) for p in points) > 100:
+            points.append(xy)
+    changes = {
+        (a, b): {"interest": float(rng.uniform())}
+        for a in range(n + 2) for b in range(1, n + 2) if a not in (b, FINISH)
+    }
+    return catalog(points, changes=changes, **options)
+
+
+def brief(low, high, **options):
+    return CourseBrief(Color.JAUNE, Format.MD, distance_km=(low, high), **options)
+
+
+def test_finds_the_best_course():
+    """Sur six postes, tous les circuits s'énumèrent : l'assembleur trouve le meilleur."""
+    cat = scattered(6, seed=4)
+    ask = brief(1.5, 2.5, n_controls=(3, 5), n_proposals=1)
+    book = Rulebook(cat, ask)
+    every = [(START, *order, FINISH) for n in (3, 4, 5) for order in permutations(range(2, 8), n)]
+    allowed = [stops for stops in every if not book.violations(stops)]
+    assert len(allowed) > 5
+    best = max(book.course(stops).score for stops in allowed)
+    found = assemble(cat, ask).courses
+    assert found[0].score == pytest.approx(best)
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_proposals_respect_every_rule_and_differ(seed):
+    cat = scattered(28, seed, side=1500)
+    ask = brief(3.0, 4.0, seed=seed)
+    result = assemble(cat, ask)
+    assert len(result.courses) == 3 and result.reason_fr is None
+    book = Rulebook(cat, ask)
+    for course in result.courses:
+        assert book.violations(course.stops) == []
+    for one, two in ((0, 1), (0, 2), (1, 2)):
+        assert similarity(result.courses[one].stops, result.courses[two].stops) <= DEFAULT_ASSEMBLE.max_similarity
+
+
+def test_spacing_removes_the_forbidden_course():
+    """Deux rochers à 45 m, chacun très intéressant : jamais ensemble."""
+    points = [(0, 0), (0, 60), (400, 0), (445, 0), (400, 400), (800, 300), (100, 450)]
+    changes = {(a, b): {"interest": 0.95} for a in range(7) for b in (2, 3) if a not in (b, FINISH)}
+    cat = catalog(points, labels={2: "rocher", 3: "rocher"}, changes=changes)
+    result = assemble(cat, brief(1.2, 3.0, n_controls=(3, 5)))
+    assert result.courses
+    assert all(not {2, 3} <= set(c.stops) for c in result.courses)
+
+
+def test_required_and_avoided_controls():
+    cat = scattered(28, 1, side=1500)
+    result = assemble(cat, brief(3.0, 4.5, required_ids=("p9", "p20", "p5"), avoid_ids=("p7", "p8")))
+    assert result.courses
+    for course in result.courses:
+        places = [course.site_ids.index(i) for i in ("p9", "p20", "p5")]
+        assert places == sorted(places)
+        assert not {"p7", "p8"} & set(course.site_ids)
+
+
+@pytest.mark.parametrize("temperature", [0.0, 0.3])
+def test_same_seed_same_courses(temperature):
+    cat, config = scattered(28, 2, side=1500), replace(DEFAULT_ASSEMBLE, temperature=temperature)
+    one, two = (assemble(cat, brief(3.0, 4.0, seed=7), config) for _ in range(2))
+    assert [c.stops for c in one.courses] == [c.stops for c in two.courses]
+
+
+def test_winner_time_sets_the_length():
+    cat = scattered(40, 3, side=2500)
+    slow, fast = (
+        assemble(cat, CourseBrief(Color.JAUNE, Format.MD, category=c, minutes=(20, 24), n_controls=(4, 20), n_proposals=1)).courses[0]
+        for c in ("D50", "H21")
+    )
+    assert 20 * 60 <= slow.time_s <= 24 * 60 and 20 * 60 <= fast.time_s <= 24 * 60
+    assert fast.length_m > 1.5 * slow.length_m
+
+
+def test_why_there_is_no_course():
+    cat = scattered(6, 4)
+    assert "ne quitte le départ" in assemble(replace_legs(cat, lambda a, b: a != START), brief(1, 2)).reason_fr
+    too_far = assemble(cat, brief(30, 40))
+    assert too_far.courses == ()
+    assert too_far.reason_fr.startswith("Longueur minimale hors d'atteinte") and "30,0 km" in too_far.reason_fr
+
+
+def replace_legs(cat, keep):
+    return replace(cat, legs={key: leg for key, leg in cat.legs.items() if keep(*key)})
+
+
+def test_real_catalogue_gives_a_valid_course():
+    """Carte `bois()` en jaune, circuit court : au moins un circuit, sans règle enfreinte."""
+    ask = brief(0.8, 1.6, n_controls=(3, 8), max_cluster=3, max_crossings=3)
+    cat = Forest(Color.JAUNE).catalog()
+    result = assemble(cat, ask)
+    assert result.courses, result.reason_fr
+    for course in result.courses:
+        assert Rulebook(cat, ask).violations(course.stops) == []
+
+
+# --- Retouches ---
+
+@pytest.fixture(scope="module")
+def drawn():
+    cat = scattered(28, 5, side=1500)
+    book = Rulebook(cat, brief(3.0, 4.0, required_ids=("p6",)))
+    return book, propose(book).courses[-1]
+
+
+def test_polish_never_makes_it_worse(drawn):
+    book, course = drawn
+    better = polish(course, book)
+    assert better.score >= course.score
+    assert book.violations(better.stops) == []
+    assert "p6" in better.site_ids
+
+
+def test_alternatives_change_one_control(drawn):
+    book, course = drawn
+    place = next(k for k in range(1, len(course.stops) - 1) if course.site_ids[k] != "p6")
+    found = alternatives_at(course, place, book)
+    assert found
+    for other in found:
+        changed = [k for k, (a, b) in enumerate(zip(course.stops, other.stops, strict=True)) if a != b]
+        assert changed == [place]
+        assert book.violations(other.stops) == []
+    assert [c.score for c in found] == sorted((c.score for c in found), reverse=True)
+    assert alternatives_at(course, course.site_ids.index("p6"), book) == []      # poste imposé
+    with pytest.raises(ValueError):
+        alternatives_at(course, len(course.stops) - 1, book)
+
+
+def test_step_by_step():
+    points = [(0, 0), (0, 60), (400, 0), (420, 0), (400, 400), (800, 300)]
+    book = Rulebook(catalog(points), brief(1, 2))
+    assert {leg.b for leg in best_legs_from(book, START)} == {2, 3, 4, 5}
+    assert {leg.b for leg in best_legs_from(book, 4, placed=(2,))} == {5}        # 3 est à 20 m de 2
+    assert len(best_legs_from(book, START, k=2)) == 2
+
+
+def test_course_totals():
+    cat = scattered(28, 6, side=1500)
+    course = assemble(cat, brief(3.0, 4.0)).courses[0]
+    assert course.length_m == pytest.approx(sum(leg.route_m for leg in course.legs))
+    assert [(leg.a, leg.b) for leg in course.legs] == list(pairwise(course.stops))

@@ -13,14 +13,14 @@ import tempfile
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
 
 from aitraceur.legs.fit import leg_conformity, reference_facts
 from aitraceur.legs.interest import leg_interest
-from aitraceur.levels.ffco import LevelSpec
+from aitraceur.levels.ffco import LevelSpec, course_rules
 from aitraceur.levels.formats import Format
 from aitraceur.levels.sites_filter import site_verdict
 from aitraceur.relief.slope import effort_m
@@ -89,6 +89,8 @@ class LegCatalog:
     examined: int                                  # jambes jugées ; un sens compte pour une
     refused: Mapping[str, int]                     # paramètre du niveau → jambes refusées d'abord pour lui
     n_allowed_sites: int                           # emplacements admis à ce niveau, avant tri
+    near_run_m: Mapping[tuple[int, int], float] = field(default_factory=dict)
+    """En ville, distance à courir entre deux postes trop proches à vol d'oiseau (rangs croissants)."""
     warnings: tuple[str, ...] = ()
 
     def leaving(self, a: int) -> list[LegEntry]:
@@ -129,12 +131,12 @@ def build_catalog(
         f"Poste imposé hors niveau : {verdict.detail_fr}"
         for s in required if not (verdict := site_verdict(s, spec, lines)).allowed
     )
-    near = [
+    close = [
         s for s in allowed if s.id not in imposed
         and math.dist(start_xy, s.xy) + math.dist(s.xy, finish_xy) <= config.reach_share * max_course_m
     ]
     fixed = (*ends, *required)
-    kept = (*fixed, *_spread(near, [s.xy for s in fixed], config.max_sites, rng))
+    kept = (*fixed, *_spread(close, [s.xy for s in fixed], config.max_sites, rng))
     low, high = spec.leg_length_m
     bounds = low, max(2 * low, min(high, config.max_leg_share * max_course_m))
     pairs, last = _pairs(kept, len(fixed), bounds, config, rng), _last_legs(kept, bounds[1], config)
@@ -150,11 +152,12 @@ def build_catalog(
             legs.update(found.legs)
             refused.update(found.refused)
             to_finish.update(found.to_finish)
+        near = _near_runs(kept, course_rules(spec.fmt).min_run_m.value, job)
         fields.release()
     return LegCatalog(
         spec=spec, sites=kept, legs=dict(sorted(legs.items())), to_finish=dict(sorted(to_finish.items())),
         examined=len(legs) + sum(refused.values()), refused=dict(refused.most_common()),
-        n_allowed_sites=len(allowed), warnings=warnings,
+        n_allowed_sites=len(allowed), near_run_m=near, warnings=warnings,
     )
 
 
@@ -202,9 +205,10 @@ def _stratified(
     rank: np.ndarray, delta: np.ndarray, dist: np.ndarray, bounds: tuple[float, float],
     config: CatalogConfig, rng: np.random.Generator,
 ) -> np.ndarray:
-    """Quelques destinations par secteur de direction et par tranche de longueur."""
+    """Quelques destinations par secteur de direction et par tranche de longueur. Les tranches sont
+    égales en proportion (de 30 à 70 m, de 70 à 160 m…) : un circuit a besoin de jambes courtes."""
     sector = (np.arctan2(delta[:, 1], delta[:, 0]) + math.pi) / (2 * math.pi) * config.sectors
-    tier = (dist - bounds[0]) / (bounds[1] - bounds[0]) * config.length_tiers
+    tier = np.log(dist / bounds[0]) / math.log(bounds[1] / bounds[0]) * config.length_tiers
     stratum = np.minimum(sector.astype(int), config.sectors - 1) * config.length_tiers \
         + np.minimum(tier.astype(int), config.length_tiers - 1)
     order = rng.permutation(len(rank))
@@ -219,6 +223,20 @@ def _last_legs(sites: Sequence[Site], max_leg_m: float, config: CatalogConfig) -
     finish = sites[FINISH].stand_xy
     near = sorted((math.dist(s.stand_xy, finish), i) for i, s in enumerate(sites) if i > FINISH)
     return [i for dist, i in near[:config.finish_candidates] if 0 < dist <= max_leg_m]
+
+
+def _near_runs(sites: Sequence[Site], min_run_m: float | None, job: _Job) -> dict[tuple[int, int], float]:
+    if min_run_m is None:
+        return {}
+    ranks = [i for i in range(len(sites)) if i != FINISH]
+    found = {}
+    for n, i in enumerate(ranks):
+        for j in ranks[n + 1:]:
+            a, b = sites[i].stand_xy, sites[j].stand_xy
+            if math.dist(a, b) < min_run_m:
+                there, _ = analyze_both_ways(a, b, job.ctx, radius_m=job.radius_m)
+                found[i, j] = there.routes[0].length_m if there.routes else math.inf
+    return found
 
 
 # ---------------------------------------------------------------------------

@@ -48,6 +48,11 @@
     "RTS_AGES":    { "doc": "RTS", "page": 9, "table": true, "quote": "Durée maximum vainqueur : 10 ans et moins, vert/bleu si niveau bleu acquis, 30 minutes ; 11 et 12 ans, bleu/jaune si niveau jaune acquis, 40 minutes ; 13 et 14 ans, jaune/orange si niveau orange acquis, 60 minutes ; 15 et 16 ans, orange/violet si niveau violet acquis, 80 minutes ; 17 et 18 ans, orange/violet si niveau violet acquis, 120 minutes" },
     "RC_SPRINT":   { "doc": "RC", "page": 33, "table": true, "quote": "Article 2.3, sprint. Temps du vainqueur du circuit : 12-15’ pour toutes les catégories ; niveau 3 - Jaune pour D/H14, 4 - Orange de D/H16 à D/H85" },
     "RC_MD":       { "doc": "RC", "page": 33, "table": true, "quote": "Article 3, moyenne distance. Temps du vainqueur du circuit : 35’ de D/H21 à D/H55 (noir) et de D/H60 à D/H85 (violet) ; 30’ en D/H18 et D/H20 (noir) ; 25’ en D/H16 (violet), D/H14 (jaune) et D/H12 (bleu) ; p. 34, D/H10 : 20’ (vert)" },
+    "RC_SPACING_FOREST": { "doc": "RC", "page": 22, "quote": "Pour les échelles 1:15000, 1:10000 et 1:7500 (ISOM) la distance minimale entre postes (y compris la balise de départ) est de 30 mètres. Si les postes sont disposés sur des éléments similaires (qui ne sont pas notoirement différents sur le terrain ou sur la carte) ils ne peuvent être à moins de 60 mètres en ligne droite" },
+    "RC_SPACING_SPRINT": { "doc": "RC", "page": 22, "quote": "Pour le sprint (échelle 1 :4000 ou 1 :3000) la distance minimale à parcourir entre 2 postes est de 25 mètres et de 15 mètres en ligne droite" },
+    "RC_FINISH":   { "doc": "RC", "page": 22, "quote": "L’itinéraire qui amène les concurrents sur la ligne d’arrivée doit être obligatoire et balisé" },
+    "TP_SAME_WAY": { "doc": "TP", "page": 10, "quote": "avoir le souci d'éviter les angles de cheminement qui font qu'un concurrent qui s’approche d'un poste est amené vers celui-ci par un concurrent qui le quitte" },
+    "TP_CROSSING": { "doc": "TP", "page": 17, "quote": "circuits avec croisement de parcours partiels. Toutefois ce procédé doit se justifier par la recherche de technicité optimale et ne doit pas permettre une \"reconnaissance\" anticipée d'approche de poste en passant d'un poste à un autre" },
     "RC_CLIMB":    { "doc": "RC", "page": 21, "quote": "La somme des dénivelées positives sur un parcours ne devrait pas dépasser 4% de la longueur du parcours par les itinéraires les plus logiques, quelle que soit la discipline" },
     "RC_LD":       { "doc": "RC", "page": 34, "table": true, "quote": "Article 4, longue distance. Temps du vainqueur du circuit : 80’ en D/H21, 90’ si WRE ; 70’ en D/H20 et D/H35 ; 60’ en D/H18 ; 65’ en D/H40 et D/H45 ; 55’ en D/H50 et D/H55 (noir) ; 50’ de D/H60 à D/H85 et en D/H16 (violet) ; 40’ en D/H14 (jaune) ; 30’ en D/H12 (bleu) ; D/H10 : 20’ (vert)" }
   },
@@ -62,6 +67,28 @@
       { "max_age": 16, "color": "orange", "color_if_acquired": "violet", "max_winner_time_min": 80 },
       { "max_age": 18, "color": "orange", "color_if_acquired": "violet", "max_winner_time_min": 120 }
     ]
+  },
+
+  "course_rules": {
+    "forest": {
+      "min_spacing_m":          { "value": 30, "source": "RC_SPACING_FOREST" },
+      "min_spacing_similar_m":  { "value": 60, "source": "RC_SPACING_FOREST" },
+      "min_run_m":              { "value": null, "source": "plan" },
+      "min_turn_back_deg":      { "value": 30, "source": "plan" },
+      "cluster_radius_m":       { "value": 150, "source": "plan" },
+      "max_cluster":            { "value": 2, "source": "plan" },
+      "max_crossings":          { "value": 1, "source": "plan" }
+    },
+    "sprint": {
+      "min_spacing_m":          { "value": 15, "source": "RC_SPACING_SPRINT" },
+      "min_spacing_similar_m":  { "value": null, "source": "plan" },
+      "min_run_m":              { "value": 25, "source": "RC_SPACING_SPRINT" },
+      "min_turn_back_deg":      { "value": 30, "source": "plan" },
+      "cluster_radius_m":       { "value": 60, "source": "plan" },
+      "max_cluster":            { "value": 2, "source": "plan" },
+      "max_crossings":          { "value": 3, "source": "plan" }
+    },
+    "why": { "min_turn_back_deg": "TP_SAME_WAY", "max_crossings": "TP_CROSSING", "finish": "RC_FINISH" }
   },
 
   "climb_limit": { "source": "RC_CLIMB", "max_share": 0.04 },
@@ -330,6 +357,7 @@
       "label_fr": "Longue distance", "emphasis": "choix", "emphasis_source": "GC_FORMATS",
       "distance_kind": "effort", "distance_source": "GC_LD",
       "distance_km":  { "vert": [2, 3], "bleu": [3, 4], "jaune": [4, 5], "orange": [5, 8], "violet": [8, 12], "noir": [8, 12] },
+      "mean_leg_source": "plan", "mean_leg_m": [250, 650],
       "leg_length_source": "plan",
       "leg_length_m": { "vert": [60, 300], "bleu": [80, 450], "jaune": [100, 1200], "orange": [100, 2000], "violet": [100, 2500], "noir": [100, 2500] }
     },
@@ -337,6 +365,7 @@
       "label_fr": "Moyenne distance", "emphasis": "recherche_de_postes", "emphasis_source": "GC_FORMATS",
       "distance_kind": "effort", "distance_source": "GC_MD",
       "distance_km":  { "vert": [2, 2.5], "bleu": [2, 3], "jaune": [2, 4], "orange": [3, 4], "violet": [4, 6], "noir": [4, 6] },
+      "mean_leg_source": "plan", "mean_leg_m": [150, 350],
       "leg_length_source": "plan",
       "leg_length_m": { "vert": [60, 300], "bleu": [80, 450], "jaune": [80, 700], "orange": [80, 900], "violet": [60, 900], "noir": [60, 900] }
     },
@@ -344,6 +373,7 @@
       "label_fr": "Sprint", "emphasis": "choix_sous_pression", "emphasis_source": "GC_FORMATS",
       "distance_kind": "course", "distance_source": "GC_SPRINT",
       "distance_km":  { "bleu": [1, 1.8], "jaune": [1.8, 2.8], "orange": [2.3, 3.8] },
+      "mean_leg_source": "plan", "mean_leg_m": [100, 220],
       "leg_length_source": "plan",
       "leg_length_m": { "bleu": [30, 250], "jaune": [30, 350], "orange": [30, 450] }
     }

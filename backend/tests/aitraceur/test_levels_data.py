@@ -47,10 +47,13 @@ def test_every_value_has_a_source():
     known = set(RAW["citations"]) | {"plan"}
     sources = {(d, c, n): e["source"] for d, c, n, e in params()}
     for name, f in RAW["formats"].items():
-        for key in ("emphasis_source", "distance_source", "leg_length_source"):
+        for key in ("emphasis_source", "distance_source", "leg_length_source", "mean_leg_source"):
             sources[name, key] = f[key]
     sources["ages"] = RAW["age_limits"]["source"]
     sources["climb"] = RAW["climb_limit"]["source"]
+    rules = RAW["course_rules"]
+    sources |= {(d, name): e["source"] for d in ("forest", "sprint") for name, e in rules[d].items()}
+    sources |= {f"motif {name}": key for name, key in rules["why"].items()}
     sources |= {f"temps {fmt}": table["source"] for fmt, table in RAW["winner_times"].items()}
     assert {k: s for k, s in sources.items()
             if s not in known and not re.fullmatch(r"traceur, \d{4}-\d{2}-\d{2}", s)} == {}

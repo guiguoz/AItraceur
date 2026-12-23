@@ -1,0 +1,280 @@
+"""Assemblage des circuits à partir du catalogue de jambes (étape 6.6) : recherche en faisceau."""
+
+from __future__ import annotations
+
+import math
+from collections import Counter, defaultdict
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+
+import numpy as np
+
+from aitraceur.courses.constraints import Rulebook
+from aitraceur.courses.model import Course, CourseBrief
+from aitraceur.legs.catalog import FINISH, START, LegCatalog, LegEntry
+
+
+@dataclass(frozen=True)
+class AssembleConfig:
+    """source="implementation" """
+
+    beam_width: int = 200
+    expand: int = 12                 # successeurs gardés par état
+    per_sector: int = 2              # dont, au plus, par secteur de direction
+    sectors: int = 8
+    temperature: float = 0.0         # 0 : toujours les meilleurs ; plus : tirage (expérience 6.9)
+    max_similarity: float = 0.6      # entre deux propositions (indice de Jaccard des postes)
+    novelty: float = 0.1             # prime à une jambe qui mène dans une case encore vide
+    per_place: int = 5               # états gardés pour un même dernier poste et une même tranche
+    slices: int = 12                 # tranches de longueur, sur toute la fourchette
+    reuse_cost: float = 0.3          # note retirée à un circuit qui reprend les postes d'un autre
+    long_leg_cost: float = 0.5       # note retirée à un état dont les jambes sont trop longues en moyenne
+    max_candidates: int = 400
+
+
+DEFAULT_ASSEMBLE = AssembleConfig()
+
+
+@dataclass(frozen=True)
+class Assembly:
+    courses: tuple[Course, ...]
+    reason_fr: str | None = None     # pourquoi il n'y a pas de circuit, ou pourquoi il en manque
+
+
+@dataclass(frozen=True)
+class _State:
+    stops: tuple[int, ...]
+    legs: tuple[LegEntry, ...]
+    cost: float
+    blocked: np.ndarray              # postes qu'on ne peut plus ajouter
+    near: np.ndarray                 # nombre de postes déjà posés autour de chacun
+    n_required: int
+    n_changes: int
+    n_crossings: int
+    cells: frozenset[int]
+
+
+class _Exits:
+    """Jambes qui partent d'un poste, en tableaux."""
+
+    def __init__(self, legs: Sequence[LegEntry], cost: Callable[[LegEntry], float], n_sectors: int) -> None:
+        self.legs = legs
+        self.to = np.array([leg.b for leg in legs], int)
+        self.cost = np.array([cost(leg) for leg in legs], float)
+        self.interest = np.array([leg.interest for leg in legs], float)
+        self.exit_deg = np.array([leg.exit_bearing_deg for leg in legs], float)
+        self.sector = (self.exit_deg / 360 * n_sectors).astype(int) % n_sectors
+
+
+class Assembler:
+    def __init__(self, book: Rulebook, config: AssembleConfig = DEFAULT_ASSEMBLE) -> None:
+        self.book, self.config, self.catalog = book, config, book.catalog
+        self.cost = book.target.cost
+        leaving = defaultdict(list)
+        for (a, _), leg in self.catalog.legs.items():
+            leaving[a].append(leg)
+        self.exits = {a: _Exits(legs, self.cost, config.sectors) for a, legs in leaving.items()}
+        # Aucune jambe ne coûte moins, par mètre à vol d'oiseau : de quoi borner ce qui reste à courir.
+        every = [*self.catalog.legs.values(), *self.catalog.to_finish.values()]
+        self.rate = min((self.cost(leg) / leg.straight_m for leg in every if leg.straight_m > 0), default=0.0)
+        self.to_go = self._to_go()
+        self.reached = 0.0
+        few = book.brief.n_controls
+        self.max_mean_leg_m = book.target.max_route_m / (few[0] + 1) if few else book.spec.mean_leg_m[1]
+        self.avoided = {i for i, s in enumerate(self.catalog.sites) if s.id in set(book.brief.avoid_ids)}
+
+    def _to_go(self) -> list[np.ndarray]:
+        """Coût minimal de chaque poste à l'arrivée, selon le nombre de postes imposés déjà pris."""
+        dist, required = self.book.dist, self.book.required
+        rows = [dist[:, FINISH]]
+        for rank in reversed(required):
+            rows.append(dist[:, rank] + rows[-1][rank])
+        return [self.rate * row for row in reversed(rows)]
+
+    def run(self, rng: np.random.Generator, used: Counter | None = None) -> list[tuple[float, tuple[int, ...]]]:
+        """Circuits trouvés, du mieux noté au moins bien. `used` : postes des propositions déjà
+        retenues, à éviter."""
+        n = len(self.catalog.sites)
+        blocked = self.book.too_close[START].copy()
+        blocked[[START, FINISH, *self.avoided]] = True
+        beam = [_State((START,), (), 0.0, blocked, np.zeros(n, int), 0, 0, 0, frozenset())]
+        found: dict[frozenset[int], tuple[float, tuple[int, ...]]] = {}
+        limit = self.book.brief.n_controls[1] if self.book.brief.n_controls else n
+        while beam and len(beam[0].stops) <= limit:
+            grown = [new for state in beam for new in self._grow(state, rng)]
+            noted = sorted(((self._note(s, used), s.stops, s) for s in grown), key=lambda x: (-x[0], x[1]))
+            for note, _, state in noted:
+                if (stops := self._finish(state)) is not None:
+                    key = frozenset(stops)
+                    if key not in found or found[key][0] < note:
+                        found[key] = note, stops
+            beam = self._keep(noted)
+        return sorted(found.values(), key=lambda x: (-x[0], x[1]))[:self.config.max_candidates]
+
+    def _note(self, state: _State, used: Counter | None) -> float:
+        note = self.book.total(self.book.parts(state.legs))
+        # Des jambes trop longues mèneraient à un circuit qui manque de postes.
+        extra = sum(leg.route_m for leg in state.legs) / len(state.legs) / self.max_mean_leg_m - 1
+        if extra > 0:
+            note -= self.config.long_leg_cost * extra
+        if used:
+            note -= self.config.reuse_cost * sum(used[i] > 0 for i in state.stops[1:]) / (len(state.stops) - 1)
+        return note
+
+    def _grow(self, state: _State, rng: np.random.Generator) -> list[_State]:
+        last, book, config = state.stops[-1], self.book, self.config
+        exits = self.exits.get(last)
+        if exits is None:
+            return []
+        fits = state.cost + exits.cost + self.to_go[state.n_required][exits.to] <= book.target.high
+        ok = ~state.blocked[exits.to]
+        for rank in book.required[state.n_required:]:
+            ok &= exits.to != rank                         # chacun à son tour
+        if state.n_required < len(book.required):
+            due = book.required[state.n_required]
+            after = self.to_go[state.n_required + 1][due]
+            ok |= (exits.to == due) & ~state.blocked[due]
+            fits |= (exits.to == due) & (state.cost + exits.cost + after <= book.target.high)
+        ok &= fits
+        if state.legs:
+            back = np.abs((exits.exit_deg - state.legs[-1].approach_bearing_deg) % 360 - 180)
+            ok &= back >= book.rules.min_turn_back_deg.value
+        rank = np.flatnonzero(ok)
+        if not len(rank):
+            return []
+        fresh = np.array([int(book.cell[b]) not in state.cells for b in exits.to[rank]])
+        value = exits.interest[rank] + config.novelty * fresh
+        if config.temperature > 0:                         # tirage de Gumbel : proba ∝ exp(valeur ÷ T)
+            value = value / config.temperature + rng.gumbel(size=len(value))
+        chosen, per_sector = [], Counter()
+        due = book.required[state.n_required] if state.n_required < len(book.required) else None
+        order = rank[np.lexsort((exits.to[rank], -value))]
+        if due is not None:                                # le poste imposé passe toujours
+            order = [*(k for k in order if exits.to[k] == due), *(k for k in order if exits.to[k] != due)]
+        for k in order:
+            if len(chosen) == config.expand:
+                break
+            if per_sector[exits.sector[k]] == config.per_sector and exits.to[k] != due:
+                continue
+            if (new := self._add(state, exits.legs[k], float(exits.cost[k]), due)) is not None:
+                per_sector[exits.sector[k]] += 1
+                chosen.append(new)
+        return chosen
+
+    def _add(self, state: _State, leg: LegEntry, cost: float, due: int | None) -> _State | None:
+        book, b = self.book, leg.b
+        changes = state.n_changes + leg.n_midleg_line_changes
+        if book.max_line_changes is not None and changes > book.max_line_changes:
+            return None
+        crossed = state.n_crossings
+        for old in state.legs[:-1]:
+            crossed += book.crossings(old, leg)
+            if crossed > book.max_crossings:
+                return None
+        near = state.near + book.neighbours[b]
+        blocked = state.blocked | book.too_close[b] | (near >= book.max_cluster)
+        blocked[b] = True
+        for old in (*state.stops[1:], b):                  # un amas complet ne reçoit plus personne
+            if near[old] > book.max_cluster:
+                return None
+            if near[old] == book.max_cluster:
+                blocked |= book.neighbours[old]
+        return _State(
+            (*state.stops, b), (*state.legs, leg), state.cost + cost, blocked, near,
+            state.n_required + (b == due), changes, crossed, state.cells | {int(book.cell[b])},
+        )
+
+    def _finish(self, state: _State) -> tuple[int, ...] | None:
+        self.reached = max(self.reached, state.cost)
+        last = self.catalog.to_finish.get(state.stops[-1])
+        book, n = self.book, len(state.stops) - 1
+        if last is None or state.n_required < len(book.required):
+            return None
+        total = state.cost + self.cost(last)
+        if not book.target.low <= total <= book.target.high:
+            return None
+        low, high = book.count_range(sum(leg.route_m for leg in (*state.legs, last)))
+        if not low <= n <= high:
+            return None
+        if sum(not leg.has_catching for leg in state.legs) < book.needed_without_catching(n):
+            return None
+        if book.too_long(sum(leg.time_s for leg in (*state.legs, last))):
+            return None
+        return (*state.stops, FINISH)
+
+    def _keep(self, noted: Sequence[tuple[float, tuple[int, ...], _State]]) -> list[_State]:
+        """Les meilleurs états, sans en laisser trop au même endroit, et en gardant une part du
+        faisceau à chaque avancement dans les postes imposés."""
+        config, n_required = self.config, len(self.book.required)
+        quota = math.ceil(config.beam_width / (n_required + 1))
+        width = self.book.target.high / config.slices
+        places, progress, seen, kept, spare = Counter(), Counter(), set(), [], []
+        for _, _, state in noted:
+            same = state.stops[-1], frozenset(state.stops)
+            place = state.stops[-1], int(state.cost / width)
+            if same in seen or places[place] == config.per_place:
+                continue
+            seen.add(same)
+            places[place] += 1
+            if progress[state.n_required] < quota:
+                progress[state.n_required] += 1
+                kept.append(state)
+            else:
+                spare.append(state)
+        return [*kept, *spare[:config.beam_width - len(kept)]]
+
+
+def assemble(catalog: LegCatalog, brief: CourseBrief, config: AssembleConfig = DEFAULT_ASSEMBLE) -> Assembly:
+    """Les meilleurs circuits, assez différents les uns des autres. Même graine, mêmes circuits."""
+    return propose(Rulebook(catalog, brief), config)
+
+
+def propose(
+    book: Rulebook, config: AssembleConfig = DEFAULT_ASSEMBLE, improve: Callable[[Course], Course] | None = None,
+) -> Assembly:
+    """`improve` : retouche d'un circuit (étape 6.7), gardée s'il reste différent des précédents."""
+    search, rng = Assembler(book, config), np.random.default_rng(book.brief.seed)
+    if START not in search.exits:
+        return Assembly((), "Aucune jambe permise à ce niveau ne quitte le départ.")
+    if not book.catalog.to_finish:
+        return Assembly((), "Aucun poste possible n'est assez près de l'arrivée.")
+    kept: list[Course] = []
+    used: Counter = Counter()
+    while len(kept) < book.brief.n_proposals:
+        new = next(
+            (stops for _, stops in search.run(rng, used)
+             if all(similarity(stops, c.stops) <= config.max_similarity for c in kept)), None,
+        )
+        if new is None:
+            break
+        course = book.course(new)
+        if improve is not None:
+            better = improve(course)
+            if all(similarity(better.stops, c.stops) <= config.max_similarity for c in kept):
+                course = better
+        kept.append(course)
+        used.update(course.controls)
+    kept.sort(key=lambda c: (-c.score, c.stops))
+    if len(kept) == book.brief.n_proposals:
+        return Assembly(tuple(kept))
+    if kept:
+        return Assembly(tuple(kept), f"Seulement {len(kept)} circuit(s) assez différent(s) pour cette demande.")
+    return Assembly((), _why_none(book, search))
+
+
+def _why_none(book: Rulebook, search: Assembler) -> str:
+    target = book.target
+    if search.reached < target.low * 0.9:
+        return (
+            f"Longueur minimale hors d'atteinte : {target.show(search.reached)} au plus, "
+            f"pour {target.show(target.low)} demandés."
+        )
+    if book.required:
+        return "Aucun circuit ne passe par tous les postes imposés dans l'ordre en respectant les règles."
+    return "Aucun circuit de cette longueur ne respecte toutes les règles et ne revient à l'arrivée."
+
+
+def similarity(one: Sequence[int], two: Sequence[int]) -> float:
+    """Part des postes communs (indice de Jaccard), départ et arrivée exclus."""
+    a, b = set(one[1:-1]), set(two[1:-1])
+    return len(a & b) / len(a | b) if a | b else 1.0

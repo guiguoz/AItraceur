@@ -57,6 +57,11 @@ L'erreur du GPS n'explique pas l'écart : avec 3 à 5 m d'erreur ajoutés à la 
 change de 3 % au plus (mesuré sur les trois premières courses). Au sprint, le profil de la montre, compté comme celui de l'IGN (bosses d'un mètre
 et plus), donne 48 m : le relief n'invente pas de montées.
 
+La longue distance est le championnat de France 2026 (Claudon), circuit H45. Le tableau de
+l'organisateur donne pour ce circuit 8,89 km, 290 m (confirmés par le traceur) et 17 postes. Par kilomètre : 33 m annoncés à vol d'oiseau, 36 m par l'IGN sur les 11,9 km
+courus, 14 m par la montre. Le total de l'IGN dépasse l'annonce de 47 %, en partie à cause des 3 km
+courus en plus : la porte des 15 % n'est pas passée, il faut l'itinéraire logique, donc la carte.
+
 Autre recoupement, sans montre : des trajets de 900 m tirés au hasard, montées et descentes comptées par
 l'IGN, contre les courbes de niveau franchies sur la carte (5 m chacune).
 

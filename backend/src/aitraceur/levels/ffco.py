@@ -95,6 +95,7 @@ class LevelSpec:
     distance_citation: Citation
     emphasis: str                # "choix" | "recherche_de_postes" | "choix_sous_pression"
     emphasis_citation: Citation
+    mean_leg_m: tuple[float, float]      # longueur moyenne d'une jambe, en courant (choix du plan)
 
     def param(self, name: str) -> Param:
         if name not in self.params:
@@ -140,6 +141,25 @@ class ClimbLimit:
 
 
 @dataclass(frozen=True)
+class CourseRule:
+    """Une limite qui porte sur le circuit entier, commune à toutes les couleurs."""
+
+    value: float | None          # `None` : sans objet
+    source_fr: str               # référence du texte ; « choix du plan » si le chiffre n'en vient pas
+
+
+@dataclass(frozen=True)
+class CourseRules:
+    min_spacing_m: CourseRule            # entre deux postes, à vol d'oiseau, balise de départ comprise
+    min_spacing_similar_m: CourseRule    # entre deux postes sur des éléments semblables
+    min_run_m: CourseRule                # entre deux postes, en courant
+    min_turn_back_deg: CourseRule        # entre l'arrivée à un poste et le départ de ce poste
+    cluster_radius_m: CourseRule
+    max_cluster: CourseRule              # postes dans ce rayon autour d'un poste, lui compris
+    max_crossings: CourseRule            # entre jambes qui ne se suivent pas
+
+
+@dataclass(frozen=True)
 class Levels:
     version: int
     citations: Mapping[str, Citation]
@@ -148,6 +168,7 @@ class Levels:
     age_citation: Citation
     winner_times: Mapping[Format, tuple[WinnerTime, ...]]
     climb_limit: ClimbLimit
+    course_rules: Mapping[str, CourseRules]      # par domaine, « forest » ou « sprint »
 
     def spec(self, color: Color, fmt: Format) -> LevelSpec:
         color, fmt = Color(color), Format(fmt)
@@ -213,6 +234,7 @@ def load_levels(path: Path | None = None, overrides: Mapping[str, Mapping] | Non
                 distance_km=tuple(f["distance_km"][color.value]), distance_kind=f["distance_kind"],
                 distance_citation=citations[f["distance_source"]],
                 emphasis=f["emphasis"], emphasis_citation=citations[f["emphasis_source"]],
+                mean_leg_m=tuple(f["mean_leg_m"]),
             )
     ages = raw["age_limits"]
     return Levels(
@@ -230,7 +252,20 @@ def load_levels(path: Path | None = None, overrides: Mapping[str, Mapping] | Non
             for fmt, table in raw["winner_times"].items()
         },
         climb_limit=ClimbLimit(raw["climb_limit"]["max_share"], citations[raw["climb_limit"]["source"]]),
+        course_rules={domain: _course_rules(raw["course_rules"], domain, citations) for domain in ("forest", "sprint")},
     )
+
+
+def _course_rules(raw: Mapping, domain: str, citations: Mapping[str, Citation]) -> CourseRules:
+    rules = {}
+    for name, entry in raw[domain].items():
+        why = raw["why"].get(name)
+        if entry["source"] in citations:
+            source = citations[entry["source"]].ref_fr
+        else:
+            source = f"{citations[why].ref_fr} ; valeur : choix du plan" if why else "choix du plan"
+        rules[name] = CourseRule(entry["value"], source)
+    return CourseRules(**rules)
 
 
 @lru_cache(maxsize=1)
@@ -241,6 +276,14 @@ def _official() -> Levels:
 def level_spec(color: Color, fmt: Format) -> LevelSpec:
     """Niveau tel que livré, sans les réponses du traceur."""
     return _official().spec(color, fmt)
+
+
+def course_rules(fmt: Format) -> CourseRules:
+    return _official().course_rules[Format(fmt).domain]
+
+
+def climb_limit() -> ClimbLimit:
+    return _official().climb_limit
 
 
 def max_color_for_age(age: int, *, next_color_acquired: bool = False) -> Color:

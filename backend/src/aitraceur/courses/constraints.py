@@ -1,0 +1,340 @@
+"""Règles d'un circuit entier (étape 6.5) : celles qu'il doit respecter, et sa note."""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from functools import cached_property
+from itertools import pairwise
+from types import MappingProxyType
+
+import numpy as np
+import shapely
+from shapely.geometry import LineString
+
+from aitraceur.courses.model import Course, CourseBrief, Target, target_of
+from aitraceur.legs.catalog import FINISH, START, LegCatalog, LegEntry
+from aitraceur.levels.ffco import Levels, course_rules, load_levels
+
+# Règles, telles qu'elles sont nommées dans un refus.
+LEG, SPACING, RUN, TURN_BACK, CLUSTER, CROSSINGS, LENGTH, COUNT, MAX_TIME, LINE_CHANGES, CATCHING, REQUIRED = (
+    "jambe", "distance_entre_postes", "distance_a_courir", "retour_sur_ses_pas", "amas", "croisements",
+    "longueur", "nombre_de_postes", "duree_maximale", "changements_de_ligne", "lignes_d_arret", "postes_imposes",
+)
+
+
+@dataclass(frozen=True)
+class ScoreConfig:
+    """Note d'un circuit. Poids de départ gelés pour toute la phase 6 (plan §6.5)."""
+
+    weights: Mapping[str, float] = MappingProxyType(
+        {"sommet": 0.45, "fond": 0.20, "variete": 0.20, "couverture": 0.15})
+    top_share: float = 1 / 3
+    full_length_variation: float = 0.5     # écart-type ÷ moyenne des longueurs de jambe
+    turn_deg: float = 45.0                 # changement de cap qui compte
+    cells: int = 4                         # grille de couverture, par côté
+
+
+DEFAULT_SCORE = ScoreConfig()
+
+_SAME_PLACE_M = 5.0
+"""Deux itinéraires plus proches que cela sont au même endroit, pour compter les croisements."""
+
+
+@dataclass(frozen=True)
+class CourseViolation:
+    rule: str
+    detail_fr: str
+    source_fr: str
+    stops: tuple[int, ...] = ()      # places dans le circuit (0 : départ) des postes en cause
+
+
+class Rulebook:
+    """Les règles appliquées à un catalogue et à une demande. Les postes sont désignés par leur rang
+    dans le catalogue."""
+
+    def __init__(
+        self, catalog: LegCatalog, brief: CourseBrief, *, levels: Levels | None = None, score: ScoreConfig = DEFAULT_SCORE,
+    ) -> None:
+        self.catalog, self.brief, self.spec, self.score = catalog, brief, catalog.spec, score
+        self.levels = levels or load_levels()
+        self.target: Target = target_of(brief, self.spec, self.levels)
+        self.rules = course_rules(self.spec.fmt)
+        self.max_cluster = brief.max_cluster if brief.max_cluster is not None else self.rules.max_cluster.value
+        self.max_crossings = brief.max_crossings if brief.max_crossings is not None else self.rules.max_crossings.value
+        self.required = self._ranks(brief.required_ids)
+        self._crossings: dict[tuple[tuple[int, int], tuple[int, int]], int] = {}
+        self._lines: dict[tuple[int, int], LineString] = {}
+
+    def _ranks(self, ids: Sequence[str]) -> tuple[int, ...]:
+        rank = {s.id: i for i, s in enumerate(self.catalog.sites)}
+        if missing := [i for i in ids if i not in rank]:
+            raise ValueError(f"Postes imposés absents du catalogue : {', '.join(missing)}")
+        return tuple(rank[i] for i in ids)
+
+    @cached_property
+    def xy(self) -> np.ndarray:
+        return np.array([s.xy for s in self.catalog.sites], float)
+
+    @cached_property
+    def dist(self) -> np.ndarray:
+        return np.hypot(*(self.xy[:, None] - self.xy[None]).transpose(2, 0, 1))
+
+    @cached_property
+    def too_close(self) -> np.ndarray:
+        """Paires de postes interdites dans un même circuit, balise de départ comprise."""
+        r = self.rules
+        close = self.dist < r.min_spacing_m.value
+        if r.min_spacing_similar_m.value is not None:
+            labels = np.array([s.label_fr for s in self.catalog.sites])
+            close |= (self.dist < r.min_spacing_similar_m.value) & (labels[:, None] == labels[None])
+        if r.min_run_m.value is not None:
+            for (i, j), run in self.catalog.near_run_m.items():
+                if run < r.min_run_m.value:
+                    close[i, j] = close[j, i] = True
+        close[FINISH] = close[:, FINISH] = False
+        np.fill_diagonal(close, False)
+        return close
+
+    @cached_property
+    def neighbours(self) -> np.ndarray:
+        """Postes assez proches pour former un amas ; un poste est voisin de lui-même."""
+        near = self.dist <= self.rules.cluster_radius_m.value
+        near[[START, FINISH]] = near[:, [START, FINISH]] = False
+        return near
+
+    def leg(self, a: int, b: int) -> LegEntry | None:
+        return self.catalog.to_finish.get(a) if b == FINISH else self.catalog.legs.get((a, b))
+
+    def turns_back(self, arriving: LegEntry, leaving: LegEntry) -> bool:
+        gap = angle(leaving.exit_bearing_deg, arriving.approach_bearing_deg + 180)
+        return gap < self.rules.min_turn_back_deg.value
+
+    def crossings(self, one: LegEntry, two: LegEntry) -> int:
+        """Combien de fois deux itinéraires passent d'un côté à l'autre l'un de l'autre."""
+        key = ((one.a, one.b), (two.a, two.b))
+        if key not in self._crossings:
+            self._crossings[key] = self._crossings[key[::-1]] = count_crossings(self._line(one), self._line(two))
+        return self._crossings[key]
+
+    def _line(self, leg: LegEntry) -> LineString:
+        key = leg.a, leg.b
+        if key not in self._lines:
+            self._lines[key] = LineString(leg.route_xy)
+        return self._lines[key]
+
+    # --- Vérification d'un circuit entier ---
+
+    def violations(self, stops: Sequence[int]) -> list[CourseViolation]:
+        """Tout ce qui ne va pas. `stops` : départ, postes, arrivée. Cette vérification ne partage pas
+        ses calculs avec l'assembleur, pour servir de contrôle."""
+        r, stops = self.rules, list(stops)
+        controls = stops[1:-1]
+        found = []
+
+        def refuse(rule: str, detail: str, source: str, *places: int) -> None:
+            found.append(CourseViolation(rule, detail, source, places))
+
+        legs = [self.leg(a, b) for a, b in pairwise(stops)]
+        for k, leg in enumerate(legs):
+            if leg is None:
+                refuse(LEG, f"Jambe {k + 1} : elle ne convient pas en {self.spec.color.value}.", "niveau", k, k + 1)
+
+        for i, a in enumerate(stops[:-1]):
+            for j in range(i + 1, len(stops) - 1):
+                b = stops[j]
+                names = f"{_name(i)} et {_name(j)}"
+                if a == b:
+                    refuse(SPACING, f"Le poste {i} revient au poste {j}.", r.min_spacing_m.source_fr, i, j)
+                    continue
+                gap = math.dist(self.catalog.sites[a].xy, self.catalog.sites[b].xy)
+                similar = self.catalog.sites[a].label_fr == self.catalog.sites[b].label_fr
+                run = self.catalog.near_run_m.get((min(a, b), max(a, b)), math.inf)
+                if gap < r.min_spacing_m.value:
+                    refuse(SPACING, f"{names} sont à {gap:.0f} m : {r.min_spacing_m.value} m au moins.", r.min_spacing_m.source_fr, i, j)
+                elif similar and r.min_spacing_similar_m.value and gap < r.min_spacing_similar_m.value:
+                    refuse(
+                        SPACING, f"{names} sont à {gap:.0f} m sur des éléments semblables : "
+                        f"{r.min_spacing_similar_m.value} m au moins.", r.min_spacing_similar_m.source_fr, i, j,
+                    )
+                elif r.min_run_m.value and run < r.min_run_m.value:
+                    refuse(
+                        RUN, f"{names} sont à {run:.0f} m en courant : {r.min_run_m.value} m au moins.",
+                        r.min_run_m.source_fr, i, j,
+                    )
+
+        for k in range(1, len(stops) - 1):
+            before, after = legs[k - 1], legs[k]
+            # Le balisage vers l'arrivée impose la sortie du dernier poste : rien à y redire.
+            if before and after and stops[k + 1] != FINISH and self.turns_back(before, after):
+                refuse(
+                    TURN_BACK, f"Au {_name(k).lower()}, on repart par où l'on est arrivé.", r.min_turn_back_deg.source_fr, k,
+                )
+            around = [
+                m for m in range(1, len(stops) - 1)
+                if math.dist(self.catalog.sites[stops[m]].xy, self.catalog.sites[stops[k]].xy) <= r.cluster_radius_m.value
+            ]
+            if len(around) > self.max_cluster:
+                refuse(
+                    CLUSTER, f"{len(around)} postes à moins de {r.cluster_radius_m.value} m du {_name(k).lower()} : "
+                    f"{self.max_cluster} au plus.", r.max_cluster.source_fr, *around,
+                )
+
+        drawn = [(k, leg) for k, leg in enumerate(legs) if leg is not None]
+        met = [
+            (k, m, n) for x, (k, one) in enumerate(drawn) for m, two in drawn[x + 1:]
+            if m > k + 1 and two.b != FINISH and (n := count_crossings(LineString(one.route_xy), LineString(two.route_xy)))
+        ]
+        if (total := sum(n for *_, n in met)) > self.max_crossings:
+            which = ", ".join(f"{k + 1} et {m + 1}" for k, m, _ in met)
+            refuse(CROSSINGS, f"{total} croisements entre les jambes ({which}) : {self.max_crossings} au plus.", r.max_crossings.source_fr)
+
+        if None not in legs:
+            total = sum(map(self.target.cost, legs))
+            if not self.target.low <= total <= self.target.high:
+                show = self.target.show
+                refuse(
+                    LENGTH, f"Le circuit fait {show(total)} : il faut {show(self.target.low)} à {show(self.target.high)}.",
+                    self.target.source_fr,
+                )
+            time_s = sum(leg.time_s for leg in legs)
+            if self.too_long(time_s):
+                limit = self.spec.param("max_time_min")
+                refuse(MAX_TIME, f"{time_s / 60:.0f} min pour le vainqueur : {limit.value} min au plus.", limit.source_fr)
+            low, high = self.count_range(sum(leg.route_m for leg in legs))
+            if not low <= len(controls) <= high:
+                source = "demande du traceur" if self.brief.n_controls else "choix du plan"
+                refuse(COUNT, f"{len(controls)} postes : il en faut {low} à {high} pour cette longueur.", source)
+
+        n = sum(leg.n_midleg_line_changes for leg in legs[:-1] if leg)
+        if self.max_line_changes is not None and n > self.max_line_changes:
+            refuse(
+                LINE_CHANGES, f"{n} changements de ligne entre deux postes : {self.max_line_changes} au plus.",
+                self.spec.param("max_midleg_line_changes_course").source_fr,
+            )
+        without = sum(not leg.has_catching for leg in legs[:-1] if leg)
+        if without < (needed := self.needed_without_catching(len(controls))):
+            refuse(
+                CATCHING, f"{without} postes sur {len(controls)} sans ligne d'arrêt : il en faut {needed}.",
+                self.spec.param("catching_absent_min_share").source_fr,
+            )
+        places = [stops.index(i) if i in stops else None for i in self.required]
+        if None in places or places != sorted(places):
+            refuse(REQUIRED, "Les postes imposés doivent être tous présents, dans l'ordre demandé.", "demande du traceur")
+        return found
+
+    def count_range(self, length_m: float) -> tuple[int, int]:
+        """Nombre de postes attendu pour un circuit de cette longueur, si le traceur ne l'a pas dit."""
+        if self.brief.n_controls:
+            return self.brief.n_controls
+        low, high = self.spec.mean_leg_m
+        return max(1, math.ceil(length_m / high) - 1), max(1, math.floor(length_m / low) - 1)
+
+    def too_long(self, time_s: float) -> bool:
+        """Au-delà de la durée maximale des jeunes. Avec une catégorie, son temps du vainqueur suffit."""
+        limit = self.spec.get("max_time_min") if self._forest else None
+        return self.target.kind != "temps" and limit is not None and time_s > limit * 60
+
+    @property
+    def max_line_changes(self) -> int | None:
+        return self.spec.get("max_midleg_line_changes_course") if self._forest else None
+
+    def needed_without_catching(self, n_controls: int) -> int:
+        """Postes sans ligne d'arrêt qu'il faut à ce niveau (un tiers est écrit 0,333)."""
+        share = self.spec.get("catching_absent_min_share") if self._forest else None
+        return math.ceil(round(share * n_controls, 1)) if share else 0
+
+    @property
+    def _forest(self) -> bool:
+        return self.spec.fmt.domain == "forest"
+
+    # --- Note ---
+
+    @cached_property
+    def cell(self) -> np.ndarray:
+        """Case de chaque emplacement, dans une grille posée sur la zone utile."""
+        low, high = self.xy.min(axis=0), self.xy.max(axis=0)
+        n = self.score.cells
+        col = np.minimum(((self.xy - low) / np.maximum(high - low, 1e-9) * n).astype(int), n - 1)
+        return col[:, 1] * n + col[:, 0]
+
+    @cached_property
+    def useful_cells(self) -> int:
+        """Cases où un poste est possible."""
+        return max(1, len(set(self.cell[2:].tolist())))
+
+    def parts(self, legs: Sequence[LegEntry]) -> dict[str, float]:
+        """Composantes de la note, 0 à 1. `legs` : sans la liaison vers l'arrivée."""
+        c = self.score
+        interest = sorted((leg.interest for leg in legs), reverse=True)
+        top = interest[:math.ceil(len(interest) * c.top_share)]
+        mean = sum(leg.straight_m for leg in legs) / len(legs)
+        spread = math.sqrt(sum((leg.straight_m - mean) ** 2 for leg in legs) / len(legs)) / mean
+        turns = [
+            angle(two.exit_bearing_deg, one.approach_bearing_deg) >= c.turn_deg
+            for one, two in pairwise(legs)
+        ]
+        cells = {int(self.cell[leg.b]) for leg in legs}
+        return {
+            "sommet": sum(top) / len(top),
+            "fond": sum(interest) / len(interest),
+            "variete": 0.5 * min(1.0, spread / c.full_length_variation) + (0.5 * sum(turns) / len(turns) if turns else 0.0),
+            "couverture": len(cells) / self.useful_cells,
+        }
+
+    def total(self, parts: Mapping[str, float]) -> float:
+        return sum(self.score.weights[name] * value for name, value in parts.items())
+
+    def course(self, stops: Sequence[int]) -> Course:
+        """Le circuit, sa note et ses avertissements. Toutes ses jambes doivent exister."""
+        legs = tuple(self.leg(a, b) for a, b in pairwise(stops))
+        parts = self.parts(legs[:-1])
+        length = sum(leg.route_m for leg in legs)
+        climb = None if any(leg.climb_m is None for leg in legs) else sum(leg.climb_m for leg in legs)
+        limit = self.levels.climb_limit
+        warnings = [*self.catalog.warnings, *self.target.warnings]
+        if climb is None:
+            warnings.append("Relief inconnu : les montées ne sont pas comptées.")
+        elif climb > limit.max_share * length:
+            warnings.append(
+                f"{climb:.0f} m de montée, soit {100 * climb / length:.1f} % de la longueur : ".replace(".", ",")
+                + f"{limit.max_share:.0%} au plus sont recommandés ({limit.citation.ref_fr})."
+            )
+        return Course(
+            stops=tuple(stops), site_ids=tuple(self.catalog.sites[i].id for i in stops), legs=legs,
+            length_m=length, climb_m=climb, time_s=sum(leg.time_s for leg in legs) * self.target.factor,
+            score=self.total(parts), parts=MappingProxyType(parts), warnings=tuple(warnings),
+        )
+
+
+def angle(a_deg: float, b_deg: float) -> float:
+    gap = abs(a_deg - b_deg) % 360
+    return min(gap, 360 - gap)
+
+
+def _name(place: int) -> str:
+    return "Départ" if place == 0 else f"Poste {place}"
+
+
+def count_crossings(one: LineString, two: LineString) -> int:
+    """Croisements de deux itinéraires. Se toucher, ou partager un chemin puis repartir du même côté,
+    n'est pas se croiser ; le partager puis repartir de l'autre côté l'est, une fois."""
+    if not one.intersects(two):
+        return 0
+    shared = one.buffer(_SAME_PLACE_M).intersection(two.buffer(_SAME_PLACE_M))
+    return sum(_swaps(one, two, zone) for zone in shapely.get_parts(shared) if zone.area > 0)
+
+
+def _swaps(one: LineString, two: LineString, zone: shapely.Polygon) -> bool:
+    """Les deux itinéraires traversent-ils la zone commune en changeant de côté ?"""
+    ring = LineString(zone.exterior.coords)
+    ends = []
+    for line in (one, two):
+        met = [p for p in shapely.get_parts(line.intersection(ring)) if p.geom_type == "Point"]
+        if len(met) < 2:
+            return False               # l'un des deux part de là, ou y finit
+        met.sort(key=line.project)
+        ends.append(sorted((ring.project(met[0]), ring.project(met[-1]))))
+    (a, b), (c, d) = ends
+    return (a < c < b) != (a < d < b)

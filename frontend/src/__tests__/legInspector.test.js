@@ -65,7 +65,7 @@ describe('LegReport', () => {
     const html = renderToStaticMarkup(createElement(LegReport, { leg: LEG, color: 'orange' }))
     expect(html).toContain('Itinéraire 2 : environ 2 min')
     expect(html).toContain('(+5 %)')
-    expect(html).toContain('allure orange (choix du traceur, 2026-12-23)')
+    expect(html).toContain('niveau orange (choix du traceur, 2026-12-23)')
     expect(html).toContain('sans ligne à suivre')
     expect(html).not.toContain('ligne discrète')       // légende : seulement ce qui est dessiné
     expect(html).not.toMatch(/conforme|bon |mauvais/i)

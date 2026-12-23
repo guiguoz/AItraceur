@@ -105,7 +105,7 @@ export function LegReport({ leg, color }) {
         </ul>
       )}
       <p className="text-gray-400">
-        Trait plein : le plus rapide. Tirets : les autres. Temps à l’allure {COLORS[color].label.toLowerCase()} ({leg.pace.source_fr}),
+        Trait plein : le plus rapide. Tirets : les autres. Temps au niveau {COLORS[color].label.toLowerCase()} ({leg.pace.source_fr}),
         sans le relief : bons pour comparer deux itinéraires, pas pour prévoir un temps de course.
       </p>
       <p className="text-blue-400">Cliquez sur un nouveau départ pour une autre jambe.</p>

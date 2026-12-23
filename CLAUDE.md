@@ -198,6 +198,18 @@ GA génère circuit
   La génération v1 n'applique pas encore ce tri : c'est la phase 6.
 - Interface : `LevelPicker.jsx`, `LevelSheet.jsx`, `services/levels.js`.
 
+### Temps et itinéraires (phase 5)
+
+- `backend/src/aitraceur/routes/` : coût (`cost.py`), champ de temps (`timefield.py`), itinéraires différents
+  (`alternatives.py`), mesures (`features.py`), `analyze_leg` (`leg.py`), données d'une carte (`context.py`).
+  Distances en mètres réels ; temps à l'allure de référence, multipliés par `pace_factor` à l'affichage seulement.
+- `POST /api/v2/maps/{id}/prepare` (tâche de fond) puis `POST /api/v2/maps/{id}/leg` ; une seule carte en mémoire
+  (`leg_store.py`), champs rangés dans `fields/` du dossier de la carte.
+- Interface : `LegInspector.jsx`, `LegOverlay.jsx`, `services/legs.js`. Des mesures, aucun avis sur la jambe.
+- Les temps servent à comparer deux itinéraires : ni relief, ni calage sur de vraies courses avant les phases 9 et 10.
+- Temps du vainqueur par catégorie : `winner_times` de `ffco_levels.json` (règlement des compétitions 2027). Il prime
+  sur la longueur ; le moteur v1 n'en tient pas compte.
+
 ### Complétion de circuit + intercalation (App.jsx)
 
 Quand le circuit validé est sous la distance cible :

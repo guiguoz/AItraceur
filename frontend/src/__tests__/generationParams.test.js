@@ -6,7 +6,7 @@ import {
 const makeBbox = () => ({ min_x: 5.5, min_y: 49.1, max_x: 5.6, max_y: 49.2 })
 
 const makeCircuitWith = (extras = []) => ({
-  type: 'sprint',
+  format: 'sprint',
   controls: [
     { type: 'start',  lat: 49.18, lng: 5.50 },
     { type: 'control', lat: 49.182, lng: 5.502 },

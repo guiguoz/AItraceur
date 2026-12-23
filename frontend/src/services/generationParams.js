@@ -167,7 +167,7 @@ export function buildGenerationParams({
     bounding_box:    bbox,
     method:          'genetic',
     num_variants:    1,
-    circuit_type:    circuit.type,
+    circuit_type:    circuit.format,
     ...circuitParams,
     target_controls: circuitParams.target_controls ?? 12,
     ...(mapContext && { map_context: mapContext }),

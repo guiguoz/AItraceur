@@ -22,7 +22,8 @@ const capitalize = (text) => text.charAt(0).toUpperCase() + text.slice(1)
 /** Info-bulle d'un emplacement. */
 export function siteTooltip(site) {
   const name = capitalize(site.label)
-  return site.rejected ? `${name} — refusé : ${REJECT_LABELS[site.rejected] ?? site.rejected}` : name
+  if (site.rejected) return `${name} — refusé : ${REJECT_LABELS[site.rejected] ?? site.rejected}`
+  return site.allowed === false ? `${name} — pas à ce niveau : ${site.detail_fr}` : name
 }
 
 /** « 2 zones accessibles seulement par un passage étroit » ; null s'il n'y en a pas. */

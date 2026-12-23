@@ -5,14 +5,22 @@ export const MAX_VISIBLE_SITES = 4000
 
 /**
  * Emplacements dans la fenêtre. S'il y en a trop, un sur k, valables d'abord : on voit
- * encore où sont les emplacements possibles.
+ * encore où sont les emplacements possibles (ou admis, si un niveau est choisi).
  */
 export function visibleSites(sites, { west, south, east, north }, max = MAX_VISIBLE_SITES) {
   const inside = sites.filter(({ lnglat: [lng, lat] }) => lng >= west && lng <= east && lat >= south && lat <= north)
   if (inside.length <= max) return { shown: inside, complete: true }
   const valid = inside.filter((s) => !s.rejected)
-  const step = Math.ceil(valid.length / max)
-  return { shown: valid.filter((_, i) => i % step === 0), complete: false }
+  // Les emplacements admis au niveau choisi passent avant les autres.
+  const useful = valid.some((s) => s.allowed) ? valid.filter((s) => s.allowed) : valid
+  const step = Math.ceil(useful.length / max)
+  return { shown: useful.filter((_, i) => i % step === 0), complete: false }
+}
+
+/** Rond plein : admis au niveau du circuit. Rond vide : possible, mais pas à ce niveau (ou aucun niveau choisi). */
+export function siteStyle({ allowed }) {
+  if (allowed === false) return { color: '#d97706', fill: false }
+  return { color: '#16a34a', fill: allowed === true, fillOpacity: 0.85 }
 }
 
 /** L'emplacement le plus proche du curseur, à moins de `maxPx` pixels ; sinon null. */

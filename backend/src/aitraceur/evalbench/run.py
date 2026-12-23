@@ -52,6 +52,7 @@ def run_v1(captures: Path, seeds: list[int], out_dir: Path) -> None:
         cluster_r = 60.0 if kind == "sprint" else 150.0
         bbox_wgs = _bbox_from_body(body)
         forbidden_wgs: list = body.get("forbidden_zones_polygons") or []
+        building_wgs: list = body.get("building_polygons") or []
 
         # ── Préchauffage (non mesuré) ──────────────────────────────────────────
         # Chauffe le cache sprint_features : froid et chaud produisent des
@@ -89,6 +90,7 @@ def run_v1(captures: Path, seeds: list[int], out_dir: Path) -> None:
                 try:
                     row.update(_compute_metrics(
                         rr.points_lnglat, bbox_wgs, forbidden_wgs, cluster_r,
+                        building_wgs=building_wgs,
                     ))
                 except Exception as exc:
                     row["metrics_error"] = str(exc)
@@ -136,6 +138,8 @@ def _compute_metrics(
     bbox_wgs: tuple[float, float, float, float],
     forbidden_wgs: list,
     cluster_r: float,
+    *,
+    building_wgs: list | None = None,
 ) -> dict:
     center = ((bbox_wgs[0] + bbox_wgs[2]) / 2, (bbox_wgs[1] + bbox_wgs[3]) / 2)
     pts_m = lnglat_to_local_m(points_lnglat, center)
@@ -158,7 +162,17 @@ def _compute_metrics(
         poly_pts = [(float(pt[0]), float(pt[1])) for pt in poly_raw]
         forbidden_m.append(lnglat_to_local_m(poly_pts, center))
 
-    m = course_metrics(pts_m, area_bbox=bbox_m, forbidden=forbidden_m, cluster_radius_m=cluster_r)
+    building_m: list[list[tuple[float, float]]] = []
+    for poly_raw in (building_wgs or []):
+        if not poly_raw or len(poly_raw) < 3:
+            continue
+        poly_pts = [(float(pt[0]), float(pt[1])) for pt in poly_raw]
+        building_m.append(lnglat_to_local_m(poly_pts, center))
+
+    m = course_metrics(
+        pts_m, area_bbox=bbox_m, forbidden=forbidden_m, building=building_m,
+        cluster_radius_m=cluster_r,
+    )
     return {
         "n_controls": m.n_controls,
         "length_m": m.length_m,
@@ -176,6 +190,7 @@ def _compute_metrics(
         "hull_ratio": m.hull_ratio,
         "is_loop": m.is_loop,
         "forbidden_hits": m.forbidden_hits,
+        "building_hits": m.building_hits,
     }
 
 
@@ -193,7 +208,7 @@ _SUMMARY_KEYS = [
     "length_m", "leg_min_m", "leg_max_m", "leg_cv",
     "min_pair_dist_m", "n_pairs_below_30m", "n_pairs_below_60m",
     "crossings", "doglegs", "max_in_radius", "n_clustered",
-    "coverage_4x4", "hull_ratio", "is_loop", "forbidden_hits",
+    "coverage_4x4", "hull_ratio", "is_loop", "forbidden_hits", "building_hits",
 ]
 
 

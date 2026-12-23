@@ -41,6 +41,7 @@ class CourseMetrics:
     hull_ratio: float             # aire enveloppe convexe des points / aire de la zone
     is_loop: bool                 # départ et arrivée à moins de 1 m
     forbidden_hits: int           # points strictement à l'intérieur d'un polygone interdit
+    building_hits: int            # points strictement à l'intérieur d'un bâtiment
 
 
 # ---------------------------------------------------------------------------
@@ -126,6 +127,7 @@ def course_metrics(
     *,
     area_bbox: tuple[float, float, float, float],  # (xmin, ymin, xmax, ymax)
     forbidden: Sequence[Sequence[tuple[float, float]]] = (),
+    building: Sequence[Sequence[tuple[float, float]]] = (),
     cluster_radius_m: float,
 ) -> CourseMetrics:
     """Calcule les indicateurs d'un circuit.
@@ -264,6 +266,14 @@ def course_metrics(
                 forbidden_hits += 1
                 break
 
+    # --- Bâtiments ---
+    building_hits = 0
+    for p in pts:
+        for poly in building:
+            if _point_in_polygon(p, poly):
+                building_hits += 1
+                break
+
     return CourseMetrics(
         n_controls=n_controls,
         length_m=round(length_m, 2),
@@ -281,6 +291,7 @@ def course_metrics(
         hull_ratio=round(hull_ratio, 6),
         is_loop=is_loop,
         forbidden_hits=forbidden_hits,
+        building_hits=building_hits,
     )
 
 

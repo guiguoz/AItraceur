@@ -129,3 +129,24 @@ class TestInterdit:
 
     def test_forbidden_hits(self) -> None:
         assert self.m.forbidden_hits == 1
+
+    def test_building_hits_zero_by_default(self) -> None:
+        assert self.m.building_hits == 0
+
+
+class TestBatiment:
+    """Bâtiment : carré (10,10)-(20,20) ; points (15,15)(50,50)(100,100)."""
+
+    def setup_method(self) -> None:
+        self.pts = [(15, 15), (50, 50), (100, 100)]
+        building_poly = [(10, 10), (20, 10), (20, 20), (10, 20)]
+        self.m = course_metrics(
+            self.pts, area_bbox=BBOX_LARGE,
+            building=[building_poly], cluster_radius_m=60,
+        )
+
+    def test_building_hits(self) -> None:
+        assert self.m.building_hits == 1
+
+    def test_forbidden_hits_zero(self) -> None:
+        assert self.m.forbidden_hits == 0

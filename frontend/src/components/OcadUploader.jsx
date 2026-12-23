@@ -125,7 +125,8 @@ const OcadUploader = ({ onOcadLoaded, onLoading, onError }) => {
               crsInfo,
               rawOcad: ocadMap,
               geojson,
-              objectsGeoJson,   // objets seuls (generateSymbolElements:false) — pour diagnostic
+              objectsGeoJson,      // objets seuls, reprojetés WGS84 — pour diagnostic
+              rawObjectsGeoJson: rawObjectsGeojson, // coordonnées projetées natives — pour paquet v2
               symbols,
               rawFile: file,
               scale,            // depuis setup — utilisé pour map_scale dans la génération

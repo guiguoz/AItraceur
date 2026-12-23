@@ -386,6 +386,7 @@ function App() {
   const handleOcadLoaded = (data) => {
     setOcadData(data)
     setOcadScale(data.scale ?? null)
+    setMapIdV2(null)   // reset — sera réaffecté après enregistrement v2
     setError(null)
     setCircuits([])
     setActiveCircuitId(null)
@@ -426,6 +427,29 @@ function App() {
         })
         .catch(err => console.warn('[Render] Service unavailable:', err.message))
         .finally(() => setRenderLoading(false))
+    }
+
+    // Enregistrement en v2 — build du paquet depuis les coordonnées projetées natives
+    if (data.rawObjectsGeoJson && data.rawOcad) {
+      ;(async () => {
+        try {
+          const { buildMapPackage } = await import('./services/mapPackage.js')
+          const { uploadMapPackage } = await import('./services/apiV2.js')
+          const pkg = buildMapPackage({
+            ocadFile: data.rawOcad,
+            objectsGeoJson: data.rawObjectsGeoJson,
+            fileName: data.fileName,
+            sha256: data.fileHash ?? '0'.repeat(64),
+            parserVersion: '2.1.20',
+          })
+          const pkgBlob = new Blob([JSON.stringify(pkg)], { type: 'application/json' })
+          const res = await uploadMapPackage(pkgBlob)
+          setMapIdV2(res.map_id)
+          console.log('[v2] Carte enregistrée:', res.map_id)
+        } catch (err) {
+          console.warn('[v2] Enregistrement v2 échoué (non-bloquant):', err.message)
+        }
+      })()
     }
 
     // Analyse OCAD côté backend (13c)
@@ -674,9 +698,12 @@ function App() {
         v2InputsPreloaded = await getV1Inputs(mapIdV2)
       }
 
-      // OOB zones — forbidden_zones_polygons du pont si disponible, sinon extractOobZones fallback
+      // OOB zones — forbidden_zones_polygons + building_polygons du pont si disponible
       const ocadOobZones = v2InputsPreloaded
-        ? v2InputsPreloaded.forbidden_zones_polygons
+        ? [
+            ...v2InputsPreloaded.forbidden_zones_polygons,
+            ...(v2InputsPreloaded.building_polygons ?? []),
+          ]
         : (ocadData?.geojson ? extractOobZones(ocadData.geojson) : [])
       const oobZones = [...activeCircuit.forbiddenZones, ...ocadOobZones]
 
@@ -1210,7 +1237,7 @@ function App() {
                       </button>
                     )}
                     <button
-                      onClick={() => { setOcadData(null); setOcadScale(null); setCircuits([]); setActiveCircuitId(null); setImageData(null); setMapMode('osm'); setOcadInventory(null); setAuditFingerprint(null); setSelectedSymNum(null); setHighlightGeoJson(null) }}
+                      onClick={() => { setOcadData(null); setOcadScale(null); setMapIdV2(null); setCircuits([]); setActiveCircuitId(null); setImageData(null); setMapMode('osm'); setOcadInventory(null); setAuditFingerprint(null); setSelectedSymNum(null); setHighlightGeoJson(null) }}
                       className="text-xs text-gray-400 hover:text-red-400 transition-colors"
                     >
                       Fermer

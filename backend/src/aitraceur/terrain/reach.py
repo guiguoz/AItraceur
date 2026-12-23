@@ -76,6 +76,18 @@ def nearest_passable(grid: Grid, passable: np.ndarray, xy: XY, radius_m: float) 
     return int(rows[best] + r0), int(cols[best] + c0)
 
 
+def is_reachable(terrain: Terrain, reach: Reachability, xy: XY, radius_m: float) -> bool:
+    """Un coureur parti du départ peut-il venir à ce point ?
+
+    Sur du terrain franchissable, le point doit être dans la zone principale. Sinon il est sur un
+    élément (coin de bâtiment, mur) : la zone principale doit passer à moins de `radius_m`.
+    """
+    cell = terrain.grid.cell_of(*xy)
+    if cell is not None and terrain.passable[cell]:
+        return bool(reach.labels[cell] == reach.main_label)
+    return nearest_passable(terrain.grid, reach.labels == reach.main_label, xy, radius_m) is not None
+
+
 def inaccessible_geom(
     terrain: Terrain, reach: Reachability, config: TerrainConfig = DEFAULT_CONFIG,
 ) -> shapely.MultiPolygon:

@@ -2,7 +2,7 @@
 
 import pytest
 
-from aitraceur.terrain.reach import compute_reachability
+from aitraceur.terrain.reach import compute_reachability, is_reachable
 from tests.aitraceur.fixtures.maps import _make_package, _make_sym, _rect, village
 from tests.aitraceur.test_layers import terrain_of
 
@@ -87,3 +87,16 @@ def test_really_closed_yard_is_not_reported_as_narrow():
     reach, in_main = _reach(cour(0.0), standard="ISSPROM2019")
     assert not in_main(50, 50)
     assert reach.narrow_access == ()
+
+
+def test_is_reachable():
+    terrain = terrain_of(village())
+    reach = compute_reachability(terrain)
+    assert is_reachable(terrain, reach, (100, 75), 2.0)          # dans la rue
+    assert not is_reachable(terrain, reach, (160, 30), 2.0)      # dans l'enclos
+    # Près de la clôture, mais du mauvais côté : la rue toute proche ne compte pas.
+    assert not is_reachable(terrain, reach, (142, 30), 5.0)
+    # Dans le bâtiment B2, à 1 m de la rue : le coureur s'arrête devant.
+    assert is_reachable(terrain, reach, (150, 91), 2.0)
+    assert not is_reachable(terrain, reach, (150, 91), 0.5)
+    assert not is_reachable(terrain, reach, (5000, 5000), 2.0)   # hors de la carte

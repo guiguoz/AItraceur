@@ -42,3 +42,5 @@ def test_a_run_measures_every_proposal(folder, monkeypatch):
             assert course["unreachable_hits"] == 0
             assert course["legs_ok"] == course["legs"] and not course["problems"]
             assert 800 <= course["length_m"] <= 1600
+    table = (folder / "out" / "summary.md").read_text(encoding="utf-8").splitlines()
+    assert len(table) == 4 and table[2].startswith("| bois | 0.0 | 0 |")

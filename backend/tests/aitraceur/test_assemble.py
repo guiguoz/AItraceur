@@ -100,6 +100,23 @@ def test_winner_time_sets_the_length():
     assert fast.length_m > 1.5 * slow.length_m
 
 
+def _few_open_controls():
+    """Violet : un tiers des postes doit être sans ligne d'arrêt. Ici un poste sur quatre, et les jambes
+    qui y mènent sont les moins intéressantes."""
+    cat = scattered(30, seed=2, side=2000.0, color=Color.VIOLET)
+    legs = {
+        (a, b): replace(leg, interest=0.1, has_catching=False) if b % 4 == 0 else leg for (a, b), leg in cat.legs.items()
+    }
+    return replace(cat, legs=legs), CourseBrief(Color.VIOLET, Format.MD, distance_km=(4.5, 5.5), n_controls=(12, 15))
+
+
+def test_a_scarce_kind_of_control_is_collected_on_the_way():
+    cat, ask = _few_open_controls()
+    assert not assemble(cat, ask, replace(DEFAULT_ASSEMBLE, open_cost=0.0, beam_width=50)).courses
+    found = assemble(cat, ask, replace(DEFAULT_ASSEMBLE, beam_width=50)).courses
+    assert found and not Rulebook(cat, ask).violations(found[0].stops)
+
+
 def test_why_there_is_no_course():
     cat = scattered(6, 4)
     assert "ne quitte le départ" in assemble(replace_legs(cat, lambda a, b: a != START), brief(1, 2)).reason_fr

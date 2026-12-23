@@ -29,6 +29,7 @@ class AssembleConfig:
     slices: int = 12                 # tranches de longueur, sur toute la fourchette
     reuse_cost: float = 0.3          # note retirée à un circuit qui reprend les postes d'un autre
     long_leg_cost: float = 2.0       # note retirée à un état dont les jambes sont trop longues en moyenne
+    open_cost: float = 1.0           # note retirée par part manquante de postes sans ligne d'arrêt (violet)
     max_candidates: int = 400
 
 
@@ -62,6 +63,7 @@ class _Exits:
         self.to = np.array([leg.b for leg in legs], int)
         self.cost = np.array([cost(leg) for leg in legs], float)
         self.interest = np.array([leg.interest for leg in legs], float)
+        self.open = np.array([not leg.has_catching for leg in legs], bool)
         self.exit_deg = np.array([leg.exit_bearing_deg for leg in legs], float)
         self.sector = (self.exit_deg / 360 * n_sectors).astype(int) % n_sectors
 
@@ -117,9 +119,17 @@ class Assembler:
         extra = sum(leg.route_m for leg in state.legs) / len(state.legs) / self.max_mean_leg_m - 1
         if extra > 0:
             note -= self.config.long_leg_cost * extra
+        note -= self.config.open_cost * self._late(state)
         if used:
             note -= self.config.reuse_cost * sum(used[i] > 0 for i in state.stops[1:]) / (len(state.stops) - 1)
         return note
+
+    def _late(self, state: _State) -> float:
+        """Part des postes sans ligne d'arrêt qui manque encore. Sans ce rappel, la recherche s'aperçoit
+        à l'arrivée seulement qu'elle n'en a pas pris assez."""
+        n = len(state.legs)
+        needed = self.book.needed_without_catching(n)
+        return max(0, needed - sum(not leg.has_catching for leg in state.legs)) / n if needed else 0.0
 
     def _grow(self, state: _State, rng: np.random.Generator) -> list[_State]:
         last, book, config = state.stops[-1], self.book, self.config
@@ -144,6 +154,8 @@ class Assembler:
             return []
         fresh = np.array([int(book.cell[b]) not in state.cells for b in exits.to[rank]])
         value = exits.interest[rank] + config.novelty * fresh
+        if state.legs and self._late(state) > 0:
+            value = value + config.open_cost * exits.open[rank]
         if config.temperature > 0:                         # tirage de Gumbel : proba ∝ exp(valeur ÷ T)
             value = value / config.temperature + rng.gumbel(size=len(value))
         chosen, per_sector = [], Counter()

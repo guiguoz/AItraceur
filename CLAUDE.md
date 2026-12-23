@@ -15,7 +15,7 @@ Règles de travail : `docs/plan/03_REGLES_DE_TRAVAIL.md` — à lire avant toute
 - Moteur v1 (en service) : `backend/src/services/generation/`. Gelé : corrections listées dans le
   plan uniquement. La sélection est faite par `_default_scoring` ; `evaluate_fitness` n'est qu'une
   télémétrie.
-- Moteur v2 (en construction) : `backend/src/aitraceur/`. Ne dépend ni de FastAPI ni de `src.services`.
+- Moteur v2 (à l'essai, phase 6) : `backend/src/aitraceur/`. Ne dépend ni de FastAPI ni de `src.services`.
 - `backend/src/aitraceur_proto/` : prototype de mars 2026, gelé, supprimé en phase 6.
 
 ---
@@ -195,7 +195,7 @@ GA génère circuit
 - `GET /api/v2/levels` et `/api/v2/levels/{format}/{couleur}` ; `/api/v2/levels/documents/{clé}` ouvre le PDF ;
   `PUT /api/v2/levels/params` enregistre un réglage du traceur (jamais à la place d'un texte FFCO).
 - `GET /api/v2/maps/{id}/sites?format=&color=` ajoute `allowed` et le motif de refus à chaque emplacement.
-  La génération v1 n'applique pas encore ce tri : c'est la phase 6.
+  Le moteur v2 l'applique ; le moteur v1, non.
 - Interface : `LevelPicker.jsx`, `LevelSheet.jsx`, `services/levels.js`.
 
 ### Temps et itinéraires (phase 5)
@@ -213,6 +213,23 @@ GA génère circuit
   suivent pas le terrain, tout marche à plat et l'interface le dit. 100 m de montée comptent comme 1 km de plat.
 - Temps du vainqueur par catégorie : `winner_times` de `ffco_levels.json` (règlement des compétitions 2027). Il prime
   sur la longueur ; le moteur v1 n'en tient pas compte.
+
+### Moteur « jambes d'abord » (phase 6)
+
+- Ordre du calcul : emplacements du niveau → **catalogue** des jambes conformes et notées (`legs/catalog.py`,
+  `fit.py`, `interest.py`) → **assemblage** par faisceau (`courses/assemble.py`) → retouche (`courses/polish.py`).
+  Les règles d'un circuit entier sont dans `courses/constraints.py` (`Rulebook.violations` vérifie tout, sans croire
+  l'assembleur) ; « Vérifier mon circuit » est `courses/check.py`.
+- La demande est un `CourseBrief`. Avec une catégorie, le temps du vainqueur fixe la longueur ; sinon la distance du
+  guide. **Longueur annoncée** = sous le trait (`length_m`), **distance à courir** = par les itinéraires (`run_m`) :
+  ne jamais comparer la seconde à une distance publiée.
+- Les poids de l'intérêt et de la note sont gelés pendant la phase 6.
+- API : `api/v2/courses.py` et `course_store.py` ; quatre catalogues au plus, en mémoire, perdus au redémarrage. Un
+  catalogue prend une à trois minutes et occupe tous les cœurs sauf un ; l'assemblage, quelques secondes.
+- Interface : `CoursePanel.jsx`, `CourseOverlay.jsx`, `LegCard.jsx`, `services/courses.js`, derrière le commutateur
+  « Générateur actuel » / « Nouveau, à l'essai ». Le moteur v1 reste celui par défaut jusqu'à la porte K7.
+- Choix du traceur : `{DATA_DIR}/prefs/events.jsonl` (`learn/prefs.py`), ajout seul, sur ce poste.
+- Mesures : `python -m src.aitraceur.evalbench.run v2` ; comparaison à l'aveugle : `tools/blind_page.py`.
 
 ### Complétion de circuit + intercalation (App.jsx)
 

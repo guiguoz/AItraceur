@@ -97,6 +97,19 @@ backend/src/aitraceur_proto/
 | `analysis/` | `gpx_parser.py`, `multi_gpx_analyzer.py` | Import/analyse traces GPS |
 | `importers/` | `livelox_client.py`, `iof_importer.py` | Import LiveLox, IOF XML |
 
+### 3.4 bis. Moteur v2 `aitraceur/` (à l'essai)
+
+Indépendant de FastAPI et des services ci-dessus ; servi par `src/api/v2/`.
+
+| Paquet | Rôle |
+|--------|------|
+| `mapmodel/`, `symbols/`, `terrain/`, `sites/` | Carte lue, sens des symboles, terrain franchissable, emplacements de poste |
+| `levels/` | Niveaux et règles FFCO, avec leur texte et leur page |
+| `routes/`, `relief/` | Temps de course, itinéraires, montées |
+| `legs/` | Conformité et intérêt d'une jambe, catalogue des jambes d'une carte |
+| `courses/` | Demande, règles d'un circuit, assemblage, retouche, vérification |
+| `learn/`, `evalbench/` | Trace des choix du traceur ; mesures des deux moteurs |
+
 ### 3.5. Base de données
 
 **SQLite** (pas PostgreSQL). Fichier `aitraceur.db`, accès via SQLAlchemy.

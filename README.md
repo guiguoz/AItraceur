@@ -61,6 +61,7 @@
 - **Boucle traceur ↔ contrôleur** : dialogue IA avec corrections automatiques (jusqu'à 5 itérations)
 - **Niveaux FFCO** : couleur du circuit (vert à noir en forêt, bleu à orange en sprint), fiche des règles avec la page du texte, emplacements admis à cette couleur sur la carte
 - **Inspecter une jambe** : deux clics donnent les itinéraires possibles, leur temps pour un vainqueur de la catégorie choisie, les lignes suivies, le point d'attaque et la ligne d'arrêt ; après téléchargement du relief de l'IGN, les montées sont comptées
+- **Nouveau générateur, à l'essai** : trois circuits construits jambe par jambe selon les règles FFCO de la couleur et le temps du vainqueur de la catégorie ; construction pas à pas ; « Vérifier mon circuit » ; chaque jambe donne sa longueur sous le trait, sa distance à courir et ce qui fait son intérêt
 - **Temps du vainqueur** : temps officiel de la catégorie choisie, avec la page du règlement des compétitions FFCO 2027
 - **FFCORulesEngine** : seuils du moteur v1 — distances (source non vérifiée), niveau interne, temps gagnants par catégorie exposés via `GET /api/v1/categories` ; seuils injectés dans le GA (remplace les constantes hardcodées)
 - **Détection circuit impossible** : score GA < -5000 → erreur explicite ; distance < 70 % cible → `warning` dans la réponse

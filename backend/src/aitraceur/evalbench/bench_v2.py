@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from dataclasses import asdict, dataclass, replace
 from itertools import combinations
 from pathlib import Path
-from statistics import mean
+from statistics import mean, median
 
 import numpy as np
 from pyproj import Transformer
@@ -177,3 +177,33 @@ def run(
                     out.flush()
                     print(f"[banc] {brief.name} graine {seed} tirage {temperature} : {len(found['courses'])} circuit(s), "
                           f"catalogue {row['catalog_s']} s, assemblage {found['assemble_s']} s", flush=True)
+    rows = [json.loads(line) for line in (out_dir / "results.jsonl").read_text(encoding="utf-8").splitlines()]
+    (out_dir / "summary.md").write_text(summary(rows), encoding="utf-8")
+
+
+_HEAD = ("Circuit", "Tirage", "Inatteignables (K1)", "Postes groupés (K2)", "Paires < 30 m", "Croisements", "Allers-retours",
+         "Couverture (K4)", "Identiques (K5)", "Jambes conformes (K6)", "Ressemblance", "Meilleure note",
+         "Propositions", "Catalogue (s)", "Assemblage (s)")
+
+
+def summary(rows: Sequence[dict]) -> str:
+    """Tableau par circuit demandé : médianes sur les graines et les propositions, pires cas pour K1, K5 et K6."""
+    lines = ["| " + " | ".join(_HEAD) + " |", "|" + "---|" * len(_HEAD)]
+    for name, temperature in dict.fromkeys((r["name"], r["temperature"]) for r in rows):
+        mine = [r for r in rows if (r["name"], r["temperature"]) == (name, temperature)]
+        courses = [c for r in mine for c in r["courses"]]
+        alike = [r["similarity"] for r in mine if r["similarity"] is not None]
+        same = all(r["identical"] and r.get("catalog_identical", True) for r in mine)
+
+        def mid(key, courses=courses):
+            return median(c[key] for c in courses) if courses else math.nan
+
+        cells = (
+            name, temperature, sum(c["unreachable_hits"] for c in courses), mid("max_in_radius"), mid("n_pairs_below_30m"),
+            mid("crossings"), mid("doglegs"), f"{mid('coverage_4x4'):.2f}", "oui" if same else "non",
+            f"{sum(c['legs_ok'] for c in courses)} / {sum(c['legs'] for c in courses)}",
+            f"{mean(alike):.2f}" if alike else "", f"{mean(r['courses'][0]['score'] for r in mine if r['courses']):.3f}" if courses else "",
+            f"{len(courses)} sur {3 * len(mine)}", round(median(r["catalog_s"] for r in mine)), round(median(r["assemble_s"] for r in mine)),
+        )
+        lines.append("| " + " | ".join(map(str, cells)) + " |")
+    return "\n".join(lines) + "\n"

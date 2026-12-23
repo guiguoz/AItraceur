@@ -22,6 +22,6 @@ Questions envoyées au traceur le 23 décembre 2026, avec deux captures de la Fo
 ## Effet mesuré
 
 - Question 1, Forêt de Caen, bleu : 1 404 emplacements admis à 5 m, 1 429 à 50 m. Le réglage compte peu.
-- Question 11, Forêt de Caen, à 5 m : 702 emplacements de plus en vert, 949 en bleu. Mesuré avant de limiter la
-  règle aux objets isolés : à refaire avec la réponse.
+- Question 11, à 5 m, emplacements de plus en vert et en bleu : Forêt de Caen 86 et 271, Sainte-Anne 44 et 92,
+  Kûti 9 et 63. Surtout des petits arbres et des petites buttes. À 10 m, l'effet serait 3 à 6 fois plus fort.
 - Question 12, Le Dôme, limite de 1, 2, 3 ou 5 : 1 618, 2 114, 2 441, 2 846 emplacements admis.

@@ -69,7 +69,7 @@ export default function TerrainOverlay({ layers, sites }) {
         const at = [s.lnglat[1], s.lnglat[0]]
         group.addLayer(s.rejected
           ? new Cross(at, { ...common, radius: 4, color: '#6b7280' })
-          : L.circleMarker(at, { ...common, radius: 5, color: '#16a34a', fill: false }))
+          : L.circleMarker(at, { ...common, radius: complete ? 5 : 2, color: '#16a34a', fill: false }))
       }
       if (complete) hint.remove()
       else hint.addTo(map)

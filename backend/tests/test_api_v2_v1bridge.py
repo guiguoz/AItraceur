@@ -150,8 +150,8 @@ async def test_v1inputs_forbidden_zones(client, tmp_path, monkeypatch):
     """Le village ISSprOM a 2 zones OLIVE → 2 anneaux forbidden_zones."""
     monkeypatch.setenv("AITRACEUR_DATA_DIR", str(tmp_path))
     map_id = await _upload(client, _village_geo())
-    body = (await client.get(f"/api/v2/maps/{map_id}/v1-inputs")).json()
-    assert len(body["forbidden_zones_polygons"]) >= 1
+    zones = (await client.get(f"/api/v2/maps/{map_id}/v1-inputs")).json()["forbidden_zones_polygons"]
+    assert _zone_at(zones, 5, 140) and _zone_at(zones, 190, 140)
 
 
 # ---------------------------------------------------------------------------
@@ -283,6 +283,17 @@ async def test_v1inputs_no_candidate_out_of_reach(client, tmp_path, monkeypatch)
     yard = Polygon([(140, 15), (180, 15), (180, 45), (140, 45)])
     assert not any(yard.contains(Point(xy)) for xy in _sites(body))
     assert (40, 30) in _sites(body, 209)
+
+
+@pytest.mark.asyncio
+async def test_v1inputs_outside_the_map_is_forbidden(client, tmp_path, monkeypatch):
+    """Sans quoi le moteur v1 pose des postes dans la marge blanche (Ste Anne II, étape 3.10)."""
+    monkeypatch.setenv("AITRACEUR_DATA_DIR", str(tmp_path))
+    zones = (await _inputs(client, _village_geo()))["forbidden_zones_polygons"]
+    for xy in [(-30, 75), (230, 75), (95, -40), (95, 380), (-250, -250)]:
+        assert _zone_at(zones, *xy), f"{xy} est hors de la carte"
+    for xy in [(100, 5), (100, 145), (100, 75)]:
+        assert not _zone_at(zones, *xy), f"{xy} est sur la carte"
 
 
 @pytest.mark.asyncio

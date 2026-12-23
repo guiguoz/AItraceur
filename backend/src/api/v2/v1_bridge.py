@@ -9,13 +9,15 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Iterator
 
+import numpy as np
+import shapely
 from aitraceur.mapmodel.package import MapPackage
 from aitraceur.sites.model import Site
 from aitraceur.symbols.classify import MapReading
 from aitraceur.terrain.layers import usable_semantics
 from aitraceur.terrain.rasterize import iter_polygons
 from fastapi import APIRouter, HTTPException
-from shapely.geometry import Polygon, box
+from shapely.geometry import MultiPolygon, Polygon, box
 
 from api.v2 import storage
 from api.v2.reading import read_stored_map
@@ -27,6 +29,10 @@ router = APIRouter()
 # ---------------------------------------------------------------------------
 # Traductions vers le vocabulaire privé du moteur v1 (tableaux du plan §2.8)
 # ---------------------------------------------------------------------------
+
+# Bande interdite autour du terrain dessiné, et taille de ses carreaux. source="implementation"
+_OUTSIDE_MARGIN_M = 500.0
+_OUTSIDE_TILE_M = 100.0
 
 # genre de site → (code v1, attractiveness)
 _PATH_SITES: dict[str, tuple[int, float]] = {
@@ -124,7 +130,7 @@ def build_v1_inputs(pkg: MapPackage, reading: MapReading, data: TerrainData) -> 
     to_lnglat = lnglat_converter(data.epsg)
     walls = data.geoms["impassable"].difference(data.buildings)
     blocked = [*iter_polygons(data.geoms["forbidden"]), *iter_polygons(walls),
-               *iter_polygons(data.geoms["inaccessible"])]
+               *iter_polygons(data.geoms["inaccessible"]), *_outside(data.geoms["mapped"])]
 
     # Le moteur v1 teste des points contre des polygones : on lui donne la place du coureur,
     # toujours dehors, plutôt que le coin de mur lui-même.
@@ -190,6 +196,22 @@ def _v1_code(site: Site) -> tuple[int, float]:
 # ---------------------------------------------------------------------------
 # Géométrie
 # ---------------------------------------------------------------------------
+
+def _outside(mapped: MultiPolygon) -> Iterator[Polygon]:
+    """Ce qui entoure le terrain dessiné, en carreaux.
+
+    Le moteur v1 cherche dans tout le rectangle de la carte : sans ces zones, il pose des postes
+    dans la marge blanche. De petits carreaux, parce qu'il teste chaque point contre un contour
+    entier : un seul contour de plusieurs milliers de sommets le ralentirait.
+    """
+    xmin, ymin, xmax, ymax = mapped.buffer(_OUTSIDE_MARGIN_M).bounds
+    shapely.prepare(mapped)
+    for x in np.arange(xmin, xmax, _OUTSIDE_TILE_M):
+        for y in np.arange(ymin, ymax, _OUTSIDE_TILE_M):
+            tile = box(x, y, x + _OUTSIDE_TILE_M, y + _OUTSIDE_TILE_M)
+            if not mapped.contains(tile):
+                yield from iter_polygons(tile.difference(mapped))
+
 
 def _without_holes(poly: Polygon) -> Iterator[Polygon]:
     """Découpe un polygone à trous en morceaux pleins.

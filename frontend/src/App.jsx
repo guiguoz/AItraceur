@@ -21,7 +21,7 @@ import MapReadingPanel from './components/v2/MapReadingPanel'
 import LegInspector from './components/v2/LegInspector'
 import TerrainLayersPanel from './components/v2/TerrainLayersPanel'
 import LevelSheet from './components/v2/LevelSheet'
-import { ageWarning, circuitParams as levelParams, defaultLevel, findLevel, upgradeCircuit, winnerTimeText } from './services/levels'
+import { ageWarning, circuitParams as levelParams, defaultFormat, findLevel, upgradeCircuit, winnerTimeText } from './services/levels'
 
 function haversineDistance(p, q) {
   const R = 6371000
@@ -311,6 +311,7 @@ function App() {
   const [levelsError, setLevelsError] = useState(null)
   const [categories, setCategories] = useState(null) // distances par catégorie d'âge, à titre indicatif
   const [winnerTimes, setWinnerTimes] = useState(null) // temps du vainqueur par catégorie (règlement FFCO)
+  const [categoryPaces, setCategoryPaces] = useState(null) // allure des catégories, par format
   const getCircuitParams = (circuit) => levelParams(circuit, levels, categories, winnerTimes)
 
   // Derived active circuit
@@ -431,7 +432,7 @@ function App() {
   const loadLevels = () => {
     setLevelsError(null)
     return getLevels()
-      .then(data => { setLevels(data.levels); setAgeLimits(data.age_limits); setWinnerTimes(data.winner_times) })
+      .then(data => { setLevels(data.levels); setAgeLimits(data.age_limits); setWinnerTimes(data.winner_times); setCategoryPaces(data.category_paces) })
       .catch(err => setLevelsError(err.message))
   }
 
@@ -1278,7 +1279,9 @@ function App() {
                   <LegInspector
                     mapId={mapIdV2}
                     revision={terrainRevision}
-                    level={activeLevel ?? defaultLevel(mapReading.detection.standard)}
+                    format={activeCircuit?.format ?? defaultFormat(mapReading.detection.standard)}
+                    circuit={activeCircuit}
+                    paces={categoryPaces?.[activeCircuit?.format ?? defaultFormat(mapReading.detection.standard)] ?? []}
                     active={activeTool === 'inspect'}
                     points={inspectPoints}
                     onActiveChange={handleInspectActive}

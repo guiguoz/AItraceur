@@ -202,7 +202,8 @@ GA génère circuit
 
 - `backend/src/aitraceur/routes/` : coût (`cost.py`), champ de temps (`timefield.py`), itinéraires différents
   (`alternatives.py`), mesures (`features.py`), `analyze_leg` (`leg.py`), données d'une carte (`context.py`).
-  Distances en mètres réels ; temps à l'allure de référence, multipliés par `pace_factor` à l'affichage seulement.
+  Distances en mètres réels ; temps à l'allure de référence, multipliés à l'affichage seulement par le
+  coefficient de la catégorie (`levels/pace.py`, `category_times.json` ; H21 = 1). La couleur ne donne pas d'allure.
 - `POST /api/v2/maps/{id}/prepare` (tâche de fond) puis `POST /api/v2/maps/{id}/leg` ; une seule carte en mémoire
   (`leg_store.py`), champs rangés dans `fields/` du dossier de la carte.
 - Interface : `LegInspector.jsx`, `LegOverlay.jsx`, `services/legs.js`. Des mesures, aucun avis sur la jambe.

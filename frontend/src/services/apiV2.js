@@ -122,6 +122,6 @@ export async function prepareLegs(mapId, isCurrent = () => true, waitMs = 500) {
   if (task.status === "error") throw new Error(task.error);
 }
 
-/** Itinéraires entre deux points [lng, lat], à l'allure d'un niveau ({ format, color }). */
-export const inspectLeg = (mapId, [a, b], { format, color }) =>
-  _post(`/api/v2/maps/${mapId}/leg`, { a: { lnglat: a }, b: { lnglat: b }, format, color });
+/** Itinéraires entre deux points [lng, lat], à l'allure d'une catégorie ({ format, category }). */
+export const inspectLeg = (mapId, [a, b], { format, category }) =>
+  _post(`/api/v2/maps/${mapId}/leg`, { a: { lnglat: a }, b: { lnglat: b }, format, category });

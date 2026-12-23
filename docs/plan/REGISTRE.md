@@ -97,6 +97,7 @@ ce plan.
 | E80 | La part courue le long des lignes nettes et moins nettes (L1, L2) distingue les jambes « suivi » des jambes « attaque » : aire 0,78 (0,70 à 0,85) sur 166 jambes et six forêts. Avec les lignes discrètes (L3) : 0,68. Mesure choisie sur les mêmes jambes : à confirmer sur d'autres. | `docs/plan/mesures/P5_validation_jambes.md` | 2026-12-23 |
 | E81 | Le nombre d'itinéraires qui se valent suit le nombre de choix dit par le traceur en ville : corrélation de rang 0,51 sur 45 jambes de Folie-Couvrechef. Lien moyen, une seule carte. | Même rapport | 2026-12-23 |
 | E82 | Calculer un champ de temps par emplacement prendrait de 4 min à plus de 2 h selon la carte : à faire seulement pour les emplacements retenus. | `docs/plan/mesures/P5_budget.md` | 2026-12-23 |
+| E83 | Établi par le traceur le 23 décembre 2026 : les temps suivent la catégorie, plus la couleur. Coefficients tirés de 11 courses françaises (H21 = 1 ; D21 1,32 en forêt et 1,17 en sprint) ; en retirant une course et en la prédisant avec les autres, erreur médiane de 8 % en forêt. D/H10 n'ont aucune donnée. | `docs/plan/mesures/P6_temps_par_categorie.md` | 2026-12-23 |
 
 ## Réfuté
 
@@ -133,7 +134,7 @@ ce plan.
 | V06 | Utilité du CNN pour classer des interpostes. | Gain de K8 avec et sans | Phase 9 |
 | V07 | Format des parcours dans un fichier `.ocd`. | Sonde sur un fichier réel du traceur | Phase 9 |
 | V08 | Unités et origine des coordonnées d'un fichier Purple Pen. | Sonde | Phase 9 |
-| V09 | Les dix « choix du plan » des niveaux (A2 §7). | **Résolu le 23 décembre 2026 → E77**, sauf les allures du sprint. Le règlement 2027 (p. 33) fait courir l'élite sprint sur un circuit orange : l'orange ne peut pas être 20 % plus lent que la référence. Proposition : orange 1, jaune 1,25, bleu 1,7 | Phase 5 |
+| V09 | Les dix « choix du plan » des niveaux (A2 §7). | **Résolu le 23 décembre 2026 → E77**. Les allures par couleur, sprint compris, sont remplacées le même jour par un coefficient par catégorie (E83). | Phase 5 |
 | V10 | Classement des lignes marquées d'un astérisque (A1 §3.1). | **Résolu le 23 décembre 2026 → E77** : falaises et ravines suivables en bleu | — |
 | V11 | Hypothèses H1 à H4 (`00_LISEZ-MOI.md`). | **Résolu le 14 novembre 2026 → E32** | — |
 | V12 | Durées sur le PC du traceur (K9). | `python tools/bench_routes.py <paquet.json>` ; mesuré ailleurs le 23 décembre 2026 (`P5_budget.md`) | Phase 6 |
@@ -160,3 +161,4 @@ ce plan.
 | V33 | En ville, un creux blanc au bord du dessin compte comme terrain courable : un itinéraire peut y passer (rond-point à l'ouest de Bayeux). | Retirer ces creux sans perdre les bois blancs du bord, ou les signaler sur l'itinéraire | Phase 6 |
 | V34 | Un chemin qui coupe un ruisseau ou un fossé sans pont dessiné paie le franchissement. | Compter ces croisements sur les cartes du traceur, lui demander l'usage | Phase 6 |
 | V35 | En forêt facile, le moteur coupe là où le traceur voit une jambe qui suit un chemin. | Traces de coureurs (V18) | Phase 9 |
+| V36 | La vitesse de base n'est pas réglée : les courses publient une distance en ligne droite, l'application mesure sur l'itinéraire. | Carte et circuits d'une course dont les temps sont publics (Saint-Sever ou Grimbosq, demandés au traceur) | Phase 6 |

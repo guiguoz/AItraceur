@@ -81,6 +81,9 @@ def open_mask(terrain: Terrain, pkg: MapPackage, reading: MapReading) -> np.ndar
     """Cellules des surfaces portant le drapeau `ouvert` (A1 §3.3)."""
 ```
 
+> Depuis le 23 décembre 2026, l'allure vient de la catégorie et non plus du niveau
+> (`mesures/P6_temps_par_categorie.md`) ; le principe ci-dessous ne change pas.
+
 **L'allure du niveau ne change pas les itinéraires** : `pace_factor` (A2 §4 et §5) multiplie tous
 les temps — course et franchissements — par le même nombre. Les champs se calculent donc une seule
 fois par carte, à l'allure de référence ; tout temps affiché ou comparé à une limite est multiplié

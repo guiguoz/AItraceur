@@ -26,10 +26,8 @@ export const levelsOf = (levels, format) => levels.filter((l) => l.format === fo
 export const findLevel = (levels, format, color) =>
   levels.find((l) => l.format === format && l.color === color) ?? null
 
-/** Sans circuit : le niveau le plus difficile de la carte, dont l'allure sert de référence. */
-export const defaultLevel = (standard) => (
-  /^ISSP?R?OM/.test(standard) ? { format: 'sprint', color: 'orange' } : { format: 'md', color: 'noir' }
-)
+/** Format d'une carte sans circuit, d'après sa norme. */
+export const defaultFormat = (standard) => (/^ISSP?R?OM/.test(standard) ? 'sprint' : 'md')
 
 /** « Bleu MD », « Bleu MD H12 » */
 export function circuitName({ format, color, sex, category }) {
@@ -58,6 +56,23 @@ export function ageWarning(ageLimits, category, color) {
   }
   return `Trop difficile à ${category} ans : le maximum est ${label(row.color)}, `
     + `ou ${label(row.color_if_acquired)} si ce niveau est déjà acquis (${source}).`
+}
+
+// ---------------------------------------------------------------------------
+// Allure des catégories
+// ---------------------------------------------------------------------------
+
+/** Catégorie dont l'allure sert au calcul : celle du circuit si des courses la renseignent, sinon H21. */
+export function paceCategory(paces, circuit) {
+  const wanted = circuit?.category ? `${circuit.sex}${parseInt(circuit.category, 10)}` : null
+  return paces.some((p) => p.category === wanted) ? wanted : 'H21'
+}
+
+/** Pourquoi l'allure d'une catégorie est peu sûre ; null si elle est correcte. */
+export function paceWarning({ category, n_races, reliability }) {
+  if (n_races <= 2) return `Temps peu sûr pour ${category} : ${n_races === 1 ? 'une seule course relevée' : 'deux courses relevées seulement'}.`
+  if (reliability === 'faible') return `Temps peu sûr pour ${category} : il varie beaucoup d’une course à l’autre.`
+  return null
 }
 
 // ---------------------------------------------------------------------------

@@ -21,9 +21,9 @@ def data_dir(tmp_path, monkeypatch):
     return tmp_path
 
 
-async def _leg(client, map_id, a, b, status=200, color="noir", fmt="md"):
+async def _leg(client, map_id, a, b, status=200, category="H21", fmt="md"):
     a, b = (p if isinstance(p, dict) else {"lnglat": _lnglat(*p)} for p in (a, b))
-    r = await client.post(f"/api/v2/maps/{map_id}/leg", json={"a": a, "b": b, "color": color, "format": fmt})
+    r = await client.post(f"/api/v2/maps/{map_id}/leg", json={"a": a, "b": b, "category": category, "format": fmt})
     assert r.status_code == status, r.text
     return r.json()
 
@@ -56,13 +56,13 @@ async def test_segments_join_from_a_to_b(client):
 
 
 @pytest.mark.asyncio
-async def test_level_only_changes_the_pace(client):
+async def test_category_only_changes_the_pace(client):
     map_id = await _upload(client, _georeferenced(bois()))
-    noir = await _leg(client, map_id, (100, 200), (300, 100))
-    vert = await _leg(client, map_id, (100, 200), (300, 100), color="vert")
-    assert vert["pace"]["factor"] == 2.5 and "traceur" in vert["pace"]["source_fr"]
-    for slow, fast in zip(vert["routes"], noir["routes"]):
-        assert slow["time_s"] == pytest.approx(2.5 * fast["time_s"], abs=0.3)
+    men = await _leg(client, map_id, (100, 200), (300, 100))
+    girls = await _leg(client, map_id, (100, 200), (300, 100), category="D16")
+    assert girls["pace"]["factor"] == 1.38 and girls["pace"]["n_races"] == 6
+    for slow, fast in zip(girls["routes"], men["routes"]):
+        assert slow["time_s"] == pytest.approx(1.38 * fast["time_s"], abs=0.3)
         assert slow["segments"] == fast["segments"]
 
 
@@ -93,7 +93,7 @@ async def test_from_a_site_in_town(client):
     map_id = await _upload(client, _georeferenced(village()))
     r = await client.get(f"/api/v2/maps/{map_id}/sites")
     corner = next(s for s in r.json()["sites"] if s["kind"] == "coin")
-    leg = await _leg(client, map_id, {"site_id": corner["id"]}, (100, 75), color="orange", fmt="sprint")
+    leg = await _leg(client, map_id, {"site_id": corner["id"]}, (100, 75), fmt="sprint")
     assert leg["routes"] and leg["a"] == pytest.approx(corner["stand_lnglat"], abs=2e-5)
     assert leg["choice_eps"] == 0.10
 
@@ -106,9 +106,9 @@ async def test_malformed_point(client, a, status):
 
 
 @pytest.mark.asyncio
-async def test_sprint_has_no_green_level(client):
+async def test_category_without_a_race(client):
     map_id = await _upload(client, _georeferenced(village()))
-    await _leg(client, map_id, (10, 10), (100, 75), status=404, color="vert", fmt="sprint")
+    await _leg(client, map_id, (10, 10), (100, 75), status=404, category="H10", fmt="sprint")
 
 
 # --- Préparation ---

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from datetime import date
 from pathlib import Path
 
@@ -18,6 +19,7 @@ from aitraceur.levels.ffco import (
     param_key,
 )
 from aitraceur.levels.formats import Format
+from aitraceur.levels.pace import CategoryPace, category_paces
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
@@ -69,7 +71,8 @@ def spec_or_404(fmt: Format, color: Color) -> LevelSpec:
 
 @router.get("")
 def get_levels() -> dict:
-    """Tous les niveaux, du plus facile au plus difficile, les limites d'âge et les temps du vainqueur."""
+    """Tous les niveaux, du plus facile au plus difficile, les limites d'âge, les temps du vainqueur
+    et les coefficients de temps des catégories."""
     levels = current_levels()
     return {
         "levels": [_spec_out(levels.specs[fmt, c]) for fmt in Format for c in ORDER if (fmt, c) in levels.specs],
@@ -91,6 +94,7 @@ def get_levels() -> dict:
             }
             for fmt, times in levels.winner_times.items()
         },
+        "category_paces": {fmt.value: [pace_out(p) for p in category_paces(fmt)] for fmt in Format},
     }
 
 
@@ -155,6 +159,10 @@ def _spec_out(spec: LevelSpec) -> dict:
         "v1_target_controls": v1_controls,
         "v1_winning_time_minutes": v1_minutes,
     }
+
+
+def pace_out(pace: CategoryPace) -> dict:
+    return asdict(pace)
 
 
 def _param_out(param: Param) -> dict:

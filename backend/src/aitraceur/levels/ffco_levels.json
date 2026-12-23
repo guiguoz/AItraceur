@@ -112,7 +112,6 @@
     "handrail_fastest_forbidden": { "kind": "bool", "label_fr": "Suivre une ligne évidente ne doit jamais être le plus rapide" },
     "speed_classes_allowed": { "kind": "speeds", "label_fr": "Terrains que l’on peut faire traverser" },
     "max_time_min":          { "kind": "number", "unit": "min", "null_fr": "sans limite", "label_fr": "Durée maximale du vainqueur chez les jeunes" },
-    "pace_factor":           { "kind": "number", "label_fr": "Allure : temps multiplié par, par rapport au noir" },
     "leg_length_m":          { "kind": "range",  "unit": "m", "label_fr": "Distance entre deux postes, à vol d’oiseau" },
     "max_turns_leg":         { "kind": "number", "null_fr": "sans limite", "label_fr": "Changements de direction entre deux postes" },
     "turn_angle_deg":        { "kind": "number", "unit": "°", "label_fr": "Angle compté comme un changement de direction, à partir de" },
@@ -146,8 +145,7 @@
         "max_unmarked_turns_leg":         { "value": 1, "source": "traceur, 2026-12-23" },
         "handrail_fastest_forbidden":     { "value": false, "source": "TAP_RAIL" },
         "speed_classes_allowed":          { "value": ["V1", "V2"], "source": "traceur, 2026-12-23" },
-        "max_time_min":                   { "value": 30, "source": "RTS_AGES" },
-        "pace_factor":                    { "value": 2.5, "source": "traceur, 2026-12-23" }
+        "max_time_min":                   { "value": 30, "source": "RTS_AGES" }
       }
     },
     "bleu": {
@@ -173,8 +171,7 @@
         "max_unmarked_turns_leg":         { "value": null, "source": "plan" },
         "handrail_fastest_forbidden":     { "value": false, "source": "plan" },
         "speed_classes_allowed":          { "value": ["V1", "V2"], "source": "traceur, 2026-12-23" },
-        "max_time_min":                   { "value": 40, "source": "RTS_AGES" },
-        "pace_factor":                    { "value": 2.2, "source": "traceur, 2026-12-23" }
+        "max_time_min":                   { "value": 40, "source": "RTS_AGES" }
       }
     },
     "jaune": {
@@ -200,8 +197,7 @@
         "max_unmarked_turns_leg":         { "value": null, "source": "plan" },
         "handrail_fastest_forbidden":     { "value": false, "source": "plan" },
         "speed_classes_allowed":          { "value": ["V1", "V2", "V3"], "source": "traceur, 2026-12-23" },
-        "max_time_min":                   { "value": 60, "source": "RTS_AGES" },
-        "pace_factor":                    { "value": 1.9, "source": "traceur, 2026-12-23" }
+        "max_time_min":                   { "value": 60, "source": "RTS_AGES" }
       }
     },
     "orange": {
@@ -227,8 +223,7 @@
         "max_unmarked_turns_leg":         { "value": null, "source": "plan" },
         "handrail_fastest_forbidden":     { "value": false, "source": "plan" },
         "speed_classes_allowed":          { "value": ["V1", "V2", "V3"], "source": "traceur, 2026-12-23" },
-        "max_time_min":                   { "value": 80, "source": "RTS_AGES" },
-        "pace_factor":                    { "value": 1.5, "source": "traceur, 2026-12-23" }
+        "max_time_min":                   { "value": 80, "source": "RTS_AGES" }
       }
     },
     "violet": {
@@ -254,8 +249,7 @@
         "max_unmarked_turns_leg":         { "value": null, "source": "plan" },
         "handrail_fastest_forbidden":     { "value": true, "source": "TP_ADULTES" },
         "speed_classes_allowed":          { "value": ["V1", "V2", "V3", "V4"], "source": "traceur, 2026-12-23" },
-        "max_time_min":                   { "value": null, "source": "plan" },
-        "pace_factor":                    { "value": 1.25, "source": "traceur, 2026-12-23" }
+        "max_time_min":                   { "value": null, "source": "plan" }
       }
     },
     "noir": {
@@ -281,8 +275,7 @@
         "max_unmarked_turns_leg":         { "value": null, "source": "plan" },
         "handrail_fastest_forbidden":     { "value": true, "source": "TP_ADULTES" },
         "speed_classes_allowed":          { "value": ["V1", "V2", "V3", "V4", "V5"], "source": "traceur, 2026-12-23" },
-        "max_time_min":                   { "value": null, "source": "plan" },
-        "pace_factor":                    { "value": 1.0, "source": "traceur, 2026-12-23" }
+        "max_time_min":                   { "value": null, "source": "plan" }
       }
     }
   },
@@ -298,8 +291,7 @@
         "site_max_obviousness":    { "value": 4, "source": "MF_S" },
         "site_max_similar_nearby": { "value": 2, "source": "traceur, 2026-12-23" },
         "route_choice":            { "value": "simple", "source": "MF_S1_CHOIX" },
-        "multi_level":             { "value": "interdit", "source": "plan" },
-        "pace_factor":             { "value": 2.0, "source": "plan" }
+        "multi_level":             { "value": "interdit", "source": "plan" }
       }
     },
     "jaune": {
@@ -312,8 +304,7 @@
         "site_max_obviousness":    { "value": 4, "source": "MF_S" },
         "site_max_similar_nearby": { "value": 2, "source": "traceur, 2026-12-23" },
         "route_choice":            { "value": "libre", "source": "MF_S2_CHOIX" },
-        "multi_level":             { "value": "interdit", "source": "plan" },
-        "pace_factor":             { "value": 1.5, "source": "plan" }
+        "multi_level":             { "value": "interdit", "source": "plan" }
       }
     },
     "orange": {
@@ -326,8 +317,7 @@
         "site_max_obviousness":    { "value": 4, "source": "MF_S" },
         "site_max_similar_nearby": { "value": null, "source": "plan" },
         "route_choice":            { "value": "libre", "source": "MF_S3_RUES" },
-        "multi_level":             { "value": "exclu tant que non modélisé", "source": "plan" },
-        "pace_factor":             { "value": 1.2, "source": "plan" }
+        "multi_level":             { "value": "exclu tant que non modélisé", "source": "plan" }
       }
     }
   },

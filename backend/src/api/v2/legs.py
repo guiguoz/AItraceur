@@ -13,14 +13,14 @@ from pyproj import Transformer
 from shapely.geometry import LineString, Point
 from shapely.ops import substring
 
-from aitraceur.levels.ffco import Color
 from aitraceur.levels.formats import Format
+from aitraceur.levels.pace import category_pace
 from aitraceur.routes.features import RouteFacts, Support
 from aitraceur.routes.leg import LINE_CLASSES, LegFacts, analyze_leg
 from aitraceur.terrain.reach import nearest_passable
 from api.v2 import leg_store, storage
 from api.v2.leg_store import PreparedMap
-from api.v2.levels import spec_or_404
+from api.v2.levels import pace_out
 from api.v2.terrain_store import MapNotReady, lnglat_converter
 
 router = APIRouter(prefix="/api/v2/maps/{map_id}", tags=["legs-v2"])
@@ -42,7 +42,7 @@ class LegPoint(BaseModel):
 class LegBody(BaseModel):
     a: LegPoint
     b: LegPoint
-    color: Color
+    category: str = "H21"          # donne l'allure
     format: Format
 
 
@@ -65,7 +65,9 @@ def get_prepare(map_id: str, task_id: str) -> dict:
 def post_leg(map_id: str, body: LegBody) -> dict:
     """Itinéraires entre deux points, du plus rapide au plus lent. Aucun avis sur leur intérêt."""
     _assert_exists(map_id)
-    pace = spec_or_404(body.format, body.color).param("pace_factor")
+    pace = category_pace(body.format, body.category)
+    if pace is None:
+        raise HTTPException(status_code=404, detail=f"Aucune course relevée pour la catégorie {body.category!r}.")
     try:
         prepared = leg_store.prepared_map(map_id)
     except MapNotReady as exc:
@@ -75,7 +77,7 @@ def post_leg(map_id: str, body: LegBody) -> dict:
         raise HTTPException(status_code=422, detail="Les deux points sont au même endroit.")
     with prepared.lock:
         facts = analyze_leg(a, b, prepared.ctx)
-    return _leg_out(facts, prepared, pace.value) | {"pace": {"factor": pace.value, "source_fr": pace.source_fr}}
+    return _leg_out(facts, prepared, pace.factor) | {"pace": pace_out(pace)}
 
 
 # ---------------------------------------------------------------------------

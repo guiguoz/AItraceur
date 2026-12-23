@@ -6,24 +6,29 @@
 import { useEffect, useState } from 'react'
 import { inspectLeg, prepareLegs } from '../../services/apiV2.js'
 import { approachTexts, choiceText, routeFacts, SEGMENTS, timeText } from '../../services/legs.js'
-import { COLORS } from '../../services/levels.js'
+import { paceCategory, paceWarning } from '../../services/levels.js'
 
 /**
  * @param {{
  *   mapId: string,
  *   revision: number,                    change quand la lecture ou les observations changent
- *   level: { format, color },            niveau qui donne l'allure
+ *   format: string,                      sprint, md ou ld
+ *   circuit: object|null,                circuit ouvert : sa catégorie donne l'allure
+ *   paces: Array,                        allure des catégories dans ce format
  *   active: boolean,                     les clics sur la carte choisissent les points
  *   points: Array<[number, number]>,     points choisis, [lng, lat], deux au plus
  *   onActiveChange: (active: boolean) => void,
  *   onLeg: (leg: object|null) => void,   itinéraires à dessiner
  * }} props
  */
-export default function LegInspector({ mapId, revision, level, active, points, onActiveChange, onLeg }) {
+export default function LegInspector({ mapId, revision, format, circuit, paces, active, points, onActiveChange, onLeg }) {
   const [ready, setReady] = useState(false)
   const [error, setError] = useState(null)
   const [leg, setLeg] = useState(null)
-  const { format, color } = level
+  const [chosen, setChosen] = useState(null)   // catégorie choisie ici ; sinon celle du circuit
+  const category = paces.some((p) => p.category === chosen) ? chosen : paceCategory(paces, circuit)
+
+  useEffect(() => { setChosen(null) }, [circuit?.id])
 
   useEffect(() => { setReady(false) }, [mapId, revision])
 
@@ -42,11 +47,11 @@ export default function LegInspector({ mapId, revision, level, active, points, o
     if (!active || !ready || points.length < 2) return undefined
     let current = true
     setError(null)
-    inspectLeg(mapId, points, { format, color })
+    inspectLeg(mapId, points, { format, category })
       .then((found) => { if (current) setLeg(found) })
       .catch((e) => { if (current) setError(e.message) })
     return () => { current = false }
-  }, [active, ready, mapId, points, format, color])
+  }, [active, ready, mapId, points, format, category])
 
   useEffect(() => { onLeg(leg) }, [leg, onLeg])
   useEffect(() => () => onLeg(null), [mapId, onLeg])   // carte fermée ou changée
@@ -62,9 +67,18 @@ export default function LegInspector({ mapId, revision, level, active, points, o
         {active ? 'Arrêter l’inspection' : 'Inspecter une jambe'}
       </button>
       {!active && <p className="text-gray-400">Deux clics sur la carte ou sur des postes : les itinéraires possibles, leur temps et leurs repères.</p>}
+      {active && paces.length > 0 && (
+        <label className="flex items-center gap-2">
+          Temps du vainqueur
+          <select value={category} onChange={(e) => setChosen(e.target.value)}
+            className="bg-gray-700 border border-gray-500 rounded px-2 py-1">
+            {paces.map((p) => <option key={p.category}>{p.category}</option>)}
+          </select>
+        </label>
+      )}
       {active && error && <p role="alert" className="text-red-400">{error}</p>}
       {active && !error && !leg && <p className="text-blue-400">{waitingText(ready, points.length)}</p>}
-      {active && leg && <LegReport leg={leg} color={color} />}
+      {active && leg && <LegReport leg={leg} />}
     </div>
   )
 }
@@ -74,7 +88,8 @@ function waitingText(ready, nPoints) {
   return ['Cliquez sur le départ de la jambe.', 'Cliquez sur l’arrivée.'][nPoints] ?? 'Recherche des itinéraires…'
 }
 
-export function LegReport({ leg, color }) {
+export function LegReport({ leg }) {
+  const warning = paceWarning(leg.pace)
   const kinds = Object.keys(SEGMENTS).filter((k) => leg.routes.some((r) => r.segments.some((s) => s.kind === k)))
   return (
     <div className="space-y-2">
@@ -105,9 +120,11 @@ export function LegReport({ leg, color }) {
         </ul>
       )}
       <p className="text-gray-400">
-        Trait plein : le plus rapide. Tirets : les autres. Temps au niveau {COLORS[color].label.toLowerCase()} ({leg.pace.source_fr}),
-        sans le relief : bons pour comparer deux itinéraires, pas pour prévoir un temps de course.
+        Trait plein : le plus rapide. Tirets : les autres. Temps d’un vainqueur {leg.pace.category}
+        {leg.pace.factor !== 1 && <> : {String(leg.pace.factor).replace('.', ',')} fois celui de H21</>} ({leg.pace.source_fr}).
+        Sans le relief, et vitesse de base encore à régler : bons pour comparer deux itinéraires, pas pour prévoir un temps de course.
       </p>
+      {warning && <p className="text-amber-400">{warning}</p>}
       <p className="text-blue-400">Cliquez sur un nouveau départ pour une autre jambe.</p>
     </div>
   )

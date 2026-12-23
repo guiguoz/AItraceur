@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LegReport } from '../components/v2/LegInspector'
 import { inspectLeg, prepareLegs } from '../services/apiV2'
 import { approachTexts, choiceText, pointAlong, routeFacts, timeText } from '../services/legs'
-import { defaultLevel } from '../services/levels'
+import { defaultFormat, paceCategory, paceWarning } from '../services/levels'
 
 const route = (time_s, gap, kind = 'L1') => ({
   time_s, gap, length_m: 355.2, line_share: 0.82, max_offline_m: 40.4, n_turns: 3,
@@ -14,7 +14,7 @@ const LEG = {
   a: [0, 0], b: [1, 1], straight_m: 310, routes: [route(112, 0), route(118, 0.054, 'hors_ligne')],
   n_choices: 2, choice_eps: 0.15, attack: { dist_m: 60, label: 'jonction de chemins' },
   catching: { dist_m: 35, label: 'ruisseau', line_class: 'L2' }, barrier_at_control: false, flags: [],
-  pace: { factor: 1.25, source_fr: 'choix du traceur, 2026-12-23' },
+  pace: { category: 'D16', factor: 1.38, n_races: 6, reliability: 'bonne', source_fr: '11 courses' },
 }
 
 describe('textes de la jambe', () => {
@@ -62,22 +62,43 @@ describe('place du numéro', () => {
 
 describe('LegReport', () => {
   it('montre les mesures, l’écart et la source de l’allure, sans avis', () => {
-    const html = renderToStaticMarkup(createElement(LegReport, { leg: LEG, color: 'orange' }))
+    const html = renderToStaticMarkup(createElement(LegReport, { leg: LEG }))
     expect(html).toContain('Itinéraire 2 : environ 2 min')
     expect(html).toContain('(+5 %)')
-    expect(html).toContain('niveau orange (choix du traceur, 2026-12-23)')
+    expect(html).toContain('vainqueur D16 : 1,38 fois celui de H21 (11 courses)')
+    expect(html).not.toContain('peu sûr')
     expect(html).toContain('sans ligne à suivre')
     expect(html).not.toContain('ligne discrète')       // légende : seulement ce qui est dessiné
     expect(html).not.toMatch(/conforme|bon |mauvais/i)
   })
 })
 
-describe('niveau sans circuit', () => {
+describe('format sans circuit', () => {
   it('suit la norme de la carte', () => {
-    expect(defaultLevel('ISSPROM2019').format).toBe('sprint')
-    expect(defaultLevel('ISSOM2007').format).toBe('sprint')
-    expect(defaultLevel('ISOM2017_2')).toEqual({ format: 'md', color: 'noir' })
-    expect(defaultLevel('ISOM2000').format).toBe('md')
+    expect(defaultFormat('ISSPROM2019')).toBe('sprint')
+    expect(defaultFormat('ISSOM2007')).toBe('sprint')
+    expect(defaultFormat('ISOM2017_2')).toBe('md')
+    expect(defaultFormat('ISOM2000')).toBe('md')
+  })
+})
+
+describe('allure des catégories', () => {
+  const pace = (category, n_races = 5, reliability = 'bonne') => ({ category, n_races, reliability })
+  const PACES = [pace('D16'), pace('H21')]
+
+  it('prend celle du circuit, ou H21 si aucune course ne la renseigne', () => {
+    expect(paceCategory(PACES, { sex: 'D', category: '16' })).toBe('D16')
+    expect(paceCategory(PACES, { sex: 'H', category: '21E' })).toBe('H21')
+    expect(paceCategory(PACES, { sex: 'H', category: '10' })).toBe('H21')
+    expect(paceCategory(PACES, { sex: null, category: null })).toBe('H21')
+    expect(paceCategory([], null)).toBe('H21')
+  })
+
+  it('signale celles qui reposent sur trop peu de courses', () => {
+    expect(paceWarning(pace('H21'))).toBeNull()
+    expect(paceWarning(pace('D80', 1, 'faible'))).toMatch(/une seule course/)
+    expect(paceWarning(pace('H40', 2, 'moyenne'))).toMatch(/deux courses/)
+    expect(paceWarning(pace('H12', 6, 'faible'))).toMatch(/varie beaucoup/)
   })
 })
 
@@ -97,9 +118,9 @@ describe('appels au serveur', () => {
     await expect(prepareLegs('m', () => true, 0)).rejects.toThrow('norme non reconnue')
   })
 
-  it('envoie les deux points et le niveau', async () => {
+  it('envoie les deux points et la catégorie', async () => {
     answers(LEG)
-    await inspectLeg('m', [[1, 2], [3, 4]], { format: 'md', color: 'noir', autre: 1 })
-    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ a: { lnglat: [1, 2] }, b: { lnglat: [3, 4] }, format: 'md', color: 'noir' })
+    await inspectLeg('m', [[1, 2], [3, 4]], { format: 'md', category: 'D16', autre: 1 })
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ a: { lnglat: [1, 2] }, b: { lnglat: [3, 4] }, format: 'md', category: 'D16' })
   })
 })

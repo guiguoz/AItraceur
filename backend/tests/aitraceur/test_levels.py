@@ -57,8 +57,6 @@ def test_order_is_increasing():
     for name in limits:
         values = [float("inf") if s.get(name) is None else s.get(name) for s in specs]
         assert values == sorted(values), name
-    paces = [s.get("pace_factor") for s in specs]
-    assert paces == sorted(paces, reverse=True)
 
 
 @pytest.mark.parametrize("age, color, if_acquired", [
@@ -123,7 +121,7 @@ def test_answer_never_replaces_a_ffco_text():
 
 
 @pytest.mark.parametrize("name, good, bad", [
-    ("site_max_dist_to_line_m", 25, -1), ("site_max_dist_to_line_m", None, "25"), ("pace_factor", 1.5, None),
+    ("site_max_dist_to_line_m", 25, -1), ("site_max_dist_to_line_m", None, "25"), ("max_offline_m", 50, -1),
     ("catching_absent_min_share", 0.5, 50), ("leg_length_m", [60, 300], [300, 60]),
     ("speed_classes_allowed", ["V1"], ["V9"]), ("speed_classes_allowed", ["V1", "V2"], []),
     ("route_choice", "libre", "gratuit"), ("open_counts_as_handrail", False, 0), ("site_on_line", "L2", "L7"),

@@ -1160,10 +1160,10 @@
     "flags": [],
     "label_fr": "pilier",
     "line": null,
-    "obviousness": null,
+    "obviousness": 3,
     "passability": "infranchissable",
-    "site": null,
-    "source": "ISSprOM 2019",
+    "site": "ponctuel",
+    "source": "IOF Control Descriptions 2024, 5.11",
     "speed": null
   },
   "524/P": {
@@ -1272,6 +1272,18 @@
     "passability": "libre",
     "site": "extremite",
     "source": "ISSprOM 2019",
+    "speed": "V3"
+  },
+  "533/A": {
+    "cross_penalty_s": 0.0,
+    "family": "ouvrage",
+    "flags": [],
+    "label_fr": "zone avec obstacles",
+    "line": null,
+    "obviousness": null,
+    "passability": "libre",
+    "site": null,
+    "source": "ISSprOM 2019-2 (2024)",
     "speed": "V3"
   },
   "708/L": {

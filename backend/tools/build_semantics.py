@@ -341,7 +341,7 @@ def _build_issprom2019() -> dict:
         _E("521/P",   "batiment",     "infranchissable", None, None, "ponctuel", 2, "bâtiment, taille minimale",            [],                    src),
         _E("522/A",   "batiment",     "libre",         "V1", None, "coin",      2, "auvent, passage couvert",               [],                    src),
         _E("522/L",   "batiment",     "libre",         None, None, None,        None, "contour d'auvent",                   [],                    src),
-        _E("522/P",   "batiment",     "infranchissable", None, None, None,      None, "pilier",                             [],                    src),
+        _E("522/P",   "batiment",     "infranchissable", None, None, "ponctuel", 3, "pilier",                               [],                    "IOF Control Descriptions 2024, 5.11"),
         _E("524/P",   "ouvrage",      "libre",         None, None, "ponctuel",  3, "grande tour",                           [],                    src),
         _E("525/P",   "ouvrage",      "libre",         None, None, "ponctuel",  3, "petite tour, affût",                    [],                    src),
         _E("526/P",   "ouvrage",      "libre",         None, None, "ponctuel",  4, "cairn, borne, petit monument",          [],                    src),
@@ -351,8 +351,52 @@ def _build_issprom2019() -> dict:
         _E("530/P",   "ouvrage",      "libre",         None, None, "ponctuel",  3, "élément particulier (cercle)",          [],                    src),
         _E("531/P",   "ouvrage",      "libre",         None, None, "ponctuel",  3, "élément particulier (croix)",           [],                    src),
         _E("532/L",   "chemin",       "libre",         "V3", "L1", "extremite", 2, "escalier",                              [],                    src),
+        # Ajouté à la norme en février 2024 : « cannot be crossed at full speed ». La classe V3 est
+        # notre lecture, la norme ne donne pas de pourcentage.
+        _E("533/A",   "ouvrage",      "libre",         "V3", None, None,        None, "zone avec obstacles",                   [],                    "ISSprOM 2019-2 (2024)"),
     ]
     return dict(rows)
+
+
+# ---------------------------------------------------------------------------
+# Surimpression (700) : seuls ces symboles changent le terrain ; les autres dessinent le circuit
+# ---------------------------------------------------------------------------
+def _closed(label_fr: str) -> tuple:
+    return ("interdit", "interdit", None, None, label_fr)
+
+
+_SECTION = ("ouvrage", "ouvre", "extremite", 2, "section de passage")
+_POINT = ("ouvrage", "ouvre", "ponctuel", 3, "point de passage")
+
+_OVERPRINT = {
+    "ISOM 2017-2": {
+        "708/L": _closed("limite hors-limites"), "709/A": _closed("zone hors limites"),
+        "710/P": _POINT, "711/L": _closed("itinéraire interdit"),
+        "711/P": _closed("itinéraire interdit (point)"),
+    },
+    "ISSprOM 2019": {
+        "708/L": _closed("limite hors-limites"), "709/A": _closed("zone hors limites"),
+        "710/L": _SECTION, "710/P": _POINT, "714/A": _closed("zone temporairement fermée"),
+        "714/P": _closed("zone temporairement fermée (point)"),
+    },
+    "ISOM 2000": {
+        "707/L": _closed("limite infranchissable"), "708/P": _POINT,
+        "709/A": _closed("zone hors limites"), "710/A": _closed("zone dangereuse"),
+        "711/P": _closed("itinéraire interdit"),
+    },
+    "ISSOM 2007": {
+        "707/L": _closed("limite infranchissable"), "708/L": _SECTION, "708/P": _POINT,
+        "709/A": _closed("zone hors limites (ISSOM 2007)"),
+        "714/A": _closed("zone temporairement fermée"),
+    },
+}
+
+
+def _overprint(standard: str) -> dict:
+    return dict(
+        _E(key, family, passability, None, None, site, obviousness, label_fr, [], standard)
+        for key, (family, passability, site, obviousness, label_fr) in _OVERPRINT[standard].items()
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -543,8 +587,8 @@ def _exceptions_issom2007() -> dict:
         # 526/P : Building, minimum size
         "526/P": exc("batiment", "infranchissable", None, None, "ponctuel", 2,
                      "bâtiment, taille minimale (ISSOM 2007)"),
-        # 526.3/P : Pillar → infranchissable, pas de site
-        "526.3/P": exc("batiment", "infranchissable", None, None, None, None,
+        # 526.3/P : Pillar → emplacement de poste depuis les définitions de postes 2024 (5.11)
+        "526.3/P": exc("batiment", "infranchissable", None, None, "ponctuel", 3,
                        "pilier (ISSOM 2007)"),
         # 529/L : Paved road; step; stairway → règle de largeur de trait (§2.5)
         #   Clé générale : famille chemin, libre, V1, L1, jonction, évidence 2
@@ -580,10 +624,12 @@ def main() -> None:
 
     # --- ISOM 2017-2 ---
     isom2017 = _build_isom2017_2()
+    isom2017.update(_overprint("ISOM 2017-2"))
     _write(out_dir / "isom2017_2.json", isom2017)
 
     # --- ISSprOM 2019 ---
     issprom = _build_issprom2019()
+    issprom.update(_overprint("ISSprOM 2019"))
     _write(out_dir / "issprom2019.json", issprom)
 
     # --- ISOM 2000 ---
@@ -594,6 +640,7 @@ def main() -> None:
         exceptions=_exceptions_isom2000(),
         old_source_name="ISOM 2000",
     )
+    isom2000.update(_overprint("ISOM 2000"))
     _write(out_dir / "isom2000.json", isom2000)
 
     # --- ISSOM 2007 ---
@@ -604,6 +651,7 @@ def main() -> None:
         exceptions=_exceptions_issom2007(),
         old_source_name="ISSOM 2007",
     )
+    issom2007.update(_overprint("ISSOM 2007"))
     _write(out_dir / "issom2007.json", issom2007)
 
     print(f"4 fichiers JSON écrits dans {out_dir}")

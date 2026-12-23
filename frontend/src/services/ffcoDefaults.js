@@ -2,7 +2,7 @@
  * Valeurs de référence FFCO pour les circuits couleurs.
  * Ordre FFCO : Vert (TD1) → Noir (TD5).
  * Source : Guide de mise en place des circuits de couleur FFCO éd. déc. 2024 ;
- *          RTS CO éd. mai 2025 §3.2.1 ; correspondance TD provisoire (plan phase 1).
+ *          RTS CO éd. déc. 2025 §3.2.2 d ; correspondance TD provisoire (plan phase 1).
  */
 export const FALLBACK_COLOR = {
   Vert:   { target_length_m: 2250,  technical_level: 'TD1', target_controls: 8  },

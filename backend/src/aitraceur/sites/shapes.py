@@ -43,6 +43,33 @@ def corners(line, min_turn_deg: float, min_side_m: float, simplify_m: float) -> 
     return found
 
 
+def lone_sides(
+    ring, min_turn_deg: float, min_side_m: float, max_side_m: float, simplify_m: float,
+) -> list[XY]:
+    """Milieu des façades droites que leur seule orientation suffit à désigner.
+
+    Deux façades tournées vers le même point cardinal (huit directions) ne se distinguent pas dans
+    une définition de poste : aucune des deux n'est gardée.
+    """
+    pts = list(shapely.geometry.polygon.orient(Polygon(ring)).exterior.simplify(simplify_m).coords)[:-1]
+    # Une façade va d'un angle marqué au suivant ; une façade courbe n'a pas de milieu net.
+    n = len(pts)
+    marked = [turn_deg(pts[i - 1], pts[i], pts[(i + 1) % n]) >= min_turn_deg for i in range(n)]
+    facing: dict[int, list[tuple[float, XY, bool]]] = {}
+    for i in range(n):
+        (ax, ay), (bx, by) = pts[i], pts[(i + 1) % n]
+        length = math.dist(pts[i], pts[(i + 1) % n])
+        if length < min_side_m / 2:
+            continue
+        outward = math.degrees(math.atan2(by - ay, -(bx - ax))) % 360   # anneau direct : dehors à droite
+        middle = ((ax + bx) / 2, (ay + by) / 2)
+        facing.setdefault(round(outward / 45) % 8, []).append((length, middle, marked[i] and marked[(i + 1) % n]))
+    return [
+        group[0][1] for _, group in sorted(facing.items())
+        if len(group) == 1 and group[0][2] and min_side_m <= group[0][0] <= max_side_m
+    ]
+
+
 def bends(line: LineString, min_turn_deg: float, arm_m: float) -> list[XY]:
     """Sommets où la ligne tourne d'au moins `min_turn_deg`, mesuré `arm_m` avant et après.
 

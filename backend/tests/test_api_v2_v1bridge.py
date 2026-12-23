@@ -292,12 +292,12 @@ async def test_v1inputs_what_is_forbidden(client, tmp_path, monkeypatch, standar
 @pytest.mark.parametrize("standard", ["ISSPROM2019", "ISSOM2007"])
 async def test_v1inputs_building_corners(client, tmp_path, monkeypatch, standard):
     """B1 (au fond d'un jardin privé) : aucun coin. B2 (sur rue) : ses coins sud.
-    AUVENT (franchissable) : ses quatre coins."""
+    AUVENT (franchissable) : ses quatre coins, et son pilier (définitions de postes 2024, 5.11)."""
     monkeypatch.setenv("AITRACEUR_DATA_DIR", str(tmp_path))
     body = await _inputs(client, _village_geo(standard), "sprint")
     assert _sites(body, 521) == {
         (130, 90), (170, 90),
-        (92, 100), (108, 100), (108, 112), (92, 112),
+        (92, 100), (108, 100), (108, 112), (92, 112), (100, 106),
     }
 
 

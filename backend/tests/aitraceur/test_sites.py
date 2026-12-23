@@ -89,8 +89,42 @@ def test_gap_in_a_wall_is_one_site(town):
     assert gap.kind == "extremite"
 
 
-def test_pillar_is_not_a_site(town):
-    assert near(town, 100, 106) == []
+def test_pillar_is_a_site_beside_it(town):
+    """IOF, définitions de postes 2024, 5.11 : « A pillar supporting a roof »."""
+    pillar = only(town, 100, 106)
+    assert (pillar.kind, pillar.label_fr, pillar.rejected) == ("ponctuel", "pilier", None)
+    assert pillar.stand_xy != pillar.xy
+
+
+def test_middle_of_a_long_building_side_is_not_a_site(town):
+    assert near(town, 150, 90) == []   # façade de 40 m : on n'en trouve pas le milieu à l'œil
+
+
+def _house(*coords, standard="ISSPROM2019"):
+    ring = [list(c) for c in (*coords, coords[0])]
+    return sites_of(add_object(village(standard), 521000, "A", "Bâtiment", [ring]))
+
+
+def test_short_building_sides():
+    """IOF, définitions de postes 2024, 12.1 : « Building, east side »."""
+    sites = _house((60, 65), (75, 65), (75, 77), (60, 77))
+    sides = [s for s in sites if s.kind == "cote" and 59 < s.xy[0] < 76 and 64 < s.xy[1] < 78]
+    assert {s.xy for s in sides} == {(67.5, 65), (75, 71), (67.5, 77), (60, 71)}
+    east = only(sites, 75, 71)
+    assert (east.label_fr, east.rejected, east.obviousness) == ("côté de bâtiment", None, 3)
+    assert east.n_similar == 3   # les trois autres façades : 2 (façade) + 1 (contexte)
+    assert east.access_bearing_deg == pytest.approx(90, abs=30) and east.stand_xy[0] > 75
+
+
+def test_two_sides_facing_the_same_way_are_ambiguous():
+    # Maison en L : deux façades au nord et deux à l'est, une seule au sud et à l'ouest.
+    sites = _house((60, 62), (84, 62), (84, 70), (72, 70), (72, 78), (60, 78))
+    sides = {s.xy for s in sites if s.kind == "cote" and 59 < s.xy[0] < 85 and 61 < s.xy[1] < 79}
+    assert sides == {(72, 62), (60, 70)}
+
+
+def test_no_building_side_in_the_forest(forest):
+    assert all(s.kind != "cote" for s in forest)
 
 
 def test_joined_walls_have_a_corner_not_two_ends(town):

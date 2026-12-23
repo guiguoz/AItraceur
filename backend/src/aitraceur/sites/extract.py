@@ -13,7 +13,7 @@ from shapely.geometry import Point
 
 from aitraceur.mapmodel.package import MapObject, MapPackage
 from aitraceur.sites.model import FOREST, SPRINT, XY, Site, SiteConfig
-from aitraceur.sites.shapes import bends, corners, max_dim_m, merge_lines, network
+from aitraceur.sites.shapes import bends, corners, lone_sides, max_dim_m, merge_lines, network
 from aitraceur.symbols.classify import MapReading
 from aitraceur.symbols.roles import SymbolSemantics
 from aitraceur.terrain.config import is_sprint
@@ -157,6 +157,26 @@ def _area_sites(areas: list[_Item], config: SiteConfig) -> Iterable[_Candidate]:
         for xy, k in zip(xys, _nearest(polys, xys)):
             item = group[k][0]
             yield _Candidate(xy, "coin", item.sem, _of("coin", label), item.sem.obviousness or 2, item.obj)
+        yield from _facades(group, label, config)
+
+
+def _facades(group: list[tuple[_Item, object]], label: str, config: SiteConfig) -> Iterable[_Candidate]:
+    """Milieu d'un côté de bâtiment, quand « bâtiment, côté est » ne peut désigner que lui."""
+    solid = [(item, poly) for item, poly in group
+             if item.sem.family == "batiment" and item.sem.passability in BLOCKED]
+    if config.facade_min_m is None or not solid:
+        return
+    polys = [poly for _, poly in solid]
+    xys = [
+        xy
+        for poly in iter_polygons(shapely.union_all(polys))   # deux maisons accolées : un seul bâtiment
+        for xy in lone_sides(poly.exterior, config.corner_min_turn_deg,
+                             config.facade_min_m, config.facade_max_m, config.simplify_m)
+    ]
+    for xy, k in zip(xys, _nearest(polys, xys)):
+        item = solid[k][0]
+        # Moins net qu'un coin : le coureur doit estimer le milieu.
+        yield _Candidate(xy, "cote", item.sem, _of("côté", label), (item.sem.obviousness or 2) + 1, item.obj)
 
 
 def _line_sites(

@@ -17,7 +17,7 @@ class Site:
     id: str                       # stable : "<symbole>:<objet>:<rang>"
     xy: XY                        # l'élément (centre du cercle de poste)
     stand_xy: XY | None           # où se tient le coureur ; bout des itinéraires
-    kind: str                     # jonction | croisement | coude | extremite | coin | ponctuel | petite_surface
+    kind: str                     # jonction | croisement | coude | extremite | coin | cote | ponctuel | petite_surface
     family: str
     label_fr: str
     obviousness: int              # 1 (évident) … 4 (difficile), après correction de contexte
@@ -42,6 +42,10 @@ class SiteConfig:
     edge_margin_m: float
     similar_radius_m: float
     merge_m: float
+    # Côté de bâtiment, en ville. La règle vient de l'IOF (définitions de postes 2024, 12.1 :
+    # « Building, east side ») ; les longueurs sont « implementation ».
+    facade_min_m: float | None = None
+    facade_max_m: float | None = None
     corner_min_turn_deg: float = 60.0
     bend_min_turn_deg: float = 45.0
     bend_arm_m: float = 10.0
@@ -55,7 +59,7 @@ class SiteConfig:
 SPRINT = SiteConfig(
     small_surface_max_m=10.0, corner_min_side_m=3.0, simplify_m=0.5,
     stand_radius_m=1.5, stand_radius_cells=2.5, edge_margin_m=5.0,
-    similar_radius_m=30.0, merge_m=2.0,
+    similar_radius_m=30.0, merge_m=2.0, facade_min_m=8.0, facade_max_m=30.0,
 )
 FOREST = SiteConfig(
     small_surface_max_m=30.0, corner_min_side_m=10.0, simplify_m=2.0,

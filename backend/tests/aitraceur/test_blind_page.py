@@ -36,7 +36,7 @@ def test_the_key_tells_where_the_new_engine_is(renders):
 
 def test_the_page_gives_no_hint(renders):
     _, shown, _ = _build(renders)
-    assert all(set(pair) == {"map", "text", "A", "B"} for pair in shown)
+    assert all(set(pair) == {"map", "text", "A", "B", "names"} for pair in shown)
     assert "v2" not in json.dumps(shown) and "seed" not in json.dumps(shown)
 
 
@@ -53,3 +53,11 @@ def test_tally():
     assert (found["v2_wins"], found["chosen"], found["neither"]) == (2, 3, 1)
     assert found["k7"] == pytest.approx(2 / 3) and found["neither_share"] == 0.25
     assert found["motifs"] == {"amas de postes": 2, "jambes sans intérêt": 1}
+
+
+def test_names_follow_their_course_and_old_courses_can_be_changed(renders):
+    v2 = [{"name": "bois", "seed": 0, "courses": [{"points": NEW}]}]
+    define = lambda brief: lambda course: ["rocher" if course == NEW else "trou"]
+    _, shown, key = build(BRIEFS, {"bois": {"4": OLD}}, v2, renders, [0], random.Random(0), [4], define)
+    side = key[0]["v2"]
+    assert shown[0]["names"] == {side: ["rocher"], {"A": "B", "B": "A"}[side]: ["trou"]}

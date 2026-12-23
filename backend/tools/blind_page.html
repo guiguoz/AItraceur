@@ -16,7 +16,7 @@ header{background:var(--main);color:#fff;padding:12px 16px;display:flex;flex-wra
 h1{font-size:22px;line-height:1.1;font-weight:600;margin:0}
 header p{margin:0}
 #count{margin-inline-start:auto}
-#maps{flex:1;min-height:340px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:8px}
+#maps{flex:1 0 auto;min-height:max(340px,62vh);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:8px}
 figure{margin:0;position:relative;overflow:hidden;border:2px solid var(--line);border-radius:8px;background:#fff;touch-action:none;cursor:grab}
 figure[data-on=true]{border-color:var(--main);box-shadow:0 0 0 3px var(--main)}
 figcaption{position:absolute;left:8px;top:8px;z-index:2;background:var(--main);color:#fff;font-weight:600;font-size:22px;line-height:40px;width:40px;text-align:center;border-radius:50%;pointer-events:none}
@@ -32,6 +32,9 @@ label{display:inline-flex;gap:8px;align-items:center;min-height:44px;padding:0 1
 input{width:20px;height:20px;accent-color:var(--main)}
 .push{margin-inline-start:auto}
 small{color:var(--soft);font-size:14px}
+#names{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 24px}
+#names ol{margin:6px 0;padding-inline-start:2em}
+summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:500}
 textarea{width:100%;font:16px/1.4 ui-monospace,monospace;padding:10px;border-radius:8px;border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
 @media(max-width:640px){#maps{grid-template-columns:minmax(0,1fr);min-height:640px}#count{margin-inline-start:0}}
 </style>
@@ -48,13 +51,15 @@ textarea{width:100%;font:16px/1.4 ui-monospace,monospace;padding:10px;border-rad
 <span class="row push"><button id="less" aria-label="Réduire la carte">−</button><button id="more" aria-label="Agrandir la carte">+</button><button id="all">Tout voir</button></span>
 </div>
 <div class="row" id="motifs"><small>Ce qui vous a gêné, si vous voulez :</small></div>
+<details id="names-box"><summary>Définitions des postes ▾</summary><div id="names"><ol id="nA" aria-label="Circuit A"></ol><ol id="nB" aria-label="Circuit B"></ol></div></details>
 <div class="row"><button id="prev">Précédent</button><button id="next" class="go">Suivant</button><button id="copy" class="push">Copier mes réponses</button></div>
 <small id="hint">Les deux cartes bougent ensemble : glissez pour vous déplacer, molette ou deux doigts pour agrandir. À la fin, copiez vos réponses et collez-les dans la conversation.</small>
 <textarea id="out" rows="3" readonly hidden aria-label="Mes réponses"></textarea>
 </footer>
 <script>
 {
-const D=/*DATA*/null, KEY='comparaison-circuits-1', $=id=>document.getElementById(id), INK='#a626b5'
+const D=/*DATA*/null
+const KEY='comparaison-circuits-'+D.round, $=id=>document.getElementById(id), INK='#a626b5'
 const S={at:0,ans:{}}
 try{Object.assign(S,JSON.parse(localStorage.getItem(KEY))||{})}catch{}
 const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}}
@@ -70,11 +75,11 @@ const answer=()=>S.ans[S.at]??={c:null,m:[]}
 
 // Triangle au départ, cercles numérotés, double cercle à l'arrivée ; les traits s'arrêtent au bord.
 function svg(p,r,[w,h]){
-  const q=r*1.15,cut=(a,b)=>{const d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d<2*q)return'';const u=[(b[0]-a[0])/d*q,(b[1]-a[1])/d*q]
-    return `<line x1="${a[0]+u[0]}" y1="${a[1]+u[1]}" x2="${b[0]-u[0]}" y2="${b[1]-u[1]}"/>`}
+  const q=r*1.15,cut=(a,b,end)=>{const d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d<2*q)return'';const u=[(b[0]-a[0])/d*q,(b[1]-a[1])/d*q]
+    return `<line x1="${a[0]+u[0]}" y1="${a[1]+u[1]}" x2="${b[0]-u[0]}" y2="${b[1]-u[1]}"${end?` stroke-dasharray="${r*.55} ${r*.3}"`:''}/>`}
   const n=p.length-1,[sx,sy]=p[0],t=r*1.2
   return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" fill="none" stroke="${INK}" stroke-width="${r/7}">`
-    +p.slice(1).map((b,i)=>cut(p[i],b)).join('')
+    +p.slice(1).map((b,i)=>cut(p[i],b,i===n-1)).join('')
     +`<path d="M${sx} ${sy-t}L${sx+t*.87} ${sy+t/2}H${sx-t*.87}Z"/>`
     +p.slice(1,n).map(([x,y])=>`<circle cx="${x}" cy="${y}" r="${r}"/>`).join('')
     +`<circle cx="${p[n][0]}" cy="${p[n][1]}" r="${r*.75}"/><circle cx="${p[n][0]}" cy="${p[n][1]}" r="${r*1.1}"/>`
@@ -93,6 +98,8 @@ function show(){
   const p=D.pairs[S.at],m=D.maps[p.map]
   for(const s of 'AB'){const i=side[s].querySelector('.in');i.innerHTML=`<img alt="Carte avec le circuit ${s}" src="${m.image}" width="${m.size[0]}" height="${m.size[1]}">`+svg(p[s],m.circle,m.size)}
   $('what').textContent=p.text
+  for(const s of 'AB')$('n'+s).replaceChildren(...p.names[s].map(t=>{const l=document.createElement('li');l.textContent=t;return l}))
+  $('names-box').hidden=!p.names.A.length
   mark();fit()
 }
 function mark(){

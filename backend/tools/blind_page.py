@@ -4,6 +4,7 @@
         --renders rendus.json --seeds 0 1 2 --out page.html --key cle.json
 
 - `v1.json` : {nom du circuit : {graine : [[lng, lat], …]}}, départ et arrivée compris.
+- `--packages` : dossier des cartes lues par l'application ; donne la définition de chaque poste.
 - `rendus.json` : {fichier de carte : {"png": chemin, "southWest": [lat, lng], "northEast": [lat, lng]}}.
 
 La page ne contient aucun indice du moteur : l'ordre est tiré au hasard et n'est écrit que dans `--key`.
@@ -20,9 +21,21 @@ import math
 import random
 import sys
 from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
 
 from PIL import Image
+from pyproj import Transformer
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from aitraceur.courses.check import site_at
+from aitraceur.levels.formats import Format
+from aitraceur.mapmodel.package import load_map_package
+from aitraceur.sites.extract import extract_sites
+from aitraceur.symbols.classify import read_map
+from aitraceur.terrain.layers import build_terrain
+from aitraceur.terrain.reach import compute_reachability
 
 LngLat = tuple[float, float]
 Image.MAX_IMAGE_PIXELS = None            # rendus de cartes entières, faits par notre service
@@ -76,14 +89,33 @@ def background(render: Render, courses: list[list[LngLat]], circle_m: float) -> 
     return "data:image/webp;base64," + base64.b64encode(out.getvalue()).decode(), scale, box[:2], part.size
 
 
-def build(briefs: list[dict], v1: dict, v2: list[dict], renders: dict, seeds: list[int], rng: random.Random) -> tuple[list, list, list]:
-    """Fonds de carte, comparaisons mélangées, et clé : où est le moteur v2 dans chacune."""
+def definitions(package: Path, brief: dict) -> Callable[[list[LngLat]], list[str]]:
+    """De quoi nommer les postes d'un circuit, les deux moteurs de la même façon."""
+    pkg = load_map_package(package)
+    reading = read_map(pkg)
+    terrain = build_terrain(pkg, reading, allow_unresolved=True)
+    sites, fmt = extract_sites(pkg, reading, terrain, compute_reachability(terrain)), Format(brief["format"])
+    to_map = Transformer.from_crs("EPSG:4326", f"EPSG:{pkg.georef.epsg}", always_xy=True).transform
+
+    def of(course: list[LngLat]) -> list[str]:
+        found = [site_at(to_map(*p), sites, fmt) for p in course[1:-1]]
+        return [site.label_fr if site else "élément non reconnu" for site in found]
+
+    return of
+
+
+def build(
+    briefs: list[dict], v1: dict, v2: list[dict], renders: dict, seeds: list[int], rng: random.Random,
+    old_seeds: list[int] | None = None, define: Callable[[dict], Callable[[list[LngLat]], list[str]]] | None = None,
+) -> tuple[list, list, list]:
+    """Fonds de carte, comparaisons mélangées, et clé : où est le moteur v2 dans chacune. `old_seeds` : graines
+    du moteur v1 à mettre en face, pour ne pas remontrer un circuit déjà jugé."""
     maps, pairs = [], []
     for brief in briefs:
         name = brief["name"]
         both = []
-        for seed in seeds:
-            old = v1.get(name, {}).get(str(seed))
+        for seed, old_seed in zip(seeds, old_seeds or seeds, strict=True):
+            old = v1.get(name, {}).get(str(old_seed))
             new = next((r["courses"][0]["points"] for r in v2 if (r["name"], r["seed"]) == (name, seed) and r["courses"]), None)
             if old is None or new is None:
                 print(f"{name}, graine {seed} : pas de circuit pour l'un des moteurs, comparaison laissée de côté", file=sys.stderr)
@@ -99,8 +131,9 @@ def build(briefs: list[dict], v1: dict, v2: list[dict], renders: dict, seeds: li
 
         maps.append({"image": data, "size": size, "circle": round(circle_m / render.m_per_px * scale, 1)})
         text = f"{brief['label']}, environ {sum(brief['distance_km']) / 2:.1f} km sous le trait".replace(".", ",")
-        pairs += [{"map": len(maps) - 1, "text": text, "seed": seed, "name": name, "v1": place(old), "v2": place(new)}
-                  for seed, old, new in both]
+        names = define(brief) if define else lambda course: []
+        pairs += [{"map": len(maps) - 1, "text": text, "seed": seed, "name": name, "v1": (place(old), names(old)),
+                   "v2": (place(new), names(new))} for seed, old, new in both]
     rng.shuffle(pairs)
     sides = ["A", "B"] * (len(pairs) // 2 + 1)           # autant de fois à gauche qu'à droite
     sides = sides[:len(pairs)]
@@ -108,7 +141,7 @@ def build(briefs: list[dict], v1: dict, v2: list[dict], renders: dict, seeds: li
     shown, key = [], []
     for n, (pair, side) in enumerate(zip(pairs, sides), 1):
         a, b = (pair["v2"], pair["v1"]) if side == "A" else (pair["v1"], pair["v2"])
-        shown.append({"map": pair["map"], "text": pair["text"], "A": a, "B": b})
+        shown.append({"map": pair["map"], "text": pair["text"], "A": a[0], "B": b[0], "names": {"A": a[1], "B": b[1]}})
         key.append({"n": n, "name": pair["name"], "seed": pair["seed"], "v2": side})
     return maps, shown, key
 
@@ -134,14 +167,19 @@ def main() -> None:
     for name in ("briefs", "v1", "v2", "renders", "out", "key"):
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
+    parser.add_argument("--v1-seeds", type=int, nargs="+", help="graines du moteur v1, si ce ne sont pas les mêmes")
+    parser.add_argument("--packages", type=Path)
     parser.add_argument("--draw", type=int, default=0, help="graine du mélange")
     args = parser.parse_args()
     read = lambda path: json.loads(path.read_text(encoding="utf-8"))
     v2 = [json.loads(line) for line in args.v2.read_text(encoding="utf-8").splitlines()]
     v2 = [row for row in v2 if row["temperature"] == 0]
-    maps, shown, key = build(read(args.briefs), read(args.v1), v2, read(args.renders), args.seeds, random.Random(args.draw))
+    define = (lambda brief: definitions(args.packages / brief["package"], brief)) if args.packages else None
+    maps, shown, key = build(
+        read(args.briefs), read(args.v1), v2, read(args.renders), args.seeds, random.Random(args.draw), args.v1_seeds, define,
+    )
     template = (Path(__file__).parent / "blind_page.html").read_text(encoding="utf-8")
-    data = json.dumps({"maps": maps, "pairs": shown, "motifs": MOTIFS}, ensure_ascii=False).replace("</", "<\\/")
+    data = json.dumps({"maps": maps, "pairs": shown, "motifs": MOTIFS, "round": args.draw + 1}, ensure_ascii=False).replace("</", "<\\/")
     args.out.write_text(template.replace("/*DATA*/null", data), encoding="utf-8")
     args.key.write_text(json.dumps(key, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"{len(shown)} comparaisons sur {len(maps)} demandes, page de {args.out.stat().st_size / 1e6:.1f} Mo")

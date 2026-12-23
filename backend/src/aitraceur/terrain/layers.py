@@ -265,6 +265,7 @@ def build_terrain(
     speed[opened] = 1
     speed[~passable] = 0
     penalty = _penalty_layer(grid, pick("L", lambda s: s.passability is Passability.SLOW), config)
+    penalty[opened] = 0   # sur un pont ou une passerelle, rien à franchir
 
     flagged = {
         flag: _exact_geom([i for i in items if flag in i.sem.flags]) for flag in _LISTED_FLAGS

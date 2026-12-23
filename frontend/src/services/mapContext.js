@@ -8,7 +8,7 @@
  */
 
 // ISOM symbol → terrain category
-const CATEGORIES = [
+const CATEGORIES = [ // noqa:symbol-table — plages min/max (pas une table de codes à comparer)
   { min: 101, max: 103, key: 'contour',       label: 'Courbes de niveau' },
   { min: 104, max: 106, key: 'depression',    label: 'Dépressions/creux' },
   { min: 107, max: 115, key: 'cliff',         label: 'Falaises/rochers' },

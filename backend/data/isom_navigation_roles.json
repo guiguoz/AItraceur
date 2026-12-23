@@ -1,4 +1,5 @@
 {
+  "_avertissement": "Vocabulaire interne du moteur v1. Ce ne sont pas des numéros de norme. Ne pas réutiliser.",
   "_comment": "Classification des codes ISOM 2017 par rôle de navigation CO. V1 — voir CLAUDE.md §extractCandidatePoints pour la liste des codes présents dans le KDTree.",
   "attack_point": {
     "codes": [106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 118,

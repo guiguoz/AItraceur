@@ -1,0 +1,72 @@
+/**
+ * Client API v2 — cartes et symboles.
+ * Toutes les fonctions retournent la réponse JSON (throw en cas d'erreur HTTP).
+ */
+
+const BASE = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
+
+async function _fetch(path, opts = {}) {
+  const resp = await fetch(`${BASE}${path}`, opts);
+  if (!resp.ok) {
+    let detail = `HTTP ${resp.status}`;
+    try {
+      const json = await resp.json();
+      detail = json.detail ?? detail;
+    } catch {}
+    throw new Error(detail);
+  }
+  return resp.json();
+}
+
+/**
+ * Envoie un paquet de carte (Blob ou File) au serveur.
+ * @returns {{ map_id: string, created: boolean, n_objects: number }}
+ */
+export async function uploadMapPackage(packageBlob) {
+  const form = new FormData();
+  form.append("package", packageBlob, "map_package.json");
+  return _fetch("/api/v2/maps", { method: "POST", body: form });
+}
+
+/**
+ * Récupère la lecture de la carte (détection norme + symboles classés).
+ * @returns {{ map_id, detection, symbols, n_unknown_symbols, n_unknown_objects }}
+ */
+export async function getMapReading(mapId) {
+  return _fetch(`/api/v2/maps/${mapId}/reading`);
+}
+
+/**
+ * Force ou libère la norme d'une carte.
+ * @param {string|null} standard - "ISOM2017_2" | "ISSPROM2019" | "ISOM2000" | "ISSOM2007" | null
+ */
+export async function forceStandard(mapId, standard) {
+  return _fetch(`/api/v2/maps/${mapId}/standard`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ standard }),
+  });
+}
+
+/**
+ * Récupère les entrées v1 (candidats, zones interdites, lignes) depuis le registre v2.
+ * @param {string} mapId
+ * @param {'sprint'|'forest'} [mode='sprint']
+ * @returns {{ forbidden_zones_polygons, building_polygons, candidate_points, line_features }}
+ */
+export async function getV1Inputs(mapId, mode = "sprint") {
+  return _fetch(`/api/v2/maps/${mapId}/v1-inputs?mode=${mode}`);
+}
+
+/**
+ * Corrige le rôle d'un symbole.
+ * @param {string|null} role - modèle de rôle ou null pour supprimer
+ * @param {boolean} remember - mémoriser pour les autres cartes
+ */
+export async function overrideSymbol(mapId, symNum, role, remember = false) {
+  return _fetch(`/api/v2/maps/${mapId}/symbols/${symNum}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ role, remember }),
+  });
+}

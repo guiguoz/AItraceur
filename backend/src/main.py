@@ -162,6 +162,19 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# API v2 — cartes et symboles + pont v1 (enregistrement au niveau module pour les tests)
+# Le moteur v2 s'importe sous le nom « aitraceur » : backend/src doit être un dossier de
+# recherche, même quand le serveur est lancé par « uvicorn src.main:app » depuis backend/.
+_SRC_DIR = str(Path(__file__).resolve().parent)
+if _SRC_DIR not in sys.path:
+    sys.path.append(_SRC_DIR)
+from src.api.v2.maps import router as _maps_v2_router
+from src.api.v2.v1_bridge import router as _v1_bridge_router
+app.include_router(_maps_v2_router)
+app.include_router(_v1_bridge_router)
+
+from src.services.generation.registry_zones import is_registry, shrink_rings
+
 
 # =============================================
 # Événements de démarrage/arrêt
@@ -2085,6 +2098,12 @@ def _circuit_impl(body: dict) -> dict:
         else None
     )
     forbidden_zones_polygons = list(body.get("forbidden_zones_polygons") or [])
+    # Registre v2 : voir _sprint_impl. Les bâtiments restent hors du masque raster.
+    _zones_from_registry = is_registry(body)
+    building_zones: list = []
+    if _zones_from_registry:
+        forbidden_zones_polygons = shrink_rings(forbidden_zones_polygons)
+        building_zones = shrink_rings(body.get("building_polygons") or [])
     required_controls_raw = body.get("required_controls") or []
     candidate_points = list(body.get("candidate_points") or [])
 
@@ -2168,17 +2187,25 @@ def _circuit_impl(body: dict) -> dict:
         try:
             sprint_data = extract_sprint_features(bounding_box)
             osm_candidates = sprint_data.get("candidates", [])
-            candidate_points = (candidate_points + osm_candidates)[:600]
-            for poly in sprint_data.get("oob_polygons", []):
-                if len(poly) >= 3:
-                    forbidden_zones_polygons.append(poly)
+            if _zones_from_registry:
+                # Les bâtiments viennent de la carte : ceux d'OSM ne s'y superposent pas.
+                from src.services.generation.candidate_merge import merge_candidates as _merge_cands
+                candidate_points = _merge_cands(
+                    candidate_points, osm_candidates,
+                    forbidden_zones_polygons + building_zones, limit=600,
+                )
+            else:
+                candidate_points = (candidate_points + osm_candidates)[:600]
+                for poly in sprint_data.get("oob_polygons", []):
+                    if len(poly) >= 3:
+                        forbidden_zones_polygons.append(poly)
             print(f"[generate] Sprint mode: {len(osm_candidates)} candidats OSM ajoutés")
         except Exception as e:
             print(f"[generate] Sprint OSM enrichment failed (non bloquant): {e}")
 
     forbidden_zones = [
         {"coordinates": polygon}
-        for polygon in forbidden_zones_polygons
+        for polygon in forbidden_zones_polygons + building_zones
         if isinstance(polygon, list) and len(polygon) >= 3
     ]
 
@@ -4051,41 +4078,34 @@ def _sprint_impl(task_id: str, body: dict) -> None:
         ocad_line_segments_sprint = []
 
     dialogue = []
-    oob_polygons = list(forbidden_zones)
+    # Zones et bâtiments du registre v2 : contours resserrés pour que leurs bords (coins de
+    # maison sur la rue) restent des emplacements de poste. Les bâtiments ne vont pas dans
+    # le masque raster, qui déborde de 5 m et condamnerait leurs coins.
+    _zones_from_registry = is_registry(body)
+    building_zones = shrink_rings(body.get("building_polygons") or []) if _zones_from_registry else []
+    oob_polygons = shrink_rings(forbidden_zones) if _zones_from_registry else list(forbidden_zones)
     route_analyzer = None  # construit après OSM si highway_ways disponibles
-    ocad_oob_fetched = False  # True si zones OOB récupérées depuis vecteurs OCAD
-
-    # ── Étape 1a : Zones OOB depuis vecteurs OCAD (priorité sur bâtiments OSM) ─
-    if map_id:
-        try:
-            from src.services.learning.ocad_pipeline import fetch_ocad_forbidden_zones as _fetch_fz
-            _ocad_fz = _fetch_fz(map_id, timeout=10)
-            if _ocad_fz:
-                oob_polygons = list(forbidden_zones) + list(_ocad_fz)
-                ocad_oob_fetched = True
-                print(f"{_tag} [OK] OCAD forbidden zones: {len(oob_polygons)} polygones (vecteurs)", flush=True)
-        except Exception as _fz_err:
-            print(f"{_tag} [WARN] OCAD forbidden zones ECHEC: {_fz_err}", flush=True)
 
     # ── Étape 1b : Enrichissement OSM — toujours (fusion OCAD + OSM) ──────────
     # Les candidats OCAD arrivent via body["candidate_points"] ; on fusionne
     # avec les candidats OSM (intersections piétonnes Overpass) quel que soit
     # leur nombre, pour combiner les deux sources de connaissance terrain.
-    # Si zones OOB déjà issues d'OCAD → skip la requête bâtiments Overpass.
+    # Zones du registre v2 : pas de bâtiments OSM en plus, ni de détection par couleur dans
+    # le HeatmapCache.
     ocad_candidates_count = len(candidate_points)
     if not settings.AITRACEUR_ONLINE:
         print(f"{_tag} [offline] enrichissement OSM ignoré", flush=True)
     elif bounding_box:
         try:
-            osm_result = extract_sprint_features(bounding_box, include_buildings=not ocad_oob_fetched)
+            osm_result = extract_sprint_features(bounding_box, include_buildings=not _zones_from_registry)
             osm_candidates = osm_result.get("candidates") or []
-            if not ocad_oob_fetched:
+            if not _zones_from_registry:
                 oob_polygons = oob_polygons + (osm_result.get("oob_polygons") or [])
 
             # Fusion OCAD + OSM : filtre OOB et déduplication
             from src.services.generation.candidate_merge import merge_candidates as _merge_cands
             candidate_points = _merge_cands(
-                candidate_points, osm_candidates, oob_polygons,
+                candidate_points, osm_candidates, oob_polygons + building_zones,
                 dedup_deg=0.00009, limit=800,
             )
 
@@ -4208,7 +4228,7 @@ def _sprint_impl(task_id: str, body: dict) -> None:
                             force_mode=force_mode,
                             candidate_points=candidate_points or [],
                             cnn_scorer=_cnn_scorer,
-                            ocad_forbidden_mode=ocad_oob_fetched,
+                            ocad_forbidden_mode=_zones_from_registry,
                         )
                         heatmap_cache.save(_hmc_path)
                         print(f"{_tag} {_time.time()-_t0:.1f}s [OK] HeatmapCache OK {heatmap_cache.scores.shape}", flush=True)
@@ -4229,6 +4249,10 @@ def _sprint_impl(task_id: str, body: dict) -> None:
                 "role": "system", "step": 0,
                 "message": f"HeatmapCache indisponible (fallback ISOM) : {_hm_err}"
             })
+
+    # Le masque raster est fait : à partir d'ici, moteur et contrôleur refusent aussi
+    # l'intérieur des bâtiments.
+    oob_polygons = oob_polygons + building_zones
 
     # ── Étape 2 : Génération initiale ──────────────────────────────────────────
     # FFCORulesEngine : source de vérité unique pour les seuils IOF/FFCO

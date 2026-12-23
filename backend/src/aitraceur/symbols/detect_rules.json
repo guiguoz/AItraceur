@@ -1,0 +1,96 @@
+{
+  "_comment": "Tests discriminants pour detect_standard(). Chaque test donne +1 aux normes soutenues et -1 aux normes contredites.",
+  "rules": [
+    {
+      "id": "521_surface",
+      "description": "521 observé en surface → normes post-2017",
+      "condition": {"sym": 521, "kind": "A"},
+      "supports": ["ISOM2017_2", "ISSPROM2019"],
+      "contradicts": ["ISOM2000", "ISSOM2007"]
+    },
+    {
+      "id": "526_surface",
+      "description": "526 observé en surface → normes pré-2017",
+      "condition": {"sym": 526, "kind": "A"},
+      "supports": ["ISOM2000", "ISSOM2007"],
+      "contradicts": ["ISOM2017_2", "ISSPROM2019"]
+    },
+    {
+      "id": "520_surface",
+      "description": "520 observé en surface → normes post-2017",
+      "condition": {"sym": 520, "kind": "A"},
+      "supports": ["ISOM2017_2", "ISSPROM2019"],
+      "contradicts": ["ISOM2000", "ISSOM2007"]
+    },
+    {
+      "id": "528_surface",
+      "description": "528 observé en surface → normes pré-2017",
+      "condition": {"sym": 528, "kind": "A"},
+      "supports": ["ISOM2000", "ISSOM2007"],
+      "contradicts": ["ISOM2017_2", "ISSPROM2019"]
+    },
+    {
+      "id": "529_surface",
+      "description": "529 observé en surface → normes pré-2017",
+      "condition": {"sym": 529, "kind": "A"},
+      "supports": ["ISOM2000", "ISSOM2007"],
+      "contradicts": ["ISOM2017_2", "ISSPROM2019"]
+    },
+    {
+      "id": "109_point",
+      "description": "109 observé en point → normes post-2017",
+      "condition": {"sym": 109, "kind": "P"},
+      "supports": ["ISOM2017_2", "ISSPROM2019"],
+      "contradicts": ["ISOM2000", "ISSOM2007"]
+    },
+    {
+      "id": "109_line",
+      "description": "109 observé en ligne → normes pré-2017",
+      "condition": {"sym": 109, "kind": "L"},
+      "supports": ["ISOM2000", "ISSOM2007"],
+      "contradicts": ["ISOM2017_2", "ISSPROM2019"]
+    },
+    {
+      "id": "206_point",
+      "description": "206 observé en point → normes pré-2017",
+      "condition": {"sym": 206, "kind": "P"},
+      "supports": ["ISOM2000", "ISSOM2007"],
+      "contradicts": ["ISOM2017_2", "ISSPROM2019"]
+    },
+    {
+      "id": "scale_sprint",
+      "description": "échelle ≤ 5000 → normes sprint",
+      "condition": {"scale_max": 5000},
+      "supports": ["ISSPROM2019", "ISSOM2007"],
+      "contradicts": ["ISOM2017_2", "ISOM2000"]
+    },
+    {
+      "id": "scale_forest",
+      "description": "échelle ≥ 7500 → normes forêt",
+      "condition": {"scale_min": 7500},
+      "supports": ["ISOM2017_2", "ISOM2000"],
+      "contradicts": ["ISSPROM2019", "ISSOM2007"]
+    },
+    {
+      "id": "502_or_503_or_504_line",
+      "description": "502, 503 ou 504 observé en ligne → ISOM (pas ISSprOM)",
+      "condition": {"sym_any": [502, 503, 504], "kind": "L"},
+      "supports": ["ISOM2017_2", "ISOM2000"],
+      "contradicts": ["ISSPROM2019"]
+    },
+    {
+      "id": "421_any",
+      "description": "421 observé → ISSOM 2007",
+      "condition": {"sym": 421},
+      "supports": ["ISSOM2007"],
+      "contradicts": ["ISOM2017_2", "ISSPROM2019", "ISOM2000"]
+    },
+    {
+      "id": "527_surface",
+      "description": "527 observé en surface → ISOM 2000",
+      "condition": {"sym": 527, "kind": "A"},
+      "supports": ["ISOM2000"],
+      "contradicts": ["ISOM2017_2", "ISSPROM2019", "ISSOM2007"]
+    }
+  ]
+}

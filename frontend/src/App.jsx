@@ -6,15 +6,18 @@ import ControlsList from './components/ControlsList'
 import CircuitCreationModal from './components/CircuitCreationModal'
 import CircuitSelector from './components/CircuitSelector'
 import AISuggestionPanel from './components/AISuggestionPanel'
-import { generateCircuit, getSprintCandidates, generateSprint, getSprintStatus, generateCircuitAsync, getCircuitStatus, uploadOcdForRender, TILE_SERVICE_URL, getRoutesBetweenControls, fetchNavContext, analyzeOcadGeojson, saveCompetition, loadCompetition, preprocessOcad } from './services/api'
+import { generateCircuit, getSprintCandidates, generateSprint, getSprintStatus, generateCircuitAsync, getCircuitStatus, uploadOcdForRender, TILE_SERVICE_URL, getRoutesBetweenControls, fetchNavContext, analyzeOcadGeojson, saveCompetition, loadCompetition } from './services/api'
 import CompetitionLoadModal from './components/CompetitionLoadModal'
 import DialogueLog from './components/DialogueLog'
 import { buildMapContext } from './services/mapContext'
 import { OcadAnalysisPanel } from './components/OcadAnalysisPanel'
 import { OcadDiagPanel } from './components/OcadDiagPanel'
 import { TerrainAuditPanel } from './components/TerrainAuditPanel'
-import { buildSymbolInventory, resolveHighlightFeatures } from './services/ocadInventory'
-import { buildGenerationParams } from './services/generationParams'
+import { buildSymbolInventory, resolveHighlightFeatures, OCAD_PARSER_VERSION } from './services/ocadInventory'
+import { buildGenerationParams, loadMapInputs, mapFields } from './services/generationParams'
+import { buildMapPackage } from './services/mapPackage'
+import { uploadMapPackage, getMapReading, getV1Inputs } from './services/apiV2'
+import MapReadingPanel from './components/v2/MapReadingPanel'
 import { FALLBACK_COLOR as _FALLBACK_COLOR } from './services/ffcoDefaults'
 
 // IOF/FFCO reference params — fallback hardcodé (remplacé par API au démarrage)
@@ -201,34 +204,6 @@ function extractBoundingBox(geojson) {
   return { min_x: p(xs, 0.01), min_y: p(ys, 0.01), max_x: p(xs, 0.99), max_y: p(ys, 0.99) }
 }
 
-// ISOM codes with notable orienteering control attractiveness (forest maps, ISOM 2017)
-// Source: backend/src/data/ocad_semantics.json (high/medium attractiveness)
-const ATTRACTIVE_ISOM = new Set([
-  101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,116,117,118,119,120,
-  201,202,203,204,205,206,209,210,211,212,215,
-  304,305,306,308,
-  401,402,403,404,405,406,
-  // Vegetation ponctuels ISOM 2017 : bouquet d'arbres, arbre remarquable, souche
-  415,416,417,
-  501,502,503,504,505,506,507,508,516,521,522,
-])
-
-// ISSOM codes for sprint maps (urban — ISSOM 2017)
-// Postes sprint : coins de bâtiments, carrefours, passages, fontaines, clôtures
-const ATTRACTIVE_ISSOM = new Set([
-  401, 402, 403, 404, 405,  // Intersections, carrefours, embranchements, coudes, extrémités
-  501, 521, 522,             // Angle de bâtiment, angle de zone construite, angle de zone pavée
-  529,                       // Carrefour de chemins pavés / passage entre bâtiments
-  209,                       // Fontaine / source
-  516,                       // Angle de clôture / haie
-])
-
-// ISOM codes representing out-of-bounds / forbidden areas (olive green, cross-hatched…)
-// ISOM 2017: 520=OOB, 709=do-not-enter, 714=dangerous area
-// ISSOM 2007/2019: 520=OOB, 526=OOB passage, 709=do-not-enter
-// Also 521/522/527/528 = buildings — excluded from candidates separately
-const OOB_ISOM = new Set([520, 526, 709, 714, 715])
-
 // Ray-casting point-in-polygon test (WGS84 coords, [lng, lat] ring)
 function pointInPolygon(lng, lat, ring) {
   let inside = false
@@ -240,253 +215,6 @@ function pointInPolygon(lng, lat, ring) {
     }
   }
   return inside
-}
-
-function computeGeoCentroid(geometry) {
-  if (!geometry) return null
-  const coords =
-    geometry.type === 'Point'      ? [geometry.coordinates] :
-    geometry.type === 'LineString' ? geometry.coordinates :
-    geometry.type === 'Polygon'    ? geometry.coordinates[0] : null
-  if (!coords?.length) return null
-  return [
-    coords.reduce((s, c) => s + c[0], 0) / coords.length,
-    coords.reduce((s, c) => s + c[1], 0) / coords.length,
-  ]
-}
-
-// Extract out-of-bounds polygon areas from OCAD GeoJSON.
-// Returns list of coordinate rings [[lng, lat], ...] matching the backend's
-// forbidden_zones format (GeoJSON WGS84, x=lng / y=lat).
-function extractOobZones(geojson) {
-  const zones = []
-  for (const f of geojson.features) {
-    const sym = f.properties?.sym
-    if (!sym) continue
-    const isom = Math.floor(sym / 1000)
-    if (!OOB_ISOM.has(isom)) continue
-    const geom = f.geometry
-    if (!geom) continue
-    if (geom.type === 'Polygon') {
-      zones.push(geom.coordinates[0])
-    } else if (geom.type === 'MultiPolygon') {
-      for (const poly of geom.coordinates) zones.push(poly[0])
-    }
-  }
-  return zones
-}
-
-// Compute angle (degrees) at vertex B between segments A→B and B→C
-function computeAngleDeg(a, b, c) {
-  const v1 = [a[0] - b[0], a[1] - b[1]]
-  const v2 = [c[0] - b[0], c[1] - b[1]]
-  const dot = v1[0]*v2[0] + v1[1]*v2[1]
-  const mag = Math.sqrt((v1[0]**2+v1[1]**2) * (v2[0]**2+v2[1]**2))
-  if (mag === 0) return 180
-  return (Math.acos(Math.max(-1, Math.min(1, dot/mag))) * 180) / Math.PI
-}
-
-// Deduplicate points closer than ~threshDeg degrees (≈15m at ~0.000135°/m)
-function deduplicatePoints(pts, threshDeg = 0.000135) {
-  const out = []
-  for (const p of pts) {
-    const near = out.some(q => Math.abs(q.x - p.x) < threshDeg && Math.abs(q.y - p.y) < threshDeg)
-    if (!near) out.push(p)
-  }
-  return out
-}
-
-// Building polygon ISOM codes — extract corners instead of centroid
-const BUILDING_ISOM = new Set([521, 522, 527, 528])
-// Path/road LineString ISOM codes — extract direction-change vertices + intersections
-const PATH_ISOM = new Set([501, 502, 503, 504, 505, 506])
-// Sprint equivalents
-const BUILDING_ISSOM = new Set([521, 522, 529])
-const PATH_ISSOM = new Set([401, 402, 403, 404, 405])
-
-// Compute parametric intersection of segments P1-P2 and P3-P4.
-// Returns [lng, lat] if they cross, null otherwise.
-function segmentIntersect(p1, p2, p3, p4) {
-  const dx12 = p2[0] - p1[0], dy12 = p2[1] - p1[1]
-  const dx34 = p4[0] - p3[0], dy34 = p4[1] - p3[1]
-  const denom = dy34 * dx12 - dx34 * dy12
-  if (Math.abs(denom) < 1e-12) return null // parallel / collinear
-  const dx13 = p1[0] - p3[0], dy13 = p1[1] - p3[1]
-  const t = (dx34 * dy13 - dy34 * dx13) / denom
-  const u = (dx12 * dy13 - dy12 * dx13) / denom
-  if (t > 0 && t < 1 && u > 0 && u < 1) {
-    return [p1[0] + t * dx12, p1[1] + t * dy12]
-  }
-  return null
-}
-
-// Find geometric intersections between pairs of path LineStrings (carrefours).
-// Limited to maxFeatures to keep computation fast in the browser.
-function findPathIntersections(lines, isom, maxFeatures = 200) {
-  const pts = []
-  const n = Math.min(lines.length, maxFeatures)
-  for (let i = 0; i < n; i++) {
-    const a = lines[i]
-    for (let j = i + 1; j < n; j++) {
-      const b = lines[j]
-      for (let ai = 0; ai < a.length - 1; ai++) {
-        for (let bi = 0; bi < b.length - 1; bi++) {
-          const pt = segmentIntersect(a[ai], a[ai+1], b[bi], b[bi+1])
-          if (pt) pts.push({ x: pt[0], y: pt[1], isom, _intersection: true, attractiveness: 0.85 })
-        }
-      }
-    }
-  }
-  return pts
-}
-
-// Attractivité sémantique ISOM 2017 / ISSprOM 2019 par code symbole.
-// Source : backend/src/data/ocad_semantics.json (valeurs arrondies).
-// Transmis au backend dans candidate_points.attractiveness — le GA l'utilise
-// directement sans recharger ocad_semantics.json.
-const ISOM_ATT = {
-  // 1.0 — entités ponctuelles idéales IOF (rocher, dépression, butte…)
-  107: 1.0, 108: 1.0,            // tertre, butte rocheuse
-  109: 1.0, 110: 1.0, 111: 1.0, // dépression (grand/petit/trou)
-  118: 1.0, 119: 1.0,            // rocher isolé, groupe de rochers
-  112: 0.95, 103: 0.95,          // creux allongé, selle / col
-  105: 0.95, 101: 0.90,          // sommet colline, sommet de butte
-  // 0.8 — topographie secondaire, hydrographie ponctuelle
-  106: 0.80, 114: 0.80, 116: 0.80, 113: 0.75, // talus, ravin, excavation, terrasse
-  120: 0.80,                     // falaise / paroi
-  209: 0.80, 210: 0.75, 211: 0.70, // fontaine, coude de rivière, coude de ruisseau
-  201: 0.70, 202: 0.70,          // bord de lac, bord de marécage
-  212: 0.65,                     // extrémité de fossé
-  // 0.7 — réseau de chemins (intersections > endpoints > coudes)
-  401: 0.70, 402: 0.70, 403: 0.65, 404: 0.65, 405: 0.60, 406: 0.55,
-  529: 0.75,                     // carrefour de chemins pavés (sprint)
-  // 0.6 — lisières, angles de végétation
-  301: 0.60, 302: 0.60, 303: 0.60, 304: 0.55, 305: 0.55, 306: 0.55,
-  308: 0.65,                     // arbre remarquable (ISOM 2000)
-  // Vegetation ponctuels ISOM 2017
-  415: 0.75, 416: 0.90, 417: 0.85, // bouquet d'arbres, arbre remarquable, souche
-  // 0.5 — bâti, clôtures (sprint uniquement pratiquement)
-  501: 0.55, 502: 0.50, 516: 0.50, 521: 0.50, 522: 0.50,
-}
-
-function extractCandidatePoints(geojson, max = 600, sprintMode = false) {
-  const attractiveCodes = sprintMode ? ATTRACTIVE_ISSOM : ATTRACTIVE_ISOM
-  const buildingCodes = sprintMode ? BUILDING_ISSOM : BUILDING_ISOM
-  const pathCodes = sprintMode ? PATH_ISSOM : PATH_ISOM
-
-  const pts = []
-  const pathLines = [] // LineString coords collected for intersection computation
-
-  for (const f of geojson.features) {
-    const sym = f.properties?.sym
-    if (!sym) continue
-    const isom = sym > 10000 ? Math.floor(sym / 1000) : Math.floor(sym)
-    if (!attractiveCodes.has(isom)) continue
-    const geom = f.geometry
-    if (!geom) continue
-    const att = ISOM_ATT[isom] ?? 0.5
-
-    if (geom.type === 'Point') {
-      pts.push({ x: geom.coordinates[0], y: geom.coordinates[1], isom, attractiveness: att })
-
-    } else if (geom.type === 'Polygon' && buildingCodes.has(isom)) {
-      // Building corners — all polygon vertices
-      const ring = geom.coordinates[0]
-      for (let i = 0; i < ring.length - 1; i++) {
-        pts.push({ x: ring[i][0], y: ring[i][1], isom, attractiveness: att })
-      }
-
-    } else if (geom.type === 'LineString' && pathCodes.has(isom)) {
-      const coords = geom.coordinates
-      pathLines.push({ coords, isom })
-
-      // Direction-change vertices (sharp turn)
-      for (let i = 1; i < coords.length - 1; i++) {
-        const angle = computeAngleDeg(coords[i-1], coords[i], coords[i+1])
-        if (angle < 150) {
-          pts.push({ x: coords[i][0], y: coords[i][1], isom, attractiveness: att, description: 'Coude (11.1)' })
-        }
-      }
-      // Endpoints (potential T-junctions, dead-ends)
-      pts.push({ x: coords[0][0], y: coords[0][1], isom, attractiveness: att, description: 'Extrémité de chemin (7)' })
-      pts.push({ x: coords[coords.length-1][0], y: coords[coords.length-1][1], isom, attractiveness: att, description: 'Extrémité de chemin (7)' })
-
-    } else {
-      // Skip contour lines (101-105) only — their centroid is meaningless.
-      // Terrain forms (106-115: knolls, pits, cliffs) have meaningful centroids.
-      const CONTOUR_CODES = new Set([101, 102, 103, 104, 105])
-      if ((geom.type === 'LineString' || geom.type === 'MultiLineString') && CONTOUR_CODES.has(isom)) continue
-      const c = computeGeoCentroid(geom)
-      if (c) pts.push({ x: c[0], y: c[1], isom, attractiveness: att })
-    }
-  }
-
-  // Compute geometric intersections between path pairs (true carrefours)
-  // Intersections go first — highest-priority sprint controls
-  if (pathLines.length >= 2) {
-    const intersectionIsom = pathLines[0]?.isom || (sprintMode ? 401 : 501)
-    const lineCoords = pathLines.map(l => l.coords)
-    const crossings = findPathIntersections(lineCoords, intersectionIsom)
-    // Prepend so intersections survive the final slice(0, max)
-    pts.unshift(...crossings)
-    console.log(`[extractCandidatePoints] ${crossings.length} intersections géométriques trouvées sur ${pathLines.length} lignes`)
-  }
-
-  // Deduplicate (15m threshold) then shuffle non-intersection points
-  const intersections = pts.filter(p => p._intersection)
-  const rest = pts.filter(p => !p._intersection)
-  const dedupRest = deduplicatePoints(rest)
-  for (let i = dedupRest.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [dedupRest[i], dedupRest[j]] = [dedupRest[j], dedupRest[i]]
-  }
-  const dedupAll = deduplicatePoints([...intersections, ...dedupRest])
-  return dedupAll.slice(0, max)
-}
-
-const LINE_SEG_CODES = new Set([101, 102, 103, 201, 215, 305, 306, 501, 502, 503, 504, 505, 506, 507, 508, 516])
-
-// Lignes nord magnétique ISOM/ISSOM — même couleur bleue que les ruisseaux (301-303)
-// mais strictement droites et régulièrement espacées. Exclues de tout traitement feature.
-const NORTH_LINE_SYMS = new Set([601, 602, 603, 604, 605])
-
-// Retourne vrai si tous les points sont colinéaires (ligne parfaitement droite = nord magnétique)
-function isStrictlyLinear(coords) {
-  if (coords.length < 3) return false
-  const [p0, p1] = [coords[0], coords[1]]
-  const dx = p1[0] - p0[0], dy = p1[1] - p0[1]
-  const len2 = dx * dx + dy * dy
-  if (len2 === 0) return false
-  for (let i = 2; i < coords.length; i++) {
-    const t = ((coords[i][0] - p0[0]) * dx + (coords[i][1] - p0[1]) * dy) / len2
-    const d2 = (coords[i][0] - (p0[0] + t * dx)) ** 2 + (coords[i][1] - (p0[1] + t * dy)) ** 2
-    if (d2 > 1e-12) return false
-  }
-  return true
-}
-
-function isNorthLine(feature) {
-  const raw = feature.properties?.sym ?? 0
-  const code = raw > 10000 ? Math.floor(raw / 1000) : Math.floor(raw)
-  if (NORTH_LINE_SYMS.has(code)) return true
-  // Fallback géométrique : sym absent mais ligne parfaitement droite sur ≥3 points
-  if (!raw && feature.geometry?.type === 'LineString') {
-    return isStrictlyLinear(feature.geometry.coordinates)
-  }
-  return false
-}
-
-function filterOcadLineFeatures(geojson) {
-  const features = []
-  for (const f of geojson?.features ?? []) {
-    if (f.geometry?.type !== 'LineString') continue
-    if (isNorthLine(f)) continue
-    const sym = f.properties?.sym
-    if (!sym) continue
-    const isom = sym > 10000 ? Math.floor(sym / 1000) : Math.floor(sym)
-    if (LINE_SEG_CODES.has(isom)) features.push(f)
-  }
-  return features
 }
 
 const tools = [
@@ -588,6 +316,7 @@ function App() {
 
   // Leaflet map ref — used for viewport bbox when no OCAD loaded
   const mapRef = useRef(null)
+  const currentMapRef = useRef(null) // dernière carte OCAD ouverte (envois asynchrones)
 
   // Multi-circuit state
   const [circuits, setCircuits] = useState([])
@@ -605,9 +334,11 @@ function App() {
   const [forceMode, setForceMode] = useState('auto')
   const [detectedMode, setDetectedMode] = useState(null) // null | 'sprint' | 'forest'
   const [ocadMapId, setOcadMapId] = useState(null)   // mapId retourné par le tile service
+  const [mapIdV2, setMapIdV2] = useState(null)       // identifiant de la carte dans le registre v2
+  const [mapErrorV2, setMapErrorV2] = useState(null) // pourquoi le registre n'a pas pu lire la carte
+  const [mapReading, setMapReading] = useState(null) // norme détectée et sens de chaque symbole
   const [ocadBounds, setOcadBounds] = useState(null) // { southWest:[lat,lng], northEast:[lat,lng] }
   const [ocadScale, setOcadScale] = useState(null)   // échelle OCAD (ex: 4000 pour 1:4000)
-  const [segmentCacheId, setSegmentCacheId] = useState(null) // UUID retourné par preprocess-ocad
 
   // Diagnostic OCAD (Étapes 14a-14b)
   const [ocadInventory, setOcadInventory] = useState(null)    // InventoryResult
@@ -636,9 +367,54 @@ function App() {
 
   // ── Map loading ──────────────────────────────────────────────────────────────
 
+  // Envoie la carte au registre de symboles v2, puis charge sa lecture.
+  const registerMapV2 = async (data) => {
+    currentMapRef.current = data
+    // Une autre carte a pu être ouverte pendant l'envoi : ne pas écraser son état.
+    const isCurrent = () => currentMapRef.current === data
+    try {
+      const pkg = buildMapPackage({
+        ocadFile: data.rawOcad,
+        objectsGeoJson: data.rawObjectsGeoJson,
+        fileName: data.fileName,
+        sha256: data.fileHash,
+        parserVersion: OCAD_PARSER_VERSION,
+      })
+      const { map_id } = await uploadMapPackage(
+        new Blob([JSON.stringify(pkg)], { type: 'application/json' })
+      )
+      if (!isCurrent()) return
+      setMapIdV2(map_id)
+      const reading = await getMapReading(map_id)
+      if (isCurrent()) setMapReading(reading)
+    } catch (err) {
+      console.error('[v2] Lecture de la carte échouée :', err)
+      if (isCurrent()) setMapErrorV2(err.message)
+    }
+  }
+
+  const handleSelectSymbol = (symNum) => {
+    setSelectedSymNum(symNum)
+    setSelectedFeatureIndex(null)
+    setSelectedOcadObjectId(null)
+    const hl = resolveHighlightFeatures(ocadInventory, ocadData?.objectsGeoJson, symNum, null)
+    setHighlightGeoJson(hl.features.length > 0 ? hl : null)
+  }
+
+  const refreshMapReading = async () => {
+    try {
+      setMapReading(await getMapReading(mapIdV2))
+    } catch (err) {
+      setMapErrorV2(err.message)
+    }
+  }
+
   const handleOcadLoaded = (data) => {
     setOcadData(data)
     setOcadScale(data.scale ?? null)
+    setMapIdV2(null)
+    setMapErrorV2(null)
+    setMapReading(null)
     setError(null)
     setCircuits([])
     setActiveCircuitId(null)
@@ -681,6 +457,8 @@ function App() {
         .finally(() => setRenderLoading(false))
     }
 
+    registerMapV2(data)
+
     // Analyse OCAD côté backend (13c)
     if (data.geojson) {
       analyzeOcadGeojson(data.geojson)
@@ -718,28 +496,6 @@ function App() {
     // Courbes de niveau = signature ISOM forte (quasi-absentes en sprint)
     const mode = (contours > 10 || isomScore > isspromScore * 2) ? 'forest' : 'sprint'
     setDetectedMode(mode)
-  }, [ocadData])
-
-  // Pré-traitement OCAD → SegmentSpatialIndex backend (cache UUID)
-  useEffect(() => {
-    setSegmentCacheId(null)
-    if (!ocadData?.geojson) return
-    const lineFeatures = filterOcadLineFeatures(ocadData.geojson)
-    if (!lineFeatures.length) return
-    const bbox = ocadData.geojson.features?.length
-      ? (() => {
-          let minLat = 90, maxLat = -90
-          for (const f of ocadData.geojson.features) {
-            for (const coord of (f.geometry?.coordinates?.flat?.(3) ?? [])) {
-              if (Array.isArray(coord)) { minLat = Math.min(minLat, coord[1]); maxLat = Math.max(maxLat, coord[1]) }
-            }
-          }
-          return (minLat < maxLat) ? (minLat + maxLat) / 2 : 48.0
-        })()
-      : 48.0
-    preprocessOcad({ ocad_geojson_features: lineFeatures, center_lat: bbox })
-      .then(res => { if (res.data?.segment_cache_id) setSegmentCacheId(res.data.segment_cache_id) })
-      .catch(() => {}) // non bloquant — fallback sur ocad_geojson_features
   }, [ocadData])
 
   const handleError = (errMsg) => {
@@ -916,63 +672,38 @@ function App() {
       console.log('[AI Generate] bbox WGS84:', bbox)
       setLastBbox(bbox)
       const circuitParams = getCircuitParams(activeCircuit)
-      const startControl = activeCircuit.controls.find(c => c.type === 'start')
       const mapContext = ocadData?.geojson ? buildMapContext(ocadData.geojson) : null
       const isSprintCircuit = activeCircuit.type === 'sprint'
 
-      // OOB zones first — needed to filter candidates
-      const ocadOobZones = ocadData?.geojson ? extractOobZones(ocadData.geojson) : []
-      const oobZones = [...activeCircuit.forbiddenZones, ...ocadOobZones]
+      const mapInputs = await loadMapInputs({
+        hasOcadMap: !!ocadData, mapIdV2, mapErrorV2, circuitType: activeCircuit.type, getV1Inputs,
+      })
 
-      // Segments linéaires OCAD pour termes N/O/P (extraction domaine côté backend)
-      const ocadLineFeatures = ocadData?.geojson ? filterOcadLineFeatures(ocadData.geojson) : []
-
-      // Candidats OCAD si disponibles, sinon vide (OSM auto-enrichment côté serveur)
-      let candidatePoints = ocadData?.geojson
-        ? extractCandidatePoints(ocadData.geojson, 600, isSprintCircuit)
-        : []
-      if (ocadData?.geojson) {
-        const margin = 0.02
-        const beforeFilter = candidatePoints.length
-        candidatePoints = candidatePoints.filter(cp => {
-          // Exclude candidates outside bbox
-          if (cp.x < bbox.min_x - margin || cp.x > bbox.max_x + margin ||
-              cp.y < bbox.min_y - margin || cp.y > bbox.max_y + margin) return false
-          // Exclude candidates inside OOB zones (propriété privée, hors-limites)
-          if (oobZones.some(ring => pointInPolygon(cp.x, cp.y, ring))) return false
-          return true
-        })
-        console.log(`[AI Generate] Candidats: ${beforeFilter} → ${candidatePoints.length} après filtrage OOB (${oobZones.length} zones)`)
-      }
-
-      // Sprint avec peu de candidats : pré-charger OSM (le serveur le fait aussi si <50)
-      if (isSprintCircuit && candidatePoints.length < 30) {
+      // Sans carte OCAD, un sprint part des éléments OpenStreetMap (le serveur le fait aussi si <50)
+      let candidatePoints = []
+      const osmZones = []
+      if (!mapInputs && isSprintCircuit) {
         try {
-          const sprintRes = await getSprintCandidates(bbox)
-          const osmData = sprintRes.data
-          const osmCandidates = (osmData.candidates || []).filter(
-            cp => !oobZones.some(ring => pointInPolygon(cp.x, cp.y, ring))
+          const { data: osmData } = await getSprintCandidates(bbox)
+          candidatePoints = (osmData.candidates || []).filter(
+            cp => !(activeCircuit.forbiddenZones ?? []).some(ring => pointInPolygon(cp.x, cp.y, ring))
           )
-          candidatePoints = [...candidatePoints, ...osmCandidates]
-          // Les bâtiments OSM = OOB supplémentaires
-          for (const poly of (osmData.oob_polygons || [])) oobZones.push(poly)
-          console.log(`[AI Generate] Sprint OSM: ${osmData.candidates?.length} candidats OSM (${osmData.candidates?.length - osmCandidates.length} exclus OOB)`)
+          osmZones.push(...(osmData.oob_polygons || []))
         } catch (err) {
           console.warn('[AI Generate] Sprint OSM candidates failed (non bloquant):', err.message)
         }
       }
 
-      console.log(`[AI Generate] ${isSprintCircuit ? 'SPRINT' : 'FORET'} — ${candidatePoints.length} candidats, bbox:`, bbox)
+      console.log(`[AI Generate] ${isSprintCircuit ? 'SPRINT' : 'FORET'} — ${(mapInputs?.candidate_points ?? candidatePoints).length} candidats, bbox:`, bbox)
 
       const { forestParams, sprintParams } = buildGenerationParams({
         circuit: activeCircuit,
         circuitParams,
         bbox,
+        mapInputs,
         candidatePoints,
-        oobZones,
-        ocadLineFeatures,
+        osmZones,
         mapContext,
-        segmentCacheId,
         forceMode,
         detectedMode,
         ocadMapId,
@@ -1141,6 +872,17 @@ function App() {
     setIsGenerating(true)
     setProgressLabel('Complétion du circuit…')
     try {
+      const mapInputs = await loadMapInputs({
+        hasOcadMap: !!ocadData, mapIdV2, mapErrorV2, circuitType: activeCircuit.type, getV1Inputs,
+      })
+      const mapRequest = {
+        ...mapFields({ mapInputs, userZones: activeCircuit.forbiddenZones ?? [] }),
+        ...(ocadMapId && ocadBounds ? {
+          map_id: ocadMapId,
+          ocad_sw: ocadBounds.southWest,
+          ocad_ne: ocadBounds.northEast,
+        } : {}),
+      }
       let newControls
       if (isSprintCircuit) {
         const { data: { task_id: _tid } } = await generateSprint({
@@ -1148,41 +890,18 @@ function App() {
           ...circuitParams,
           target_controls: Math.ceil(missing * 1.5),
           existing_controls: activeCircuit.controls.map(c => ({ lat: c.lat, lng: c.lng, circuitName: 'current' })),
-          forbidden_zones_polygons: activeCircuit.forbiddenZones ?? [],
+          ...mapRequest,
           ...(forceMode !== 'auto' ? { force_mode: forceMode } : detectedMode ? { force_mode: detectedMode } : {}),
         })
         const _completionData = await _pollSprintStatus(_tid, setProgressLabel)
         newControls = _completionData?.controls ?? []
       } else {
-        const ocadOobZones = ocadData?.geojson ? extractOobZones(ocadData.geojson) : []
-        const oobZones = [...(activeCircuit.forbiddenZones ?? []), ...ocadOobZones]
-        let candidatePoints = ocadData?.geojson
-          ? extractCandidatePoints(ocadData.geojson, 600, false)
-          : []
-        if (ocadData?.geojson && bbox) {
-          const margin = 0.02
-          candidatePoints = candidatePoints.filter(cp =>
-            cp.x >= bbox.min_x - margin && cp.x <= bbox.max_x + margin &&
-            cp.y >= bbox.min_y - margin && cp.y <= bbox.max_y + margin &&
-            !oobZones.some(ring => pointInPolygon(cp.x, cp.y, ring))
-          )
-        }
-        const _completionLineFeatures = ocadData?.geojson
-          ? filterOcadLineFeatures(ocadData.geojson)
-          : []
         const res = await generateCircuit({
           bounding_box: bbox,
           ...circuitParams,
           target_controls: Math.ceil(missing * 1.5),
           required_controls: placed.map(c => ({ lat: c.lat, lng: c.lng })),
-          candidate_points: candidatePoints.slice(0, 600),
-          ...(segmentCacheId ? { segment_cache_id: segmentCacheId } : {}),
-          ocad_geojson_features: _completionLineFeatures,  // toujours envoyé — fallback si cache évincé
-          ...(ocadMapId && ocadBounds ? {
-            map_id: ocadMapId,
-            ocad_sw: ocadBounds.southWest,
-            ocad_ne: ocadBounds.northEast,
-          } : {}),
+          ...mapRequest,
           ...(forceMode !== 'auto' ? { force_mode: forceMode } : detectedMode ? { force_mode: detectedMode } : {}),
         })
         newControls = res.data?.circuits?.[0]?.controls ?? []
@@ -1210,7 +929,8 @@ function App() {
         }
       })
     } catch (err) {
-      console.error('[Complétion] Erreur:', err.message)
+      console.error('[Complétion] Erreur:', err)
+      setGenerationError(err.message || 'Erreur pendant la complétion du circuit')
     } finally {
       setIsGenerating(false)
     }
@@ -1479,7 +1199,7 @@ function App() {
                       </button>
                     )}
                     <button
-                      onClick={() => { setOcadData(null); setOcadScale(null); setCircuits([]); setActiveCircuitId(null); setImageData(null); setMapMode('osm'); setOcadInventory(null); setAuditFingerprint(null); setSelectedSymNum(null); setHighlightGeoJson(null) }}
+                      onClick={() => { setOcadData(null); setOcadScale(null); setMapIdV2(null); setMapErrorV2(null); setMapReading(null); currentMapRef.current = null; setCircuits([]); setActiveCircuitId(null); setImageData(null); setMapMode('osm'); setOcadInventory(null); setAuditFingerprint(null); setSelectedSymNum(null); setHighlightGeoJson(null) }}
                       className="text-xs text-gray-400 hover:text-red-400 transition-colors"
                     >
                       Fermer
@@ -1520,6 +1240,27 @@ function App() {
               {/* OCAD Analysis Panel (13c) */}
               {ocadAnalysis && <OcadAnalysisPanel analysis={ocadAnalysis} />}
 
+              {/* Lecture de la carte (2.7) — norme reconnue et sens donné à chaque symbole */}
+              {ocadData && (
+                <div className="bg-gray-700/50 p-4 rounded-xl border border-gray-700">
+                  <h2 className="text-sm font-semibold text-gray-200 mb-3">Lecture de la carte</h2>
+                  {mapErrorV2 ? (
+                    <p className="text-xs text-red-400">
+                      La carte n'a pas pu être lue : {mapErrorV2} La génération est bloquée tant que la carte n'est pas lue.
+                    </p>
+                  ) : mapReading ? (
+                    <MapReadingPanel
+                      mapId={mapIdV2}
+                      reading={mapReading}
+                      onReadingChanged={refreshMapReading}
+                      onSelectSymbol={handleSelectSymbol}
+                    />
+                  ) : (
+                    <p className="text-xs text-blue-400">Lecture en cours…</p>
+                  )}
+                </div>
+              )}
+
               {/* OCAD Diagnostic Panel (14a) — inventaire factuel symboles */}
               {ocadData && (
                 <OcadDiagPanel
@@ -1537,13 +1278,7 @@ function App() {
                   inventory={ocadInventory}
                   selectedSymNum={selectedSymNum}
                   selectedFeatureIndex={selectedFeatureIndex}
-                  onSelectSymbol={(symNum) => {
-                    setSelectedSymNum(symNum)
-                    setSelectedFeatureIndex(null)
-                    setSelectedOcadObjectId(null)
-                    const hl = resolveHighlightFeatures(ocadInventory, ocadData?.objectsGeoJson, symNum, null)
-                    setHighlightGeoJson(hl.features.length > 0 ? hl : null)
-                  }}
+                  onSelectSymbol={handleSelectSymbol}
                   onSelectFeature={(featIdx) => {
                     setSelectedFeatureIndex(featIdx)
                     // Résoudre l'id stable OCAD pour le stocker dans l'observation

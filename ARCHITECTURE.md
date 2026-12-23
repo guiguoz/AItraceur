@@ -174,9 +174,8 @@ DialogueLog → échanges traceur↔contrôleur + rapport C01–C16
 ## 5. Tile Service — Pipeline OCAD
 
 ```
-Upload .ocd  →  ocad-tiler parse  →  PNG pleine carte + GeoJSON vecteurs
-                     │
-                     ├── GeoJSON vecteurs (sym 709/527) → forbidden zones
+Upload .ocd  →  ocad-tiler parse  →  PNG pleine carte
+                     │        (zones interdites : registre de symboles v2, pas ce service)
                      └── PNG → normalisation histogramme → domaine MapAnt
                                     │
                                     ▼
@@ -198,7 +197,7 @@ CNN MobileNetV3-Small — fine-tuning ImageNet, 20 epochs Kaggle T4 GPU
 build_heatmap_cache(img, bbox, mpp)
     │  CnnPatchScorer (priorité) ou XGBoost V3 fallback (patch_scorer_v2.pkl AUC=0.807)
     │  Grille 40×40, source : OCAD PNG (priorité) ou MapAnt (fallback)
-    │  OOB mask : vecteurs OCAD sym 709/527 rasterisés (dilation 15m)
+    │  OOB mask : zones interdites du registre v2, sans les bâtiments
     ▼
 HeatmapCache passé au GA → lookups O(1) pendant l'évolution
 ```

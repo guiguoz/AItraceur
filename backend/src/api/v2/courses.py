@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from aitraceur.courses.assemble import Assembly, propose
 from aitraceur.courses.check import check_course, site_at
 from aitraceur.courses.constraints import Rulebook
 from aitraceur.courses.model import Course, CourseBrief, target_of
 from aitraceur.courses.polish import alternatives_at, best_legs_from, polish
+from aitraceur.learn.prefs import Choice, append_choice
 from aitraceur.legs.catalog import FINISH, START, LegCatalog, LegEntry
 from aitraceur.levels.ffco import Color, LevelSpec
 from aitraceur.levels.formats import Format
@@ -62,6 +63,19 @@ class CourseBody(BaseModel):
             required_ids=tuple(self.required), avoid_ids=tuple(self.avoid), max_cluster=self.max_cluster,
             max_crossings=self.max_crossings, n_proposals=self.n_proposals, seed=self.seed,
         )
+
+
+class ChoiceBody(BaseModel):
+    """Un geste du traceur ; sens de chaque `kind` : `aitraceur.learn.prefs.KINDS`."""
+
+    kind: Literal["adopted", "replaced", "leg_chosen", "checked"]
+    color: Color
+    format: Format
+    category: str | None = None
+    site_ids: list[str] = Field(min_length=2, max_length=100)
+    offered: list[list[str]] = Field(default_factory=list, max_length=20)
+    place: int | None = None
+    ok: bool | None = None
 
 
 class AlternativesBody(BaseModel):
@@ -178,6 +192,17 @@ def post_check(map_id: str, body: CheckBody) -> dict:
         }
 
     return course_store.start(map_id, work)
+
+
+@router.post("/choices")
+def post_choice(map_id: str, body: ChoiceBody) -> dict:
+    """Garde la trace d'un choix du traceur, sur ce serveur seulement."""
+    _check_map(map_id)
+    append_choice(storage.choices_file(), Choice(
+        body.kind, map_id, body.format, body.color, tuple(body.site_ids), tuple(map(tuple, body.offered)),
+        category=body.category, place=body.place, ok=body.ok,
+    ))
+    return {"saved": True}
 
 
 # ---------------------------------------------------------------------------

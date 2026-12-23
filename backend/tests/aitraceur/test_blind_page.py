@@ -1,0 +1,55 @@
+"""Comparaison à l'aveugle (étape 6.11) : la page ne dit rien, la clé dit tout."""
+
+import json
+import random
+
+import pytest
+from PIL import Image
+
+from tools.blind_page import build, tally
+
+BRIEFS = [{"name": "bois", "label": "Moyenne distance jaune", "package": "bois.json", "format": "md", "distance_km": [1.8, 2.2]}]
+OLD = [[2.000, 48.000], [2.004, 48.002], [2.000, 48.000]]
+NEW = [[2.000, 48.000], [2.005, 48.003], [2.000, 48.000]]
+
+
+@pytest.fixture
+def renders(tmp_path):
+    Image.new("RGB", (1000, 800), "white").save(tmp_path / "bois.png")
+    return {"bois.json": {"png": str(tmp_path / "bois.png"), "southWest": [47.995, 1.995], "northEast": [48.005, 2.010]}}
+
+
+def _build(renders, seeds=(0, 1, 2, 3)):
+    v2 = [{"name": "bois", "seed": s, "courses": [{"points": NEW}]} for s in seeds]
+    return build(BRIEFS, {"bois": {str(s): OLD for s in seeds}}, v2, renders, list(seeds), random.Random(0))
+
+
+def test_the_key_tells_where_the_new_engine_is(renders):
+    maps, shown, key = _build(renders)
+    assert len(maps) == 1 and len(shown) == len(key) == 4
+    assert sorted(k["v2"] for k in key) == ["A", "A", "B", "B"]
+    farther = max(p[side][1][0] for p in shown for side in "AB")        # le poste de NEW est plus à l'est
+    for pair, entry in zip(shown, key, strict=True):
+        assert pair[entry["v2"]][1][0] == farther
+        assert pair[{"A": "B", "B": "A"}[entry["v2"]]][1][0] < farther
+
+
+def test_the_page_gives_no_hint(renders):
+    _, shown, _ = _build(renders)
+    assert all(set(pair) == {"map", "text", "A", "B"} for pair in shown)
+    assert "v2" not in json.dumps(shown) and "seed" not in json.dumps(shown)
+
+
+def test_pairs_without_a_course_are_left_out(renders, capsys):
+    v2 = [{"name": "bois", "seed": 0, "courses": []}]
+    maps, shown, _ = build(BRIEFS, {"bois": {"0": OLD}}, v2, renders, [0], random.Random(0))
+    assert maps == shown == []
+    assert "laissée de côté" in capsys.readouterr().err
+
+
+def test_tally():
+    key = [{"n": 1, "v2": "A"}, {"n": 2, "v2": "B"}, {"n": 3, "v2": "A"}, {"n": 4, "v2": "A"}]
+    found = tally(key, "1A 2A 3Nac 4Aa")
+    assert (found["v2_wins"], found["chosen"], found["neither"]) == (2, 3, 1)
+    assert found["k7"] == pytest.approx(2 / 3) and found["neither_share"] == 0.25
+    assert found["motifs"] == {"amas de postes": 2, "jambes sans intérêt": 1}

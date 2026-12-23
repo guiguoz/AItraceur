@@ -4,8 +4,9 @@ import asyncio
 
 import pytest
 
+from aitraceur.learn.prefs import read_choices
 from aitraceur.legs import catalog as catalog_module
-from api.v2 import course_store, leg_store
+from api.v2 import course_store, leg_store, storage
 from tests.aitraceur.fixtures.maps import bois
 from tests.aitraceur.test_layers import add_object
 from tests.test_api_v2_terrain import _lnglat, _upload
@@ -141,3 +142,15 @@ async def test_clear_errors(client, map_id):
     assert lake["error"] == "Départ : on ne peut pas courir à cet endroit. Déplacez ce point."
     unknown = await _run(client, map_id, "courses", _brief(required=["rien"]), status="error")
     assert "rien" in unknown["error"]
+
+
+@pytest.mark.asyncio
+async def test_choices_are_kept(client, map_id):
+    body = {"kind": "leg_chosen", "color": "jaune", "format": "md", "site_ids": ["depart", "a"], "offered": [["depart", "b"]]}
+    for _ in range(2):
+        assert (await client.post(f"/api/v2/maps/{map_id}/choices", json=body)).status_code == 200
+    rows = read_choices(storage.choices_file())
+    assert len(rows) == 2
+    assert rows[0] | {"map_id": map_id, "fmt": "md", "color": "jaune", "site_ids": ["depart", "a"], "offered": [["depart", "b"]]} == rows[0]
+    assert rows[0]["engine"] and rows[0]["at"]
+    assert (await client.post(f"/api/v2/maps/{map_id}/choices", json={**body, "kind": "autre"})).status_code == 422

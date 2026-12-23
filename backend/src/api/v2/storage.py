@@ -13,6 +13,7 @@ Arborescence :
     fields/<clé>/                  # champs de temps des jambes, voir leg_store.py
   {DATA_DIR}/dtm/                  # dalles d'altitude de l'IGN, communes aux cartes, voir relief.py
   {DATA_DIR}/symbol_library.json   # corrections réutilisables, clé "nom|type"
+  {DATA_DIR}/prefs/events.jsonl    # choix du traceur dans le nouveau générateur (6.12)
   {DATA_DIR}/levels_overrides.json # réponses du traceur sur les niveaux, clé levels.param_key
 """
 
@@ -37,6 +38,10 @@ def map_dir(map_id: str) -> Path:
 
 def dtm_dir() -> Path:
     return _data_dir() / "dtm"
+
+
+def choices_file() -> Path:
+    return _data_dir() / "prefs" / "events.jsonl"
 
 
 def save_package(map_id: str, pkg_dict: dict) -> None:

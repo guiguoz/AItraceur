@@ -6,7 +6,7 @@ import LegCard from '../components/v2/LegCard.jsx'
 import {
   catalogTexts, courseRequest, drawnControls, editorControls, interestText, legTexts, missingText, parseCount, totalsTexts,
 } from '../services/courses.js'
-import { proposeCourses } from '../services/apiV2.js'
+import { noteChoice, proposeCourses } from '../services/apiV2.js'
 
 const text = (component, props) => renderToStaticMarkup(createElement(component, props)).replace(/<[^>]+>/g, '|').replaceAll('&#x27;', "'")
 
@@ -154,6 +154,15 @@ describe('calcul en tâche de fond', () => {
     await expect(proposeCourses('m', {}, { waitMs: 0 })).rejects.toThrow('hors de la carte')
     vi.stubGlobal('fetch', vi.fn(() => answer({ task_id: 't', status: 'processing' })))
     expect(await proposeCourses('m', {}, { waitMs: 0, isCurrent: () => false })).toBeNull()
+    vi.unstubAllGlobals()
+  })
+
+  it('ne gêne pas le traceur si un choix n’a pas pu être enregistré', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('serveur arrêté'))))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await noteChoice('m', { format: 'md', color: 'jaune' }, { kind: 'adopted', siteIds: ['depart', 'arrivee'] })
+    expect(warn).toHaveBeenCalledOnce()
+    warn.mockRestore()
     vi.unstubAllGlobals()
   })
 })

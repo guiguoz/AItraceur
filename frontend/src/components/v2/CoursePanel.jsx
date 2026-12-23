@@ -3,7 +3,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { alternativesAt, buildCatalog, checkCourse, nextLegs, proposeCourses } from '../../services/apiV2.js'
+import { alternativesAt, buildCatalog, checkCourse, nextLegs, noteChoice, proposeCourses } from '../../services/apiV2.js'
 import {
   catalogTexts, courseRequest, drawnControls, editorControls, missingText, parseCount, progressText, totalsTexts,
 } from '../../services/courses.js'
@@ -100,8 +100,11 @@ export default function CoursePanel({ mapId, revision, circuit, paces, onAdopt, 
   })
 
   const check = () => start(async (options) => {
-    const result = await checkCourse(mapId, request(), drawnControls(circuit), options)
-    if (result) setChecked({ ...result, ...result.totals })
+    const brief = request()
+    const result = await checkCourse(mapId, brief, drawnControls(circuit), options)
+    if (!result) return
+    setChecked({ ...result, ...result.totals })
+    noteChoice(mapId, brief, { kind: 'checked', siteIds: siteIds(result), ok: result.ok })
   })
 
   const quietly = (work) => work().catch((e) => setError(e.message))
@@ -163,20 +166,31 @@ export default function CoursePanel({ mapId, revision, circuit, paces, onAdopt, 
           onReplace={(place) => quietly(async () => {
             const current = found.result.courses[found.index]
             const { courses } = await alternativesAt(
-              mapId, found.result.catalog.catalog_id, found.brief, current.controls.map((c) => c.site_id), place)
+              mapId, found.result.catalog.catalog_id, found.brief, siteIds(current), place)
             if (!courses.length) { setError(`Aucun autre emplacement ne convient pour le poste ${place}.`); return }
             setError(null)
+            noteChoice(mapId, found.brief, { kind: 'replaced', siteIds: siteIds(courses[0]), offered: [siteIds(current)], place })
             const list = found.result.courses.map((c, i) => (i === found.index ? courses[0] : c))
             setFound({ ...found, result: { ...found.result, courses: list } })
             setLegIndex(place - 1)
           })}
-          onAdopt={() => onAdopt(editorControls(found.result.courses[found.index]))}
+          onAdopt={() => {
+            const chosen = found.result.courses[found.index]
+            const offered = found.result.courses.filter((c) => c !== chosen).map(siteIds)
+            noteChoice(mapId, found.brief, { kind: 'adopted', siteIds: siteIds(chosen), offered })
+            onAdopt(editorControls(chosen))
+          }}
         />
       )}
       {mode === 'step' && walk && (
         <Walk
           {...walk} legIndex={legIndex} onLook={setLegIndex}
-          onAdd={(leg) => quietly(() => walkFrom(walk, [...walk.placed, leg]))}
+          onAdd={(leg) => quietly(() => {
+            const from = walk.placed.at(-1)?.to.site_id ?? 'depart'
+            const offered = walk.options.filter((o) => o !== leg).map((o) => [from, o.to.site_id])
+            noteChoice(mapId, walk.brief, { kind: 'leg_chosen', siteIds: [from, leg.to.site_id], offered })
+            return walkFrom(walk, [...walk.placed, leg])
+          })}
           onBack={() => quietly(() => walkFrom(walk, walk.placed.slice(0, -1)))}
           onFinish={() => onAdopt(editorControls(walkedCourse({ ...walk, placed: [...walk.placed, walk.toFinish] })))}
         />
@@ -185,6 +199,8 @@ export default function CoursePanel({ mapId, revision, circuit, paces, onAdopt, 
     </div>
   )
 }
+
+const siteIds = (course) => course.controls.map((c) => c.site_id)
 
 /** Postes verrouillés, dans l'ordre où le circuit affiché les visite. */
 function orderedLocks({ result, index, locked }) {

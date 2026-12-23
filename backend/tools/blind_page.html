@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Quel circuit préférez-vous ?</title>
+<meta name="claude:search" content="Comparaison à l'aveugle de circuits de course d'orientation. Deux circuits A et B sur le même morceau de carte, côte à côte, que l'on agrandit ensemble ; on choisit le meilleur ou aucun des deux, puis on copie ses réponses.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1b1420);--ink:light-dark(#241a2b,#f3ecf6);--soft:light-dark(#6a5d72,#b9abc2);--line:light-dark(#d9cfdf,#46384f);--main:#8a2399;--card:light-dark(#fbf3e4,#2a2031)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Outfit,system-ui,sans-serif;display:flex;flex-direction:column;overflow-x:clip}
+header{background:var(--main);color:#fff;padding:12px 16px;display:flex;flex-wrap:wrap;gap:4px 20px;align-items:baseline}
+h1{font-size:22px;line-height:1.1;font-weight:600;margin:0}
+header p{margin:0}
+#count{margin-inline-start:auto}
+#maps{flex:1;min-height:340px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:8px}
+figure{margin:0;position:relative;overflow:hidden;border:2px solid var(--line);border-radius:8px;background:#fff;touch-action:none;cursor:grab}
+figure[data-on=true]{border-color:var(--main);box-shadow:0 0 0 3px var(--main)}
+figcaption{position:absolute;left:8px;top:8px;z-index:2;background:var(--main);color:#fff;font-weight:600;font-size:22px;line-height:40px;width:40px;text-align:center;border-radius:50%;pointer-events:none}
+.in{position:absolute;left:0;top:0;transform-origin:0 0}
+.in img,.in svg{position:absolute;left:0;top:0;display:block;max-width:none;-webkit-user-drag:none;user-select:none;pointer-events:none}
+footer{padding:4px 12px 14px;display:grid;gap:10px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:inherit;font-weight:500;min-height:44px;padding:8px 16px;border-radius:8px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button:focus-visible,label:focus-within{outline:3px solid #f0a020;outline-offset:2px}
+button[aria-pressed=true],button.go{background:var(--main);border-color:var(--main);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+label{display:inline-flex;gap:8px;align-items:center;min-height:44px;padding:0 12px 0 0}
+input{width:20px;height:20px;accent-color:var(--main)}
+.push{margin-inline-start:auto}
+small{color:var(--soft);font-size:14px}
+textarea{width:100%;font:16px/1.4 ui-monospace,monospace;padding:10px;border-radius:8px;border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
+@media(max-width:640px){#maps{grid-template-columns:minmax(0,1fr);min-height:640px}#count{margin-inline-start:0}}
+</style>
+</head>
+<body>
+<header><h1>Quel circuit préférez-vous ?</h1><p id="what"></p><p id="count"></p></header>
+<main id="maps">
+<figure id="fA"><figcaption>A</figcaption><div class="in"></div></figure>
+<figure id="fB"><figcaption>B</figcaption><div class="in"></div></figure>
+</main>
+<footer>
+<div class="row">
+<button id="cA">Le A</button><button id="cB">Le B</button><button id="cN">Aucun des deux n’est acceptable</button>
+<span class="row push"><button id="less" aria-label="Réduire la carte">−</button><button id="more" aria-label="Agrandir la carte">+</button><button id="all">Tout voir</button></span>
+</div>
+<div class="row" id="motifs"><small>Ce qui vous a gêné, si vous voulez :</small></div>
+<div class="row"><button id="prev">Précédent</button><button id="next" class="go">Suivant</button><button id="copy" class="push">Copier mes réponses</button></div>
+<small id="hint">Les deux cartes bougent ensemble : glissez pour vous déplacer, molette ou deux doigts pour agrandir. À la fin, copiez vos réponses et collez-les dans la conversation.</small>
+<textarea id="out" rows="3" readonly hidden aria-label="Mes réponses"></textarea>
+</footer>
+<script>
+{
+const D=/*DATA*/null, KEY='comparaison-circuits-1', $=id=>document.getElementById(id), INK='#a626b5'
+const S={at:0,ans:{}}
+try{Object.assign(S,JSON.parse(localStorage.getItem(KEY))||{})}catch{}
+const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}}
+let V={x:0,y:0,k:1}
+const side={A:$('fA'),B:$('fB')}
+
+D.motifs.forEach((m,i)=>{
+  const l=document.createElement('label'),c=document.createElement('input')
+  c.type='checkbox';c.id='m'+i;l.append(c,m);$('motifs').append(l)
+  c.onchange=()=>{const a=answer();a.m=D.motifs.map((_,j)=>j).filter(j=>$('m'+j).checked);keep()}
+})
+const answer=()=>S.ans[S.at]??={c:null,m:[]}
+
+// Triangle au départ, cercles numérotés, double cercle à l'arrivée ; les traits s'arrêtent au bord.
+function svg(p,r,[w,h]){
+  const q=r*1.15,cut=(a,b)=>{const d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d<2*q)return'';const u=[(b[0]-a[0])/d*q,(b[1]-a[1])/d*q]
+    return `<line x1="${a[0]+u[0]}" y1="${a[1]+u[1]}" x2="${b[0]-u[0]}" y2="${b[1]-u[1]}"/>`}
+  const n=p.length-1,[sx,sy]=p[0],t=r*1.2
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" fill="none" stroke="${INK}" stroke-width="${r/7}">`
+    +p.slice(1).map((b,i)=>cut(p[i],b)).join('')
+    +`<path d="M${sx} ${sy-t}L${sx+t*.87} ${sy+t/2}H${sx-t*.87}Z"/>`
+    +p.slice(1,n).map(([x,y])=>`<circle cx="${x}" cy="${y}" r="${r}"/>`).join('')
+    +`<circle cx="${p[n][0]}" cy="${p[n][1]}" r="${r*.75}"/><circle cx="${p[n][0]}" cy="${p[n][1]}" r="${r*1.1}"/>`
+    +`<g fill="${INK}" stroke="#fff" stroke-width="${r/4}" paint-order="stroke" font-family="Outfit,sans-serif" font-weight="600" font-size="${r*1.5}">`
+    +p.slice(1,n).map(([x,y],i)=>`<text x="${x+r}" y="${y-r*.8}">${i+1}</text>`).join('')+`</g></svg>`
+}
+function fit(){
+  const [w,h]=D.maps[D.pairs[S.at].map].size,f=side.A,k=Math.min(f.clientWidth/w,f.clientHeight/h)
+  V={k,x:(f.clientWidth-w*k)/2,y:(f.clientHeight-h*k)/2};move()
+}
+const move=()=>{for(const f of Object.values(side))f.querySelector('.in').style.transform=`translate(${V.x}px,${V.y}px) scale(${V.k})`}
+function zoom(f,cx,cy){const k=Math.min(6,Math.max(.1,V.k*f)),g=k/V.k;V={k,x:cx-(cx-V.x)*g,y:cy-(cy-V.y)*g};move()}
+const middle=f=>zoom(f,side.A.clientWidth/2,side.A.clientHeight/2)
+
+function show(){
+  const p=D.pairs[S.at],m=D.maps[p.map]
+  for(const s of 'AB'){const i=side[s].querySelector('.in');i.innerHTML=`<img alt="Carte avec le circuit ${s}" src="${m.image}" width="${m.size[0]}" height="${m.size[1]}">`+svg(p[s],m.circle,m.size)}
+  $('what').textContent=p.text
+  mark();fit()
+}
+function mark(){
+  const a=S.ans[S.at]||{c:null,m:[]}
+  for(const c of 'ABN')$('c'+c).setAttribute('aria-pressed',a.c===c)
+  for(const s of 'AB')side[s].dataset.on=a.c===s
+  D.motifs.forEach((_,i)=>{$('m'+i).checked=a.m.includes(i)})
+  const n=Object.values(S.ans).filter(x=>x.c).length
+  $('count').textContent=`Comparaison ${S.at+1} sur ${D.pairs.length}, ${n} réponse${n>1?'s':''}`
+  $('prev').disabled=!S.at;$('next').disabled=S.at===D.pairs.length-1;$('copy').className='push'+(n===D.pairs.length?' go':'')
+}
+const text=()=>D.pairs.map((_,i)=>S.ans[i]?.c?`${i+1}${S.ans[i].c}${S.ans[i].m.map(j=>'abcdef'[j]).join('')}`:'').filter(Boolean).join(' ')
+const go=d=>{S.at+=d;keep();show()}
+
+for(const c of 'ABN')$('c'+c).onclick=()=>{const a=answer();a.c=a.c===c?null:c;keep();mark()}
+$('prev').onclick=()=>go(-1);$('next').onclick=()=>go(1)
+$('more').onclick=()=>middle(1.5);$('less').onclick=()=>middle(1/1.5);$('all').onclick=fit
+$('copy').onclick=async()=>{const o=$('out');o.value=text()||'Aucune réponse pour l’instant.';o.hidden=false;o.select()
+  try{await navigator.clipboard.writeText(o.value);$('copy').textContent='Copié'}catch{$('copy').textContent='À copier ci-dessous'}
+  setTimeout(()=>{$('copy').textContent='Copier mes réponses'},2500)}
+for(const f of Object.values(side)){
+  const P=new Map(),at=e=>{const b=f.getBoundingClientRect();return[e.clientX-b.left,e.clientY-b.top]}
+  f.onpointerdown=e=>{f.setPointerCapture(e.pointerId);P.set(e.pointerId,at(e))}
+  f.onpointermove=e=>{
+    const old=P.get(e.pointerId);if(!old)return
+    const now=at(e),other=[...P].find(([id])=>id!==e.pointerId)?.[1]
+    if(other){const d=q=>Math.hypot(q[0]-other[0],q[1]-other[1]);zoom(d(now)/Math.max(1,d(old)),other[0],other[1])}
+    else{V.x+=now[0]-old[0];V.y+=now[1]-old[1];move()}
+    P.set(e.pointerId,now)}
+  f.onpointerup=f.onpointercancel=e=>P.delete(e.pointerId)
+  f.addEventListener('wheel',e=>{e.preventDefault();const[x,y]=at(e);zoom(Math.exp(-e.deltaY/400),x,y)},{passive:false})
+}
+S.at=Math.min(Math.max(0,S.at|0),D.pairs.length-1)
+const watch=new ResizeObserver(fit);show();watch.observe(side.A)
+}
+</script>
+</body>
+</html>

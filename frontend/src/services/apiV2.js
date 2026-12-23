@@ -166,3 +166,8 @@ export const nextLegs = (mapId, catalogId, brief, placed) =>
 /** « Un autre poste ici » : { courses }, où seul le poste `place` change. */
 export const alternativesAt = (mapId, catalogId, brief, siteIds, place) =>
   _post(`/api/v2/maps/${mapId}/catalogs/${catalogId}/alternatives`, { brief, site_ids: siteIds, place });
+
+/** Garde la trace d'un choix du traceur ({ kind, siteIds, offered, place, ok }). Ne gêne jamais l'écran. */
+export const noteChoice = (mapId, { format, color, category }, { kind, siteIds, ...rest }) =>
+  _post(`/api/v2/maps/${mapId}/choices`, { kind, format, color, category, site_ids: siteIds, ...rest })
+    .catch((e) => console.warn("Choix non enregistré :", e.message));

@@ -18,7 +18,7 @@ from aitraceur.routes.features import (
     catching_line,
     route_facts,
 )
-from aitraceur.routes.timefield import XY, TimeField, window_cell
+from aitraceur.routes.timefield import XY, Route, TimeField, window_cell
 
 LINE_CLASSES = ("L1", "L2", "L3")
 
@@ -64,36 +64,74 @@ class LegFacts:
 
 def analyze_leg(a_xy: XY, b_xy: XY, ctx: LegContext, *, guided: Collection[str] = ()) -> LegFacts:
     """Jambe entre deux places de coureur (`Site.stand_xy`). `guided` : classes de lignes à essayer."""
-    cfg = ctx.features.config
-    straight = math.dist(a_xy, b_xy)
-    found, from_b = _alternatives(PHYSICAL, a_xy, b_xy, ctx, ctx.routes)
-    routes = _facts(found, ctx)
-    guided_best: dict[str, RouteFacts | None] = {}
-    guided_ratio: dict[str, float | None] = {}
-    for key in guided:
-        variants = RouteSet((), math.inf)
-        if all(np.isfinite(ctx.cost[key][ctx.grid.cell_of(*p)]) for p in (a_xy, b_xy)):
-            variants, _ = _alternatives(key, a_xy, b_xy, ctx, replace(ctx.routes, eps=cfg.guided_eps))
-        kept = _facts(variants, ctx)
-        guided_best[key] = kept[0] if kept else None
-        guided_ratio[key] = kept[1].time_s / kept[0].time_s if len(kept) > 1 else None
+    return _describe(_search(a_xy, b_xy, ctx, guided), ctx)
 
+
+def analyze_both_ways(
+    a_xy: XY, b_xy: XY, ctx: LegContext, *, guided: Collection[str] = (),
+) -> tuple[LegFacts, LegFacts]:
+    """La jambe de A à B et celle de B à A : les mêmes itinéraires, cherchés une seule fois."""
+    found = _search(a_xy, b_xy, ctx, guided)
+    return _describe(found, ctx), _describe(found.reversed(), ctx)
+
+
+@dataclass(frozen=True)
+class _Found:
+    """Itinéraires d'une jambe, avant toute mesure."""
+
+    a_xy: XY
+    b_xy: XY
+    routes: RouteSet
+    guided: Mapping[str, RouteSet]
+    from_a: TimeField | None
+    from_b: TimeField | None
+
+    def reversed(self) -> _Found:
+        return _Found(
+            self.b_xy, self.a_xy, _turned(self.routes), {k: _turned(r) for k, r in self.guided.items()},
+            self.from_b, self.from_a,
+        )
+
+
+def _turned(found: RouteSet) -> RouteSet:
+    return RouteSet(tuple(Route(r.xy[::-1], r.time_s, r.length_m) for r in found.routes), found.best_time_s)
+
+
+def _search(a_xy: XY, b_xy: XY, ctx: LegContext, guided: Collection[str]) -> _Found:
+    found, from_a, from_b = _alternatives(PHYSICAL, a_xy, b_xy, ctx, ctx.routes)
+    variants = {}
+    for key in guided:
+        variants[key] = RouteSet((), math.inf)
+        if all(np.isfinite(ctx.cost[key][ctx.grid.cell_of(*p)]) for p in (a_xy, b_xy)):
+            wide = replace(ctx.routes, eps=ctx.features.config.guided_eps)
+            variants[key], _, _ = _alternatives(key, a_xy, b_xy, ctx, wide)
+    return _Found(a_xy, b_xy, found, variants, from_a, from_b)
+
+
+def _describe(found: _Found, ctx: LegContext) -> LegFacts:
+    cfg, b_xy = ctx.features.config, found.b_xy
+    straight = math.dist(found.a_xy, b_xy)
+    routes = _facts(found.routes, ctx)
+    guided = {key: _facts(variants, ctx) for key, variants in found.guided.items()}
     best = routes[0] if routes else None
     times = [r.time_s for r in routes]
     return LegFacts(
-        a_xy=a_xy, b_xy=b_xy, straight_m=straight, routes=routes,
+        a_xy=found.a_xy, b_xy=b_xy, straight_m=straight, routes=routes,
         n_choices=sum(t <= (1 + ctx.routes.choice_eps) * times[0] for t in times),
         spread=(times[1] - times[0]) / times[0] if len(times) > 1 else None,
         detour=best.length_m / straight if best and straight > 0 else None,
-        guided=guided_best, guided_alt_ratio=guided_ratio,
+        guided={key: kept[0] if kept else None for key, kept in guided.items()},
+        guided_alt_ratio={
+            key: kept[1].time_s / kept[0].time_s if len(kept) > 1 else None for key, kept in guided.items()
+        },
         attack={k: attack_point(best, k, ctx.features) if best else None for k in cfg.attack_obviousness},
         catching={
             cls: catching_line(b_xy, best.approach_bearing_deg, int(cls[1:]), ctx.features)
             if best and best.length_m > 0 else None
             for cls in LINE_CLASSES
         },
-        barrier_at_control=ctx.sprint and from_b is not None and _barrier(b_xy, from_b, ctx),
-        n_obstacles=_obstacles(a_xy, b_xy, ctx),
+        barrier_at_control=ctx.sprint and found.from_b is not None and _barrier(b_xy, found.from_b, ctx),
+        n_obstacles=_obstacles(found.a_xy, b_xy, ctx),
         multi_level=tuple(len(r.xy) > 1 and ctx.multi_level.intersects(LineString(r.xy)) for r in routes),
     )
 
@@ -103,17 +141,19 @@ def _facts(found: RouteSet, ctx: LegContext) -> tuple[RouteFacts, ...]:
     return tuple(sorted((route_facts(r, ctx.features) for r in found.routes), key=lambda r: r.time_s))
 
 
-def _alternatives(key: str, a_xy: XY, b_xy: XY, ctx: LegContext, config) -> tuple[RouteSet, TimeField | None]:
-    """Itinéraires dans une fenêtre autour de la jambe, agrandie tant qu'il n'y en a aucun, et le
-    champ de temps de B."""
+def _alternatives(
+    key: str, a_xy: XY, b_xy: XY, ctx: LegContext, config,
+) -> tuple[RouteSet, TimeField | None, TimeField | None]:
+    """Itinéraires dans une fenêtre autour de la jambe, agrandie tant qu'il n'y en a aucun, et les
+    champs de temps de A et de B."""
     if not ctx.connected(key, a_xy, b_xy):
-        return RouteSet((), math.inf), None
+        return RouteSet((), math.inf), None, None
     radius = radius_for(math.dist(a_xy, b_xy))
     while True:
         fa, fb = (ctx.fields.get(key, p, radius) for p in (a_xy, b_xy))
         found = route_alternatives(fa, fb, ctx.cost[key], config)
         if found.routes or math.isinf(radius):
-            return found, fb
+            return found, fa, fb
         radius = wider(radius)
 
 

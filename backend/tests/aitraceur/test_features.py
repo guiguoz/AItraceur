@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from aitraceur.routes.context import PHYSICAL, FieldStore, build_context, radius_for
-from aitraceur.routes.leg import analyze_leg
+from aitraceur.routes.leg import analyze_both_ways, analyze_leg
 from aitraceur.sites.extract import extract_sites
 from aitraceur.terrain.reach import compute_reachability
 from tests.aitraceur.fixtures.maps import bois, croix, place, village
@@ -215,3 +215,13 @@ def test_same_place(cross):
     facts = leg(cross, (100, 200), (100, 200))
     assert facts.routes[0].time_s == 0 and facts.detour is None
     assert replace(facts).attack_dist_m == {2: None, 3: None}
+
+
+def test_both_ways_at_once(forest):
+    """Chercher une fois pour les deux sens donne ce que donnent deux recherches."""
+    a, b = (30, 210), (350, 260)
+    for both, alone in zip(analyze_both_ways(a, b, forest, guided=GUIDED), (leg(forest, a, b), leg(forest, b, a))):
+        assert (both.a_xy, both.b_xy, both.n_choices) == (alone.a_xy, alone.b_xy, alone.n_choices)
+        assert [r.time_s for r in both.routes] == pytest.approx([r.time_s for r in alone.routes], rel=0.02)
+        assert both.routes[0].approach_bearing_deg == pytest.approx(alone.routes[0].approach_bearing_deg, abs=15)
+        assert both.attack_dist_m[3] == pytest.approx(alone.attack_dist_m[3], abs=10)

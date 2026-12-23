@@ -72,7 +72,7 @@ describe('LegReport', () => {
     expect(html).toContain('(+5 %)')
     expect(html).toContain('vainqueur D16 : 1,38 fois celui de H21 (11 courses)')
     expect(html).not.toContain('peu sûr')
-    expect(html).toContain('Montées non comptées')
+    expect(html).toContain('(11 courses). Montées non comptées')
     expect(html).toContain('sans ligne à suivre')
     expect(html).not.toContain('ligne discrète')       // légende : seulement ce qui est dessiné
     expect(html).not.toMatch(/conforme|bon |mauvais/i)

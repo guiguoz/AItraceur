@@ -39,7 +39,11 @@ class LegFacts:
     attack: Mapping[int, Support | None]       # par évidence maximale de l'élément d'attaque
     catching: Mapping[str, Support | None]     # par classe de ligne
     barrier_at_control: bool                   # ville : infranchissable collé au poste, qui commande l'approche
-    flags: tuple[str, ...]
+    multi_level: tuple[bool, ...]              # par itinéraire : passe par un pont, un tunnel…
+
+    @property
+    def flags(self) -> tuple[str, ...]:
+        return ("multi_niveaux",) if any(self.multi_level) else ()
 
     @property
     def attack_dist_m(self) -> dict[int, float | None]:
@@ -75,9 +79,6 @@ def analyze_leg(a_xy: XY, b_xy: XY, ctx: LegContext, *, guided: Collection[str] 
 
     best = routes[0] if routes else None
     times = [r.time_s for r in routes]
-    crosses = any(
-        len(r.xy) > 1 and ctx.multi_level.intersects(LineString(r.xy)) for r in routes
-    ) if not ctx.multi_level.is_empty else False
     return LegFacts(
         a_xy=a_xy, b_xy=b_xy, straight_m=straight, routes=routes,
         n_choices=sum(t <= (1 + ctx.routes.choice_eps) * times[0] for t in times),
@@ -91,7 +92,7 @@ def analyze_leg(a_xy: XY, b_xy: XY, ctx: LegContext, *, guided: Collection[str] 
             for cls in LINE_CLASSES
         },
         barrier_at_control=ctx.sprint and from_b is not None and _barrier(b_xy, from_b, ctx),
-        flags=("multi_niveaux",) if crosses else (),
+        multi_level=tuple(len(r.xy) > 1 and ctx.multi_level.intersects(LineString(r.xy)) for r in routes),
     )
 
 

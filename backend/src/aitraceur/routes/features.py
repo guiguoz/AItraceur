@@ -69,6 +69,10 @@ class RouteFacts:
         """Longueur parcourue le long d'une ligne de ces classes."""
         return float(self._share_m[np.isin(self.line_class, _ranks(classes))].sum())
 
+    def in_speed_m(self, classes: Collection[str]) -> float:
+        """Longueur parcourue sur un terrain de ces classes de vitesse (« V1 » à « V5 »)."""
+        return float(self._share_m[np.isin(self.speed_class, _ranks(classes))].sum())
+
     def offline_runs(self, classes: Collection[str], open_counts: bool) -> list[OfflineRun]:
         """Passages sans ligne de ces classes ni, si `open_counts`, terrain ouvert."""
         guided = np.isin(self.line_class, _ranks(classes))

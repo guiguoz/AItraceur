@@ -27,7 +27,7 @@ def site_verdict(site: Site, spec: LevelSpec, lines: LineIndex | None) -> SiteVe
     """Le site convient-il à ce niveau ? Sinon, la première règle qui le refuse, et sa source.
     `lines` ne sert qu'en forêt."""
     rules = _SPRINT_RULES if spec.fmt is Format.SPRINT else _FOREST_RULES
-    beside = rules is _FOREST_RULES and _beside_line(site, spec, lines)
+    beside = rules is _FOREST_RULES and beside_line(site, spec, lines)
     for name, check in rules:
         param = spec.param(name)
         if param.value is None or (beside and name in _WAIVED_BESIDE_LINE):
@@ -38,7 +38,7 @@ def site_verdict(site: Site, spec: LevelSpec, lines: LineIndex | None) -> SiteVe
     return _ALLOWED
 
 
-def _beside_line(site: Site, spec: LevelSpec, lines: LineIndex | None) -> bool:
+def beside_line(site: Site, spec: LevelSpec, lines: LineIndex | None) -> bool:
     """Objet isolé (arbre, rocher…) collé à une ligne que ce niveau sait suivre : elle y mène."""
     dist = spec.get("site_beside_line_m")
     return dist is not None and site.kind == "ponctuel" and lines.nearest(site.xy, spec.get("handrail_classes"), dist) is not None

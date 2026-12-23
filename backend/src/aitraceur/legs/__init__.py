@@ -1,1 +1,1 @@
-"""Interposte : temps, dénivelé, qualité de lecture, diversité. Phase 5."""
+"""Jambes : conformité à un niveau, intérêt, catalogue (phase 6)."""

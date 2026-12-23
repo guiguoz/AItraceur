@@ -97,7 +97,7 @@ def _area_edges(
         for ring in edges:
             xy = shapely.get_coordinates(ring)
             segments = shapely.linestrings(np.stack([xy[:-1], xy[1:]], axis=1))
-            near = shapely.intersects(segments, border)
+            near = shapely.intersects(border, segments)   # dans cet ordre, `prepare` sert
             for segment, cut in zip(segments, near):
                 parts = shapely.get_parts(segment.difference(border)) if cut else [segment]
                 for part in parts:

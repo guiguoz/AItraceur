@@ -12,12 +12,14 @@ import json
 import threading
 from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass
+from functools import lru_cache
 from pathlib import Path
 
 import aitraceur
 import shapely
 from aitraceur.mapmodel.package import MapPackage
 from aitraceur.sites.extract import extract_sites
+from aitraceur.sites.lines import LineIndex
 from aitraceur.sites.model import Site
 from aitraceur.symbols.classify import MapReading
 from aitraceur.terrain.layers import build_terrain
@@ -72,6 +74,17 @@ def terrain_data(map_id: str) -> TerrainData:
             old.unlink()
         _write(path, data)
         return data
+
+
+def line_index(map_id: str) -> LineIndex:
+    """Lignes à suivre de la carte. Gardées en mémoire : les relire prend quelques secondes."""
+    return _line_index(map_id, _key(map_id))
+
+
+@lru_cache(maxsize=2)
+def _line_index(map_id: str, key: str) -> LineIndex:
+    pkg, reading, _ = read_stored_map(map_id)
+    return LineIndex(pkg, reading, terrain_data(map_id).geoms["mapped"])
 
 
 # ---------------------------------------------------------------------------

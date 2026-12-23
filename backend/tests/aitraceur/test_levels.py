@@ -183,3 +183,12 @@ def test_sprint_refuses_look_alikes():
         assert _rules(world, (x, 8), (BLEU, JAUNE, ORANGE), SPRINT) == [
             "site_max_similar_nearby", "site_max_similar_nearby", None,
         ]
+
+
+def test_corners_of_one_house_are_not_look_alikes():
+    """Une petite maison isolée a quatre coins à moins de 30 m : la définition dit lequel."""
+    pkg = village()
+    add_object(pkg, 521000, "A", "Bâtiment", [[[20, 8], [32, 8], [32, 18], [20, 18], [20, 8]]])
+    world = _world(pkg)
+    assert only(world[0], 20, 8).n_similar == 3
+    assert _rules(world, (20, 8), (BLEU, JAUNE), SPRINT) == [None, None]

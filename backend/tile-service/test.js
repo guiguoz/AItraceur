@@ -196,6 +196,31 @@ try {
 }
 
 // ============================================================
+// Objets dont le symbole est d'un autre type (carte de Bayeux)
+// ============================================================
+section('Objets non dessinables');
+try {
+  const { dropUndrawable } = require('./drawable');
+  const file = {
+    symbols: [{ symNum: 1, type: 3 }, { symNum: 2, type: 2 }, { symNum: 3, type: 4 }, { symNum: 4, type: 1 }],
+    objects: [
+      { objType: 3, sym: 1 }, // surface avec symbole de surface
+      { objType: 3, sym: 2 }, // surface avec symbole de ligne : arrêtait tout le rendu
+      { objType: 5, sym: 3 }, // texte avec symbole de texte
+      { objType: 5, sym: 4 }, // texte avec symbole ponctuel : arrêtait tout le rendu
+      { objType: 2, sym: 2 }, // ligne
+      { objType: 3, sym: 9 }, // symbole absent : déjà ignoré par ocad2geojson
+    ],
+  };
+  const dropped = dropUndrawable(file);
+  const kept = file.objects.map(o => `${o.objType}/${o.sym}`).join(' ');
+  if (dropped === 2 && kept === '3/1 5/3 2/2 3/9') ok('2 objets retirés, les autres gardés');
+  else fail('Mauvais tri des objets', `${dropped} retirés, restent ${kept}`);
+} catch (e) {
+  fail('Impossible de charger drawable.js', e.message);
+}
+
+// ============================================================
 // Résumé (appelé après les tests async de sharp)
 // ============================================================
 function printSummary() {

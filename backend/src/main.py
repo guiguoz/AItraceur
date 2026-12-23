@@ -163,6 +163,11 @@ app.add_middleware(
 )
 
 # API v2 — cartes et symboles + pont v1 (enregistrement au niveau module pour les tests)
+# Le moteur v2 s'importe sous le nom « aitraceur » : backend/src doit être un dossier de
+# recherche, même quand le serveur est lancé par « uvicorn src.main:app » depuis backend/.
+_SRC_DIR = str(Path(__file__).resolve().parent)
+if _SRC_DIR not in sys.path:
+    sys.path.append(_SRC_DIR)
 from src.api.v2.maps import router as _maps_v2_router
 from src.api.v2.v1_bridge import router as _v1_bridge_router
 app.include_router(_maps_v2_router)

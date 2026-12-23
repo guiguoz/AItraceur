@@ -22,7 +22,7 @@ from shapely.geometry import LineString, MultiLineString, Point, Polygon, box
 from shapely.ops import linemerge
 
 from aitraceur.mapmodel.package import MapPackage
-from aitraceur.symbols.classify import SymbolReading
+from aitraceur.symbols.classify import MapReading, SymbolReading
 from aitraceur.symbols.roles import LineClass, Passability, SymbolSemantics
 from api.v2 import storage
 from api.v2.reading import read_stored_map
@@ -171,12 +171,16 @@ def get_v1_inputs(
             detail="La norme de la carte n'est pas reconnue : choisissez-la dans « Lecture de la carte ».",
         )
 
-    semantics = {
+    return build_v1_inputs(pkg, usable_semantics(reading), mode)
+
+
+def usable_semantics(reading: MapReading) -> dict[int, SymbolSemantics]:
+    """Sens des symboles que le moteur peut utiliser, par numéro de symbole."""
+    return {
         sym_num: r.semantics
         for sym_num, r in reading.readings.items()
         if r.semantics is not None and not _awaits_confirmation(r)
     }
-    return build_v1_inputs(pkg, semantics, mode)
 
 
 def _awaits_confirmation(reading: SymbolReading) -> bool:

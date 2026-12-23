@@ -160,15 +160,17 @@ GA génère circuit
 - **SQLite** par défaut (`aitraceur.db`) — pas besoin de Docker en dev
 - **`global_score`** est dans [0, 100] — diviser par 100 pour obtenir [0, 1]
 
-### extractCandidatePoints (App.jsx)
+### Carte OCAD → moteur v1 (registre de symboles, phase 2)
 
-Extrait les features OCAD comme candidats pour le KDTree ISOM Phase 2.
-- `ATTRACTIVE_ISOM` : ensemble des codes ISOM retenus (terrain forms 101-120, végétation 201-215, constructions 304-308/401-406, sentiers/chemins forêt 501-508/516/521-522)
-- **Contours 101-105** (LineString) : centroïde ignoré — points sur courbe de niveau sans signification CO
-- **Terrain forms 106-115** (knolls/pits, LineString fermée) : centroïde conservé
-- **PATH_ISOM 501-506** : extraction des vertices de changement de direction (> 15°, pas centroïde)
-- **Ruisseaux 301-303 absents** : endpoints de LineString = bords de carte + confusion avec lignes nord magnétiques (même couleur bleue)
-- `sym` parsing : `sym > 10000 ? Math.floor(sym/1000) : Math.floor(sym)` — gère formats 6-chiffres (`101000`) et 3-chiffres (`101`)
+- À l'ouverture d'un `.ocd`, le frontend envoie un paquet de carte (`services/mapPackage.js`) à
+  `POST /api/v2/maps`. Le panneau « Lecture de la carte » montre la norme reconnue et le sens donné à
+  chaque symbole ; le traceur peut corriger, et retenir la correction pour ses autres cartes.
+- Génération et complétion demandent `GET /api/v2/maps/{id}/v1-inputs?mode=sprint|forest`
+  (`backend/src/api/v2/v1_bridge.py`) : zones interdites, bâtiments, lignes, candidats.
+- Carte non lue ou norme non reconnue → message au traceur, jamais de génération sans zones.
+- `stratifiedSample` (`services/generationParams.js`) garde 600 candidats, répartis par secteur et par type.
+- `building_polygons` est à part : intérieur interdit, coins et murs utilisables comme postes.
+- Aucun numéro de symbole en dur hors de `backend/src/aitraceur/symbols/` (tests d'architecture).
 
 ### Complétion de circuit + intercalation (App.jsx)
 

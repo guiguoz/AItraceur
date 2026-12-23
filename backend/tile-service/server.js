@@ -9,6 +9,7 @@ const { renderSvg } = require('ocad2tiles')
 const { XMLSerializer } = require('xmldom')
 const sharp = require('sharp')
 const { chooseResolution } = require('./resolution')
+const { dropUndrawable } = require('./drawable')
 const proj4 = require('proj4')
 
 // Kûti : EPSG:3301 (Estonie) — proj4 ne connaît que les zones UTM WGS84
@@ -35,6 +36,8 @@ app.post('/upload', upload.single('file'), async (req, res) => {
 
     console.log(`[render] Reading OCAD file ${mapId}...`)
     const ocadFile = await readOcad(ocdPath)
+    const dropped = dropUndrawable(ocadFile)
+    if (dropped > 0) console.warn(`[render] ${dropped} objet(s) ignoré(s) : symbole d'un autre type`)
     const tiler = new OcadTiler(ocadFile)
     const crs = ocadFile.getCrs()
 

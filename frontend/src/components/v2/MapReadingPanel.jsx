@@ -52,7 +52,7 @@ export default function MapReadingPanel({ mapId, reading, onReadingChanged, onSe
   const { detection, symbols } = reading;
   const toConfirm = countSymbolsToConfirm(symbols);
   const objectsToConfirm = filterSymbols(symbols, true).reduce((n, s) => n + s.n_objects, 0);
-  const filteredSymbols = filterSymbols(symbols, showOnlyPending);
+  const filteredSymbols = filterSymbols(symbols, showOnlyPending).filter((s) => s.n_objects > 0);
 
   async function handleForceStandard(std) {
     setLoading(true);
@@ -108,7 +108,7 @@ export default function MapReadingPanel({ mapId, reading, onReadingChanged, onSe
         </div>
         <button
           onClick={() => setShowStandardPicker(!showStandardPicker)}
-          style={{ marginTop: 6, fontSize: "0.8em" }}
+          style={{ marginTop: 6, fontSize: "0.8em", border: "1px solid #999", borderRadius: 4, padding: "2px 8px" }}
         >
           Ce n'est pas la bonne norme
         </button>
@@ -169,70 +169,50 @@ export default function MapReadingPanel({ mapId, reading, onReadingChanged, onSe
         Retenir mes corrections pour mes autres cartes
       </label>
 
-      {/* Tableau des symboles */}
-      <div style={{ maxHeight: 360, overflow: "auto" }}>
-      <table style={{ width: "100%", fontSize: "0.75em", borderCollapse: "collapse" }}>
-        <thead>
-          <tr style={{ background: "#f0f0f0" }}>
-            <th style={TH}>Code</th>
-            <th style={TH}>Nom</th>
-            <th style={TH}>Objets</th>
-            <th style={TH}>Compris comme</th>
-            <th style={TH}>Statut</th>
-            <th style={TH}>Corriger</th>
-          </tr>
-        </thead>
-        <tbody>
-          {filteredSymbols.map((sym) => {
-            const st = STATUS_LABEL[sym.status] ?? { label: sym.status, color: "#888" };
-            const role = sym.family
-              ? `${sym.family}${sym.passability ? ` / ${sym.passability}` : ""}`
-              : "—";
-            return (
-              <tr
-                key={sym.sym_num}
-                title={sym.note}
-                onClick={() => onSelectSymbol?.(sym.sym_num)}
-                style={{ cursor: "pointer" }}
-              >
-                <td style={TD}>{sym.code}</td>
-                <td style={TD}>{sym.name}</td>
-                <td style={{ ...TD, textAlign: "right" }}>{sym.n_objects}</td>
-                <td style={TD}>{role}</td>
-                <td style={{ ...TD, color: st.color, fontWeight: "bold" }}>{st.label}</td>
-                <td style={TD} onClick={(e) => e.stopPropagation()}>
-                  {sym.status !== "ignore" && (
-                    <select
-                      value={sym.role ?? ""}
-                      onChange={(e) => handleOverride(sym.sym_num, e.target.value || null)}
-                      disabled={loading}
-                      style={{ fontSize: "0.9em", maxWidth: 130 }}
-                    >
-                      <option value="">— aucune correction —</option>
-                      {ROLE_MODELS.map((r) => (
-                        <option key={r} value={r}>{r}</option>
-                      ))}
-                    </select>
-                  )}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      </div>
+      {/* Symboles utilisés par la carte — sur deux lignes, le panneau est étroit */}
+      <ul style={{ maxHeight: 360, overflowY: "auto", listStyle: "none", margin: 0, padding: 0, fontSize: "0.8em" }}>
+        {filteredSymbols.map((sym) => {
+          const st = STATUS_LABEL[sym.status] ?? { label: sym.status, color: "#888" };
+          return (
+            <li
+              key={sym.sym_num}
+              title={sym.note}
+              onClick={() => onSelectSymbol?.(sym.sym_num)}
+              style={{ cursor: "pointer", padding: "5px 2px", borderBottom: "1px solid #eee" }}
+            >
+              <div>
+                <strong>{sym.code}</strong> {sym.name || "(sans nom)"}{" "}
+                <span style={{ color: "#777" }}>× {sym.n_objects}</span>
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 6 }}>
+                <span>{describeRole(sym)}</span>
+                <span style={{ color: st.color, fontWeight: "bold" }}>{st.label}</span>
+              </div>
+              {sym.status !== "ignore" && (
+                <select
+                  aria-label={`Corriger ${sym.code}`}
+                  value={sym.role ?? ""}
+                  onClick={(e) => e.stopPropagation()}
+                  onChange={(e) => handleOverride(sym.sym_num, e.target.value || null)}
+                  disabled={loading}
+                  style={{ width: "100%", marginTop: 3, background: "#fff", border: "1px solid #ccc", borderRadius: 3 }}
+                >
+                  <option value="">Corriger…</option>
+                  {ROLE_MODELS.map((r) => (
+                    <option key={r} value={r}>{r.replaceAll("_", " ")}</option>
+                  ))}
+                </select>
+              )}
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
 
-const TH = {
-  padding: "3px 6px",
-  textAlign: "left",
-  borderBottom: "1px solid #ccc",
-  whiteSpace: "nowrap",
-};
-const TD = {
-  padding: "2px 6px",
-  borderBottom: "1px solid #eee",
-  verticalAlign: "middle",
-};
+/** « Compris comme » : famille et passage, en clair. */
+function describeRole(sym) {
+  if (!sym.family) return "non compris";
+  return [sym.family, sym.passability].filter(Boolean).join(", ").replaceAll("_", " ");
+}

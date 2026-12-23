@@ -56,7 +56,7 @@
 - **Pipeline OCAD natif** : le fichier `.ocd` uploadé alimente directement l'IA — zones interdites extraites des vecteurs (sym 709/527 ISSprOM/ISOM), image rasterisée normalisée vers la distribution MapAnt d'entraînement
 - **HeatmapCache** : grille de scores V2 précomputée (O(1) lookups GA), Smart Seeding population initiale — source : OCAD tile service (priorité) ou MapAnt (fallback forêt/LD)
 - **Forbidden mask vectoriel** : polygones OOB extraits directement depuis les symboles OCAD (100 % fiable) ; requête Overpass bâtiments skippée → gain ~50s
-- **Ancrage vectoriel ISOM Phase 2** : postes ancrés sur les features OCAD réelles via `scipy.spatial.KDTree` (O(log N)) — pénalité si poste trop loin (rayon 40 m sprint / 80 m forêt), attractivité sémantique `ISOM_ATT` transmise depuis le frontend (`extractCandidatePoints` : contours 101-105 ignorés, chemins forêt 503-508 inclus avec extraction des vertices de changement de direction, ruisseaux 301-303 exclus pour éviter la confusion avec les lignes nord magnétiques)
+- **Ancrage vectoriel ISOM Phase 2** : postes ancrés sur les features OCAD réelles via `scipy.spatial.KDTree` (O(log N)) — pénalité si poste trop loin (rayon 40 m sprint / 80 m forêt), attractivité fournie par le registre de symboles (`backend/src/api/v2/v1_bridge.py`)
 - **Contrôleur IOF/FFCO** : validation automatique des règles (dog-legs, jambes C01–C16, TD1-5/PD1-5)
 - **Boucle traceur ↔ contrôleur** : dialogue IA avec corrections automatiques (jusqu'à 5 itérations)
 - **FFCORulesEngine** : source de vérité unique pour les seuils FFCO/IOF — distances, TD, temps gagnants par catégorie exposés via `GET /api/v1/categories` ; seuils injectés dans le GA (remplace les constantes hardcodées)
@@ -232,14 +232,14 @@ Copier dans `backend/data/models/` puis redémarrer uvicorn — `CnnPatchScorer`
 
 À l'appel de `/generate-sprint` **et `/generate-circuit`** (forêt/LD/MD), le backend :
 1. **Si `.ocd` uploadé (`map_id` fourni)** :
-   - Extrait les zones OOB depuis les vecteurs OCAD (sym 709/527) → `forbidden_mask` fiable à 100%
+   - Reçoit du registre de symboles les zones interdites et les bâtiments (`zones_source: "registry"`)
    - Récupère le PNG pleine-carte rendu par le tile service
    - Normalise les couleurs OCAD → distribution MapAnt (`style_normalizer.py`)
 2. **Sinon** : récupère l'image MapAnt (`_fetch_mapant_bbox_image`)
 3. Précompute une grille de scores CNN (`build_heatmap_cache`) — `CnnPatchScorer` si `.onnx` présent, XGBoost sinon
 4. Passe le `HeatmapCache` à l'algorithme génétique → lookups O(1)
 
-> Le frontend transmet `candidate_points` (jusqu'à 600, filtrés bbox + OOB) et les paramètres OCAD dans **toutes** les requêtes de génération, y compris la complétion de circuit (`handleCompleteCircuit`).
+> Le frontend transmet `candidate_points` (600 au plus, répartis par secteur et par type) et les paramètres OCAD dans **toutes** les requêtes de génération, y compris la complétion de circuit (`handleCompleteCircuit`).
 
 ### 5. XGBoost V3 (fallback)
 

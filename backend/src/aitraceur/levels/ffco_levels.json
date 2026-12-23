@@ -98,7 +98,7 @@
         "site_max_obviousness":           { "value": 2, "source": "MF_T1" },
         "site_on_line":                   { "value": "L1", "source": "MF_T1" },
         "site_max_dist_to_line_m":        { "value": 0, "source": "MF_T1" },
-        "site_beside_line_m":             { "value": null, "source": "plan" },
+        "site_beside_line_m":             { "value": 5, "source": "traceur, 2026-12-23" },
         "handrail_classes":               { "value": ["L1"], "source": "TAP_LIGNES1" },
         "open_counts_as_handrail":        { "value": true, "source": "TAP_OUVERT" },
         "max_offline_m":                  { "value": 0, "source": "TAP_RAIL" },
@@ -109,14 +109,14 @@
         "catching_max_m":                 { "value": null, "source": "plan" },
         "catching_absent_min_share":      { "value": null, "source": "plan" },
         "route_choice":                   { "value": "aucun", "source": "MF_T1" },
-        "single_route_min_extra":         { "value": 0.5, "source": "plan" },
+        "single_route_min_extra":         { "value": 0.5, "source": "traceur, 2026-12-23" },
         "hard_choice_min_share":          { "value": null, "source": "plan" },
         "max_midleg_line_changes_course": { "value": 2, "source": "MF_T3" },
-        "max_unmarked_turns_leg":         { "value": 1, "source": "plan" },
+        "max_unmarked_turns_leg":         { "value": 1, "source": "traceur, 2026-12-23" },
         "handrail_fastest_forbidden":     { "value": false, "source": "TAP_RAIL" },
-        "speed_classes_allowed":          { "value": ["V1", "V2"], "source": "plan" },
+        "speed_classes_allowed":          { "value": ["V1", "V2"], "source": "traceur, 2026-12-23" },
         "max_time_min":                   { "value": 30, "source": "RTS_AGES" },
-        "pace_factor":                    { "value": 2.5, "source": "plan" }
+        "pace_factor":                    { "value": 2.5, "source": "traceur, 2026-12-23" }
       }
     },
     "bleu": {
@@ -124,16 +124,16 @@
       "params": {
         "site_max_obviousness":           { "value": 3, "source": "MF_BLEU" },
         "site_on_line":                   { "value": null, "source": "plan" },
-        "site_max_dist_to_line_m":        { "value": 30, "source": "plan" },
-        "site_beside_line_m":             { "value": null, "source": "plan" },
+        "site_max_dist_to_line_m":        { "value": 30, "source": "traceur, 2026-12-23" },
+        "site_beside_line_m":             { "value": 5, "source": "traceur, 2026-12-23" },
         "handrail_classes":               { "value": ["L1", "L2", "L3"], "source": "TAP_LIGNES2" },
         "open_counts_as_handrail":        { "value": true, "source": "TAP_OUVERT" },
         "max_offline_m":                  { "value": 100, "source": "TAP_SAUT" },
         "max_offline_open_m":             { "value": 200, "source": "MF_T6_T7" },
-        "attack_max_m":                   { "value": 50, "source": "plan" },
+        "attack_max_m":                   { "value": 50, "source": "traceur, 2026-12-23" },
         "attack_max_obviousness":         { "value": 2, "source": "plan" },
         "catching_rule":                  { "value": "exigée", "source": "MF_T4" },
-        "catching_max_m":                 { "value": 50, "source": "plan" },
+        "catching_max_m":                 { "value": 50, "source": "traceur, 2026-12-23" },
         "catching_absent_min_share":      { "value": null, "source": "plan" },
         "route_choice":                   { "value": "sur lignes", "source": "MF_T4" },
         "single_route_min_extra":         { "value": null, "source": "plan" },
@@ -141,9 +141,9 @@
         "max_midleg_line_changes_course": { "value": null, "source": "plan" },
         "max_unmarked_turns_leg":         { "value": null, "source": "plan" },
         "handrail_fastest_forbidden":     { "value": false, "source": "plan" },
-        "speed_classes_allowed":          { "value": ["V1", "V2"], "source": "plan" },
+        "speed_classes_allowed":          { "value": ["V1", "V2"], "source": "traceur, 2026-12-23" },
         "max_time_min":                   { "value": 40, "source": "RTS_AGES" },
-        "pace_factor":                    { "value": 2.2, "source": "plan" }
+        "pace_factor":                    { "value": 2.2, "source": "traceur, 2026-12-23" }
       }
     },
     "jaune": {
@@ -157,10 +157,10 @@
         "open_counts_as_handrail":        { "value": true, "source": "MF_JAUNE" },
         "max_offline_m":                  { "value": null, "source": "plan" },
         "max_offline_open_m":             { "value": null, "source": "plan" },
-        "attack_max_m":                   { "value": 150, "source": "plan" },
+        "attack_max_m":                   { "value": 150, "source": "traceur, 2026-12-23" },
         "attack_max_obviousness":         { "value": 2, "source": "plan" },
         "catching_rule":                  { "value": "exigée", "source": "MF_T8" },
-        "catching_max_m":                 { "value": 100, "source": "plan" },
+        "catching_max_m":                 { "value": 100, "source": "traceur, 2026-12-23" },
         "catching_absent_min_share":      { "value": null, "source": "plan" },
         "route_choice":                   { "value": "simple", "source": "MF_T8" },
         "single_route_min_extra":         { "value": null, "source": "plan" },
@@ -168,9 +168,9 @@
         "max_midleg_line_changes_course": { "value": null, "source": "plan" },
         "max_unmarked_turns_leg":         { "value": null, "source": "plan" },
         "handrail_fastest_forbidden":     { "value": false, "source": "plan" },
-        "speed_classes_allowed":          { "value": ["V1", "V2", "V3"], "source": "plan" },
+        "speed_classes_allowed":          { "value": ["V1", "V2", "V3"], "source": "traceur, 2026-12-23" },
         "max_time_min":                   { "value": 60, "source": "RTS_AGES" },
-        "pace_factor":                    { "value": 1.9, "source": "plan" }
+        "pace_factor":                    { "value": 1.9, "source": "traceur, 2026-12-23" }
       }
     },
     "orange": {
@@ -187,7 +187,7 @@
         "attack_max_m":                   { "value": 200, "source": "MF_ORANGE" },
         "attack_max_obviousness":         { "value": 3, "source": "plan" },
         "catching_rule":                  { "value": "exigée", "source": "MF_ORANGE" },
-        "catching_max_m":                 { "value": 150, "source": "plan" },
+        "catching_max_m":                 { "value": 150, "source": "traceur, 2026-12-23" },
         "catching_absent_min_share":      { "value": null, "source": "plan" },
         "route_choice":                   { "value": "libre", "source": "MF_CHOIX" },
         "single_route_min_extra":         { "value": null, "source": "plan" },
@@ -195,9 +195,9 @@
         "max_midleg_line_changes_course": { "value": null, "source": "plan" },
         "max_unmarked_turns_leg":         { "value": null, "source": "plan" },
         "handrail_fastest_forbidden":     { "value": false, "source": "plan" },
-        "speed_classes_allowed":          { "value": ["V1", "V2", "V3"], "source": "plan" },
+        "speed_classes_allowed":          { "value": ["V1", "V2", "V3"], "source": "traceur, 2026-12-23" },
         "max_time_min":                   { "value": 80, "source": "RTS_AGES" },
-        "pace_factor":                    { "value": 1.5, "source": "plan" }
+        "pace_factor":                    { "value": 1.5, "source": "traceur, 2026-12-23" }
       }
     },
     "violet": {
@@ -215,16 +215,16 @@
         "attack_max_obviousness":         { "value": null, "source": "plan" },
         "catching_rule":                  { "value": "absente", "source": "MF_VIOLET" },
         "catching_max_m":                 { "value": null, "source": "plan" },
-        "catching_absent_min_share":      { "value": 0.333, "source": "plan" },
+        "catching_absent_min_share":      { "value": 0.333, "source": "traceur, 2026-12-23" },
         "route_choice":                   { "value": "libre", "source": "MF_VIOLET" },
         "single_route_min_extra":         { "value": null, "source": "plan" },
         "hard_choice_min_share":          { "value": null, "source": "plan" },
         "max_midleg_line_changes_course": { "value": null, "source": "plan" },
         "max_unmarked_turns_leg":         { "value": null, "source": "plan" },
         "handrail_fastest_forbidden":     { "value": true, "source": "TP_ADULTES" },
-        "speed_classes_allowed":          { "value": ["V1", "V2", "V3", "V4"], "source": "plan" },
+        "speed_classes_allowed":          { "value": ["V1", "V2", "V3", "V4"], "source": "traceur, 2026-12-23" },
         "max_time_min":                   { "value": null, "source": "plan" },
-        "pace_factor":                    { "value": 1.25, "source": "plan" }
+        "pace_factor":                    { "value": 1.25, "source": "traceur, 2026-12-23" }
       }
     },
     "noir": {
@@ -249,9 +249,9 @@
         "max_midleg_line_changes_course": { "value": null, "source": "plan" },
         "max_unmarked_turns_leg":         { "value": null, "source": "plan" },
         "handrail_fastest_forbidden":     { "value": true, "source": "TP_ADULTES" },
-        "speed_classes_allowed":          { "value": ["V1", "V2", "V3", "V4", "V5"], "source": "plan" },
+        "speed_classes_allowed":          { "value": ["V1", "V2", "V3", "V4", "V5"], "source": "traceur, 2026-12-23" },
         "max_time_min":                   { "value": null, "source": "plan" },
-        "pace_factor":                    { "value": 1.0, "source": "plan" }
+        "pace_factor":                    { "value": 1.0, "source": "traceur, 2026-12-23" }
       }
     }
   },
@@ -261,11 +261,11 @@
       "difficulty_fr": "facile", "codes": ["S1"],
       "params": {
         "max_turns_leg":           { "value": 3, "source": "MF_S1_ANGLES" },
-        "turn_angle_deg":          { "value": 45, "source": "plan" },
+        "turn_angle_deg":          { "value": 45, "source": "traceur, 2026-12-23" },
         "barrier_at_control":      { "value": "interdit", "source": "MF_S1_POSTE" },
         "barrier_on_route":        { "value": "à éviter", "source": "MF_S1_INTERDIT" },
         "site_max_obviousness":    { "value": 4, "source": "MF_S" },
-        "site_max_similar_nearby": { "value": 2, "source": "plan" },
+        "site_max_similar_nearby": { "value": 2, "source": "traceur, 2026-12-23" },
         "route_choice":            { "value": "simple", "source": "MF_S1_CHOIX" },
         "multi_level":             { "value": "interdit", "source": "plan" },
         "pace_factor":             { "value": 2.0, "source": "plan" }
@@ -275,11 +275,11 @@
       "difficulty_fr": "moyen", "codes": ["S2"],
       "params": {
         "max_turns_leg":           { "value": 5, "source": "MF_S2_ANGLES" },
-        "turn_angle_deg":          { "value": 45, "source": "plan" },
+        "turn_angle_deg":          { "value": 45, "source": "traceur, 2026-12-23" },
         "barrier_at_control":      { "value": "interdit", "source": "MF_S2_OBSTACLES" },
         "barrier_on_route":        { "value": "recherchés", "source": "MF_S2_OBSTACLES" },
         "site_max_obviousness":    { "value": 4, "source": "MF_S" },
-        "site_max_similar_nearby": { "value": 2, "source": "plan" },
+        "site_max_similar_nearby": { "value": 2, "source": "traceur, 2026-12-23" },
         "route_choice":            { "value": "libre", "source": "MF_S2_CHOIX" },
         "multi_level":             { "value": "interdit", "source": "plan" },
         "pace_factor":             { "value": 1.5, "source": "plan" }
@@ -289,7 +289,7 @@
       "difficulty_fr": "difficile", "codes": ["S3"],
       "params": {
         "max_turns_leg":           { "value": null, "source": "MF_S3_RUES" },
-        "turn_angle_deg":          { "value": 45, "source": "plan" },
+        "turn_angle_deg":          { "value": 45, "source": "traceur, 2026-12-23" },
         "barrier_at_control":      { "value": "permis", "source": "MF_S3_OBSTACLES" },
         "barrier_on_route":        { "value": "recherchés", "source": "MF_S3_OBSTACLES" },
         "site_max_obviousness":    { "value": 4, "source": "MF_S" },

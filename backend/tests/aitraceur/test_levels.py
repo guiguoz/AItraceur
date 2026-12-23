@@ -157,16 +157,24 @@ def test_blue_site_too_far_from_any_line():
     assert _rules(world, (345, 340), (BLEU, JAUNE), LD) == ["site_max_dist_to_line_m", None]
 
 
-def test_object_beside_a_line_when_the_traceur_accepts_it():
+def test_small_object_beside_a_line_suits_green_and_blue():
+    """Réponse du traceur du 23 décembre 2026 : admis à 5 m du chemin au plus."""
+    pkg = bois()
+    for x in (303, 308):
+        add_object(pkg, 205000, "P", "Gros rocher", [x, 60 if x == 303 else 340])
+    world = _world(pkg)
+    assert _rules(world, (303, 60), (VERT, BLEU), MD) == [None, None]
+    assert _rules(world, (308, 340), (VERT, BLEU), MD) == ["site_max_obviousness"] * 2
+    assert _rules(world, (150, 300), (VERT,), MD) != [None]
+
+
+def test_the_traceur_can_go_back_on_an_answer():
     pkg = bois()
     add_object(pkg, 205000, "P", "Gros rocher", [303, 60])
     sites, lines = _world(pkg)
-    key = param_key(MD, VERT, "site_beside_line_m")
-    spec = load_levels(overrides={key: {"value": 5, "source": "traceur, 2026-12-23"}}).spec(VERT, MD)
-    rock = only(sites, 303, 60)
-    assert site_verdict(rock, level_spec(VERT, MD), lines).rule == "site_max_obviousness"
-    assert site_verdict(rock, spec, lines).allowed
-    assert not site_verdict(only(sites, 150, 300), spec, lines).allowed
+    answer = {param_key(MD, VERT, "site_beside_line_m"): {"value": None, "source": "traceur, 2026-12-24"}}
+    spec = load_levels(overrides=answer).spec(VERT, MD)
+    assert site_verdict(only(sites, 303, 60), spec, lines).rule == "site_max_obviousness"
 
 
 @pytest.mark.parametrize("xy", [(130, 90), (40, 30)])   # coin sud de B2, fontaine

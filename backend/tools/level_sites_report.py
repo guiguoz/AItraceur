@@ -30,7 +30,7 @@ HEADER = """# Emplacements admis à chaque couleur (étape 4.4)
 
 Une ligne par carte : `python tools/level_sites_report.py "Nom" carte.json`, depuis `backend/`.
 Carte de ville : règles du sprint ; carte de forêt : règles de la moyenne et de la longue distance.
-« — » : cette couleur n'existe pas dans ce format. Valeurs livrées, sans les réponses du traceur.
+« — » : cette couleur n'existe pas dans ce format. Valeurs livrées, avec les réponses du traceur du 23 décembre 2026.
 
 | Carte | Format | Emplacements | vert | bleu | jaune | orange | violet | noir | Refus en vert | Refus en bleu | Temps |
 |---|---|---|---|---|---|---|---|---|---|---|---|

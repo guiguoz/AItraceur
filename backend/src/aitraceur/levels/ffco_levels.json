@@ -1,0 +1,327 @@
+{
+  "version": 1,
+
+  "documents": {
+    "MF":  { "file": "Méthode Fédérale - Edition 2016.pdf", "title_fr": "Méthode fédérale", "edition": "2016" },
+    "GC":  { "file": "Guide de mise en place des circuits de couleur 2024.pdf", "title_fr": "Guide des circuits de couleur", "edition": "décembre 2024" },
+    "TP":  { "file": "TRACAGE PRINCIPES.pdf", "title_fr": "Traçage – Principes", "edition": null },
+    "TAP": { "file": "TRACAGE ASPECTS PRATIQUES.pdf", "title_fr": "Traçage – Aspects pratiques", "edition": null },
+    "RTS": { "url": "https://www.ffcorientation.fr/document/1783941185_6a54c8414c601/", "read_on": "2026-12-23", "title_fr": "Règles techniques et de sécurité", "edition": "décembre 2025" }
+  },
+
+  "citations": {
+    "MF_T1":     { "doc": "MF", "page": 4,  "quote": "T1 : Le parcours doit être tracé sur un terrain comportant des éléments de planimétrie évidents et reliés entre eux. Les postes sont toujours sur des lignes identiques et aux changements de direction. Un seul itinéraire possible. Le point d’attaque est confondu avec le poste. Choisir des postes faciles : bâtiment, jonction ou croisement de chemins" },
+    "MF_T3":     { "doc": "MF", "page": 4,  "quote": "Ne pas proposer plus de deux changements de lignes durant le circuit" },
+    "MF_BLEU":   { "doc": "MF", "page": 5,  "quote": "Postes évidents faciles à identifier. Possibilités d’utiliser des rochers falaises, clôtures…" },
+    "MF_T4":     { "doc": "MF", "page": 5,  "quote": "T4 : Les postes sont à proximité des lignes et du point d’attaque mais parfaitement visibles de celui-ci et facile à identifier, avec des lignes d’arrêt évidentes derrière le poste. Des choix d’itinéraires sur des lignes de nature et de « courabilité » identiques peuvent être proposés" },
+    "MF_T6_T7":  { "doc": "MF", "page": 5,  "quote": "T6 : possibilité de couper (saut) sur des terrains totalement ouverts avec des lignes d’arrêt évidentes. La visibilité des lignes doit être parfaite T7 : Saut de lignes, orientation sommaire facile vers des lignes d’arrêt sûres. La visibilité est très bonne et les distances sont inférieures à 200m" },
+    "MF_JAUNE":  { "doc": "MF", "page": 6,  "quote": "Le parcours est tracé sur un terrain plus difficile mais la pénétrabilité doit rester bonne. Le terrain doit être constitué d’un réseau de lignes de nature différentes (sentiers, fossés, limite de végétation) et de zones découvertes. Les postes deviennent plus difficiles (sommet de colline, entre les collines, rocher, butte) mais toujours précédés d’un point d’attaque net" },
+    "MF_T8":     { "doc": "MF", "page": 6,  "quote": "T8 : proposer des choix d'itinéraire et de l’orientation de précision dans l’approche du poste sur des éléments de planimétrie encadrés de lignes d’arrêt évidentes" },
+    "MF_ORANGE": { "doc": "MF", "page": 7,  "quote": "les postes peuvent être des éléments de relief (colline, dépression, avancée bien marquée ou falaise) avec obligatoirement un point d’attaque précis situé à moins de 200m du poste et une ligne d’arrêt claire" },
+    "MF_CHOIX":  { "doc": "MF", "page": 7,  "quote": "Est capable de réaliser un choix d’itinéraire en terrain accidenté tout en prenant en compte la lecture du relief" },
+    "MF_VIOLET": { "doc": "MF", "page": 8,  "quote": "Les traçage, à ce niveau, doit exiger de la part du coureur des capacités à planifier son itinéraire et d’adapter sa vitesse de course (sûreté et prise de risque) en fonction du terrain et de ses capacités personnelles. L’attaque du poste se fait sans ligne d’arrêt évidente derrière le poste" },
+    "MF_NOIR":   { "doc": "MF", "page": 9,  "quote": "Utilisation de terrains riches en détails et petits détails" },
+    "MF_T15":    { "doc": "MF", "page": 9,  "quote": "T15 : proposer des choix d’itinéraire difficiles" },
+    "MF_S":      { "doc": "MF", "page": 10, "quote": "l'enjeu ne réside pas dans la découverte des postes mais bien dans l'itinéraire qui les relie" },
+    "MF_S1_ANGLES":   { "doc": "MF", "page": 10, "quote": "Le nombre maximum de changements de direction ou angles entre 2 postes doit être de 3" },
+    "MF_S1_CHOIX":    { "doc": "MF", "page": 10, "quote": "Proposer des choix d'itinéraire simples qui permettent la course entre les postes" },
+    "MF_S1_POSTE":    { "doc": "MF", "page": 10, "quote": "A ce niveau, la position du poste ne doit pas induire le choix d'itinéraire (poste devant ou derrière un élément infranchissable par exemple)" },
+    "MF_S1_INTERDIT": { "doc": "MF", "page": 10, "quote": "La connaissance de la norme cartographique étant partielle, il est donc nécessaire d'être vigilant sur les tracés qui franchissent des symboles ou zones interdites" },
+    "MF_S2_ANGLES":   { "doc": "MF", "page": 12, "quote": "T2 : Nombre maximum de changements de direction ou angles entre 2 postes = 5" },
+    "MF_S2_CHOIX":    { "doc": "MF", "page": 12, "quote": "Proposer sur le parcours un juste équilibre entre des choix d'itinéraire complexes et le niveau de compétence du coureur à pouvoir les résoudre rapidement" },
+    "MF_S2_OBSTACLES": { "doc": "MF", "page": 12, "quote": "Proposer des obstacles, zones interdites sur l'itinéraire et non en approche de poste" },
+    "MF_S3_RUES":     { "doc": "MF", "page": 13, "quote": "une utilisation optimale du maillage des rues qui oblige des changements de direction ou d'angles qui ont tendance à ralentir le coureur" },
+    "MF_S3_OBSTACLES": { "doc": "MF", "page": 13, "quote": "l'utilisation de tous les obstacles infranchissables ou non (clôtures, murs), des escaliers, passages souterrains qui élève le niveau de pilotage et de compétence du coureur" },
+    "TAP_OUVERT":  { "doc": "TAP", "page": 7,  "quote": "Précisons que ces mains courantes ne sont pas seulement des lignes mais aussi des surfaces « non boisées » où la visibilité est importante" },
+    "TAP_RAIL":    { "doc": "TAP", "page": 7,  "quote": "Le parcours d’orientation, très facile, est situé toujours sur des lignes directrices simples avec la présence d’une balise à chaque point de décision" },
+    "TAP_LIGNES1": { "doc": "TAP", "page": 8,  "quote": "Lignes 1 : ce sont, en général, les lignes les plus familières au pratiquant débutant et très visibles qui guident facilement le déplacement : Route forestière, chemin d’exploitation, chemin, sentier, pare feu, clôtures, mur, rivière, ligne électrique, voie ferrée, bâtiment" },
+    "TAP_COLLE":   { "doc": "TAP", "page": 8,  "quote": "Le poste 6 sur l’objet particulier collé à la ligne est adapté à ce niveau de pratique" },
+    "TAP_SAUT":    { "doc": "TAP", "page": 9,  "quote": "ce saut ne doit jamais dépasser 100m s’il y a recours à la boussole" },
+    "TAP_LIGNES2": { "doc": "TAP", "page": 10, "quote": "Lignes 2 : ce sont des lignes dont la représentation sous forme de pointillés ou de surfaces entourées d’un trait continu qui permettent un suivi aisé: sentier peu visible, talus bien marqué, fossé très visible, ruisseau, muret, lisière de forêt, haie, layon, levée de terre, tour de lac, étang" },
+    "TP_ADULTES":  { "doc": "TP", "page": 5, "quote": "Un itinéraire comportant une ligne directrice ou un élément d’arrêt trop évident ne doit jamais être l’alternative la plus rapide entre deux postes" },
+    "TP_POSTES":   { "doc": "TP", "page": 9, "quote": "poste difficile : les points (rocher, trou, butte…)" },
+    "GC_FORMATS":  { "doc": "GC", "page": 3, "quote": "les épreuves de longue distance (LD) doivent privilégier les choix d’itinéraire, • les épreuves de moyenne distance (MD) doivent privilégier la recherche de postes, • les épreuves de sprint doivent privilégier les choix d’itinéraire sous une charge mentale et une pression du temps important" },
+    "GC_LD":       { "doc": "GC", "page": 4, "quote": "Noir ou violet 8 - 12 km Orange 5 - 8 km Jaune 4 - 5 km Bleu 3 - 4 km Vert 2 - 3 km" },
+    "GC_MD":       { "doc": "GC", "page": 5, "quote": "Noir ou violet 4 - 6 km Orange 3 - 4 km Jaune 2 - 4 km Bleu 2 - 3 km Vert 2 - 2,5 km" },
+    "GC_SPRINT":   { "doc": "GC", "page": 5, "quote": "Orange 2,3 - 3,8 km Jaune 1,8 - 2,8 km Bleu 1 - 1,8 km" },
+    "RTS_AGES":    { "doc": "RTS", "page": 9, "table": true, "quote": "Durée maximum vainqueur : 10 ans et moins, vert/bleu si niveau bleu acquis, 30 minutes ; 11 et 12 ans, bleu/jaune si niveau jaune acquis, 40 minutes ; 13 et 14 ans, jaune/orange si niveau orange acquis, 60 minutes ; 15 et 16 ans, orange/violet si niveau violet acquis, 80 minutes ; 17 et 18 ans, orange/violet si niveau violet acquis, 120 minutes" }
+  },
+
+  "age_limits": {
+    "source": "RTS_AGES",
+    "min_age_violet_noir": 15,
+    "rows": [
+      { "max_age": 10, "color": "vert",   "color_if_acquired": "bleu",   "max_winner_time_min": 30 },
+      { "max_age": 12, "color": "bleu",   "color_if_acquired": "jaune",  "max_winner_time_min": 40 },
+      { "max_age": 14, "color": "jaune",  "color_if_acquired": "orange", "max_winner_time_min": 60 },
+      { "max_age": 16, "color": "orange", "color_if_acquired": "violet", "max_winner_time_min": 80 },
+      { "max_age": 18, "color": "orange", "color_if_acquired": "violet", "max_winner_time_min": 120 }
+    ]
+  },
+
+  "params": {
+    "site_max_obviousness":  { "kind": "number", "null_fr": "sans limite", "label_fr": "Difficulté maximale d’un poste, de 1 (évident) à 4 (difficile)" },
+    "site_on_line":          { "kind": "line",   "null_fr": "non", "label_fr": "Poste obligatoirement sur une ligne nette" },
+    "site_max_dist_to_line_m": { "kind": "number", "unit": "m", "null_fr": "sans limite", "label_fr": "Distance maximale entre le poste et une ligne" },
+    "site_beside_line_m":    { "kind": "number", "unit": "m", "null_fr": "non", "label_fr": "Objet difficile accepté s’il est collé à une ligne, à moins de" },
+    "handrail_classes":      { "kind": "lines",  "label_fr": "Lignes que le coureur peut suivre" },
+    "open_counts_as_handrail": { "kind": "bool", "label_fr": "Un terrain découvert guide comme une ligne" },
+    "max_offline_m":         { "kind": "number", "unit": "m", "null_fr": "sans limite", "label_fr": "Plus long passage sans suivre de ligne" },
+    "max_offline_open_m":    { "kind": "number", "unit": "m", "null_fr": "sans objet", "label_fr": "Même chose, tout en terrain découvert avec une ligne d’arrêt au bout" },
+    "attack_max_m":          { "kind": "number", "unit": "m", "null_fr": "sans limite", "label_fr": "Distance maximale entre le point d’attaque et le poste" },
+    "attack_max_obviousness": { "kind": "number", "null_fr": "sans objet", "label_fr": "Difficulté maximale du point d’attaque, de 1 à 4" },
+    "catching_rule":         { "kind": "choice", "choices": ["exigée", "absente"], "null_fr": "indifférent", "label_fr": "Ligne d’arrêt derrière le poste" },
+    "catching_max_m":        { "kind": "number", "unit": "m", "null_fr": "sans objet", "label_fr": "Distance maximale de la ligne d’arrêt derrière le poste" },
+    "catching_absent_min_share": { "kind": "share", "null_fr": "sans objet", "label_fr": "Part minimale de postes sans ligne d’arrêt" },
+    "route_choice":          { "kind": "choice", "choices": ["aucun", "sur lignes", "simple", "libre", "difficile"], "label_fr": "Choix d’itinéraire" },
+    "single_route_min_extra": { "kind": "share", "null_fr": "sans objet", "label_fr": "Un seul itinéraire : toute variante est plus longue d’au moins" },
+    "hard_choice_min_share": { "kind": "share", "null_fr": "sans objet", "label_fr": "Part minimale des longues étapes avec un vrai choix" },
+    "max_midleg_line_changes_course": { "kind": "number", "null_fr": "sans limite", "label_fr": "Changements de ligne entre deux postes, sur tout le circuit" },
+    "max_unmarked_turns_leg": { "kind": "number", "null_fr": "sans limite", "label_fr": "Changements de direction sans poste, entre deux postes" },
+    "handrail_fastest_forbidden": { "kind": "bool", "label_fr": "Suivre une ligne évidente ne doit jamais être le plus rapide" },
+    "speed_classes_allowed": { "kind": "speeds", "label_fr": "Terrains que l’on peut faire traverser" },
+    "max_time_min":          { "kind": "number", "unit": "min", "null_fr": "sans limite", "label_fr": "Durée maximale du vainqueur chez les jeunes" },
+    "pace_factor":           { "kind": "number", "label_fr": "Allure : temps multiplié par, par rapport au noir" },
+    "leg_length_m":          { "kind": "range",  "unit": "m", "label_fr": "Distance entre deux postes, à vol d’oiseau" },
+    "max_turns_leg":         { "kind": "number", "null_fr": "sans limite", "label_fr": "Changements de direction entre deux postes" },
+    "turn_angle_deg":        { "kind": "number", "unit": "°", "label_fr": "Angle compté comme un changement de direction, à partir de" },
+    "barrier_at_control":    { "kind": "choice", "choices": ["interdit", "permis"], "label_fr": "Poste collé à un infranchissable qui commande l’itinéraire" },
+    "barrier_on_route":      { "kind": "choice", "choices": ["à éviter", "recherchés"], "label_fr": "Obstacles et zones interdites sur l’itinéraire" },
+    "site_max_similar_nearby": { "kind": "number", "null_fr": "sans limite", "label_fr": "Éléments semblables à moins de 30 m du poste" },
+    "multi_level":           { "kind": "choice", "choices": ["interdit", "exclu tant que non modélisé"], "label_fr": "Passages souterrains et lieux à étages" }
+  },
+
+  "forest": {
+    "vert": {
+      "difficulty_fr": "très facile", "codes": ["T1", "T2", "T3"],
+      "params": {
+        "site_max_obviousness":           { "value": 2, "source": "MF_T1" },
+        "site_on_line":                   { "value": "L1", "source": "MF_T1" },
+        "site_max_dist_to_line_m":        { "value": 0, "source": "MF_T1" },
+        "site_beside_line_m":             { "value": null, "source": "plan" },
+        "handrail_classes":               { "value": ["L1"], "source": "TAP_LIGNES1" },
+        "open_counts_as_handrail":        { "value": true, "source": "TAP_OUVERT" },
+        "max_offline_m":                  { "value": 0, "source": "TAP_RAIL" },
+        "max_offline_open_m":             { "value": null, "source": "plan" },
+        "attack_max_m":                   { "value": 0, "source": "MF_T1" },
+        "attack_max_obviousness":         { "value": null, "source": "plan" },
+        "catching_rule":                  { "value": null, "source": "plan" },
+        "catching_max_m":                 { "value": null, "source": "plan" },
+        "catching_absent_min_share":      { "value": null, "source": "plan" },
+        "route_choice":                   { "value": "aucun", "source": "MF_T1" },
+        "single_route_min_extra":         { "value": 0.5, "source": "plan" },
+        "hard_choice_min_share":          { "value": null, "source": "plan" },
+        "max_midleg_line_changes_course": { "value": 2, "source": "MF_T3" },
+        "max_unmarked_turns_leg":         { "value": 1, "source": "plan" },
+        "handrail_fastest_forbidden":     { "value": false, "source": "TAP_RAIL" },
+        "speed_classes_allowed":          { "value": ["V1", "V2"], "source": "plan" },
+        "max_time_min":                   { "value": 30, "source": "RTS_AGES" },
+        "pace_factor":                    { "value": 2.5, "source": "plan" }
+      }
+    },
+    "bleu": {
+      "difficulty_fr": "facile", "codes": ["T4", "T5", "T6", "T7"],
+      "params": {
+        "site_max_obviousness":           { "value": 3, "source": "MF_BLEU" },
+        "site_on_line":                   { "value": null, "source": "plan" },
+        "site_max_dist_to_line_m":        { "value": 30, "source": "plan" },
+        "site_beside_line_m":             { "value": null, "source": "plan" },
+        "handrail_classes":               { "value": ["L1", "L2", "L3"], "source": "TAP_LIGNES2" },
+        "open_counts_as_handrail":        { "value": true, "source": "TAP_OUVERT" },
+        "max_offline_m":                  { "value": 100, "source": "TAP_SAUT" },
+        "max_offline_open_m":             { "value": 200, "source": "MF_T6_T7" },
+        "attack_max_m":                   { "value": 50, "source": "plan" },
+        "attack_max_obviousness":         { "value": 2, "source": "plan" },
+        "catching_rule":                  { "value": "exigée", "source": "MF_T4" },
+        "catching_max_m":                 { "value": 50, "source": "plan" },
+        "catching_absent_min_share":      { "value": null, "source": "plan" },
+        "route_choice":                   { "value": "sur lignes", "source": "MF_T4" },
+        "single_route_min_extra":         { "value": null, "source": "plan" },
+        "hard_choice_min_share":          { "value": null, "source": "plan" },
+        "max_midleg_line_changes_course": { "value": null, "source": "plan" },
+        "max_unmarked_turns_leg":         { "value": null, "source": "plan" },
+        "handrail_fastest_forbidden":     { "value": false, "source": "plan" },
+        "speed_classes_allowed":          { "value": ["V1", "V2"], "source": "plan" },
+        "max_time_min":                   { "value": 40, "source": "RTS_AGES" },
+        "pace_factor":                    { "value": 2.2, "source": "plan" }
+      }
+    },
+    "jaune": {
+      "difficulty_fr": "moyen", "codes": ["T8", "T9"],
+      "params": {
+        "site_max_obviousness":           { "value": 4, "source": "MF_JAUNE" },
+        "site_on_line":                   { "value": null, "source": "plan" },
+        "site_max_dist_to_line_m":        { "value": null, "source": "plan" },
+        "site_beside_line_m":             { "value": null, "source": "plan" },
+        "handrail_classes":               { "value": ["L1", "L2", "L3"], "source": "MF_JAUNE" },
+        "open_counts_as_handrail":        { "value": true, "source": "MF_JAUNE" },
+        "max_offline_m":                  { "value": null, "source": "plan" },
+        "max_offline_open_m":             { "value": null, "source": "plan" },
+        "attack_max_m":                   { "value": 150, "source": "plan" },
+        "attack_max_obviousness":         { "value": 2, "source": "plan" },
+        "catching_rule":                  { "value": "exigée", "source": "MF_T8" },
+        "catching_max_m":                 { "value": 100, "source": "plan" },
+        "catching_absent_min_share":      { "value": null, "source": "plan" },
+        "route_choice":                   { "value": "simple", "source": "MF_T8" },
+        "single_route_min_extra":         { "value": null, "source": "plan" },
+        "hard_choice_min_share":          { "value": null, "source": "plan" },
+        "max_midleg_line_changes_course": { "value": null, "source": "plan" },
+        "max_unmarked_turns_leg":         { "value": null, "source": "plan" },
+        "handrail_fastest_forbidden":     { "value": false, "source": "plan" },
+        "speed_classes_allowed":          { "value": ["V1", "V2", "V3"], "source": "plan" },
+        "max_time_min":                   { "value": 60, "source": "RTS_AGES" },
+        "pace_factor":                    { "value": 1.9, "source": "plan" }
+      }
+    },
+    "orange": {
+      "difficulty_fr": "difficile", "codes": ["T10", "T11", "T12"],
+      "params": {
+        "site_max_obviousness":           { "value": 4, "source": "MF_ORANGE" },
+        "site_on_line":                   { "value": null, "source": "plan" },
+        "site_max_dist_to_line_m":        { "value": null, "source": "plan" },
+        "site_beside_line_m":             { "value": null, "source": "plan" },
+        "handrail_classes":               { "value": ["L1", "L2", "L3"], "source": "plan" },
+        "open_counts_as_handrail":        { "value": true, "source": "plan" },
+        "max_offline_m":                  { "value": null, "source": "plan" },
+        "max_offline_open_m":             { "value": null, "source": "plan" },
+        "attack_max_m":                   { "value": 200, "source": "MF_ORANGE" },
+        "attack_max_obviousness":         { "value": 3, "source": "plan" },
+        "catching_rule":                  { "value": "exigée", "source": "MF_ORANGE" },
+        "catching_max_m":                 { "value": 150, "source": "plan" },
+        "catching_absent_min_share":      { "value": null, "source": "plan" },
+        "route_choice":                   { "value": "libre", "source": "MF_CHOIX" },
+        "single_route_min_extra":         { "value": null, "source": "plan" },
+        "hard_choice_min_share":          { "value": null, "source": "plan" },
+        "max_midleg_line_changes_course": { "value": null, "source": "plan" },
+        "max_unmarked_turns_leg":         { "value": null, "source": "plan" },
+        "handrail_fastest_forbidden":     { "value": false, "source": "plan" },
+        "speed_classes_allowed":          { "value": ["V1", "V2", "V3"], "source": "plan" },
+        "max_time_min":                   { "value": 80, "source": "RTS_AGES" },
+        "pace_factor":                    { "value": 1.5, "source": "plan" }
+      }
+    },
+    "violet": {
+      "difficulty_fr": "très difficile", "codes": ["T13", "T14"],
+      "params": {
+        "site_max_obviousness":           { "value": 4, "source": "TP_POSTES" },
+        "site_on_line":                   { "value": null, "source": "plan" },
+        "site_max_dist_to_line_m":        { "value": null, "source": "plan" },
+        "site_beside_line_m":             { "value": null, "source": "plan" },
+        "handrail_classes":               { "value": ["L1", "L2", "L3"], "source": "plan" },
+        "open_counts_as_handrail":        { "value": true, "source": "plan" },
+        "max_offline_m":                  { "value": null, "source": "plan" },
+        "max_offline_open_m":             { "value": null, "source": "plan" },
+        "attack_max_m":                   { "value": null, "source": "plan" },
+        "attack_max_obviousness":         { "value": null, "source": "plan" },
+        "catching_rule":                  { "value": "absente", "source": "MF_VIOLET" },
+        "catching_max_m":                 { "value": null, "source": "plan" },
+        "catching_absent_min_share":      { "value": 0.333, "source": "plan" },
+        "route_choice":                   { "value": "libre", "source": "MF_VIOLET" },
+        "single_route_min_extra":         { "value": null, "source": "plan" },
+        "hard_choice_min_share":          { "value": null, "source": "plan" },
+        "max_midleg_line_changes_course": { "value": null, "source": "plan" },
+        "max_unmarked_turns_leg":         { "value": null, "source": "plan" },
+        "handrail_fastest_forbidden":     { "value": true, "source": "TP_ADULTES" },
+        "speed_classes_allowed":          { "value": ["V1", "V2", "V3", "V4"], "source": "plan" },
+        "max_time_min":                   { "value": null, "source": "plan" },
+        "pace_factor":                    { "value": 1.25, "source": "plan" }
+      }
+    },
+    "noir": {
+      "difficulty_fr": "extrême", "codes": ["T15", "T16", "T17"],
+      "params": {
+        "site_max_obviousness":           { "value": 4, "source": "MF_NOIR" },
+        "site_on_line":                   { "value": null, "source": "plan" },
+        "site_max_dist_to_line_m":        { "value": null, "source": "plan" },
+        "site_beside_line_m":             { "value": null, "source": "plan" },
+        "handrail_classes":               { "value": ["L1", "L2", "L3"], "source": "plan" },
+        "open_counts_as_handrail":        { "value": true, "source": "plan" },
+        "max_offline_m":                  { "value": null, "source": "plan" },
+        "max_offline_open_m":             { "value": null, "source": "plan" },
+        "attack_max_m":                   { "value": null, "source": "plan" },
+        "attack_max_obviousness":         { "value": null, "source": "plan" },
+        "catching_rule":                  { "value": null, "source": "plan" },
+        "catching_max_m":                 { "value": null, "source": "plan" },
+        "catching_absent_min_share":      { "value": null, "source": "plan" },
+        "route_choice":                   { "value": "difficile", "source": "MF_T15" },
+        "single_route_min_extra":         { "value": null, "source": "plan" },
+        "hard_choice_min_share":          { "value": 0.333, "source": "plan" },
+        "max_midleg_line_changes_course": { "value": null, "source": "plan" },
+        "max_unmarked_turns_leg":         { "value": null, "source": "plan" },
+        "handrail_fastest_forbidden":     { "value": true, "source": "TP_ADULTES" },
+        "speed_classes_allowed":          { "value": ["V1", "V2", "V3", "V4", "V5"], "source": "plan" },
+        "max_time_min":                   { "value": null, "source": "plan" },
+        "pace_factor":                    { "value": 1.0, "source": "plan" }
+      }
+    }
+  },
+
+  "sprint": {
+    "bleu": {
+      "difficulty_fr": "facile", "codes": ["S1"],
+      "params": {
+        "max_turns_leg":           { "value": 3, "source": "MF_S1_ANGLES" },
+        "turn_angle_deg":          { "value": 45, "source": "plan" },
+        "barrier_at_control":      { "value": "interdit", "source": "MF_S1_POSTE" },
+        "barrier_on_route":        { "value": "à éviter", "source": "MF_S1_INTERDIT" },
+        "site_max_obviousness":    { "value": 4, "source": "MF_S" },
+        "site_max_similar_nearby": { "value": 2, "source": "plan" },
+        "route_choice":            { "value": "simple", "source": "MF_S1_CHOIX" },
+        "multi_level":             { "value": "interdit", "source": "plan" },
+        "pace_factor":             { "value": 2.0, "source": "plan" }
+      }
+    },
+    "jaune": {
+      "difficulty_fr": "moyen", "codes": ["S2"],
+      "params": {
+        "max_turns_leg":           { "value": 5, "source": "MF_S2_ANGLES" },
+        "turn_angle_deg":          { "value": 45, "source": "plan" },
+        "barrier_at_control":      { "value": "interdit", "source": "MF_S2_OBSTACLES" },
+        "barrier_on_route":        { "value": "recherchés", "source": "MF_S2_OBSTACLES" },
+        "site_max_obviousness":    { "value": 4, "source": "MF_S" },
+        "site_max_similar_nearby": { "value": 2, "source": "plan" },
+        "route_choice":            { "value": "libre", "source": "MF_S2_CHOIX" },
+        "multi_level":             { "value": "interdit", "source": "plan" },
+        "pace_factor":             { "value": 1.5, "source": "plan" }
+      }
+    },
+    "orange": {
+      "difficulty_fr": "difficile", "codes": ["S3"],
+      "params": {
+        "max_turns_leg":           { "value": null, "source": "MF_S3_RUES" },
+        "turn_angle_deg":          { "value": 45, "source": "plan" },
+        "barrier_at_control":      { "value": "permis", "source": "MF_S3_OBSTACLES" },
+        "barrier_on_route":        { "value": "recherchés", "source": "MF_S3_OBSTACLES" },
+        "site_max_obviousness":    { "value": 4, "source": "MF_S" },
+        "site_max_similar_nearby": { "value": null, "source": "plan" },
+        "route_choice":            { "value": "libre", "source": "MF_S3_RUES" },
+        "multi_level":             { "value": "exclu tant que non modélisé", "source": "plan" },
+        "pace_factor":             { "value": 1.2, "source": "plan" }
+      }
+    }
+  },
+
+  "formats": {
+    "ld": {
+      "label_fr": "Longue distance", "emphasis": "choix", "emphasis_source": "GC_FORMATS",
+      "distance_kind": "effort", "distance_source": "GC_LD",
+      "distance_km":  { "vert": [2, 3], "bleu": [3, 4], "jaune": [4, 5], "orange": [5, 8], "violet": [8, 12], "noir": [8, 12] },
+      "leg_length_source": "plan",
+      "leg_length_m": { "vert": [60, 300], "bleu": [80, 450], "jaune": [100, 1200], "orange": [100, 2000], "violet": [100, 2500], "noir": [100, 2500] }
+    },
+    "md": {
+      "label_fr": "Moyenne distance", "emphasis": "recherche_de_postes", "emphasis_source": "GC_FORMATS",
+      "distance_kind": "effort", "distance_source": "GC_MD",
+      "distance_km":  { "vert": [2, 2.5], "bleu": [2, 3], "jaune": [2, 4], "orange": [3, 4], "violet": [4, 6], "noir": [4, 6] },
+      "leg_length_source": "plan",
+      "leg_length_m": { "vert": [60, 300], "bleu": [80, 450], "jaune": [80, 700], "orange": [80, 900], "violet": [60, 900], "noir": [60, 900] }
+    },
+    "sprint": {
+      "label_fr": "Sprint", "emphasis": "choix_sous_pression", "emphasis_source": "GC_FORMATS",
+      "distance_kind": "course", "distance_source": "GC_SPRINT",
+      "distance_km":  { "bleu": [1, 1.8], "jaune": [1.8, 2.8], "orange": [2.3, 3.8] },
+      "leg_length_source": "plan",
+      "leg_length_m": { "bleu": [30, 250], "jaune": [30, 350], "orange": [30, 450] }
+    }
+  }
+}

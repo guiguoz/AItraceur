@@ -1,0 +1,185 @@
+"""Modèle des niveaux (étape 4.2) et emplacements admis (étape 4.4)."""
+
+import pytest
+
+from aitraceur.levels.ffco import ORDER, Color, check_value, level_spec, load_levels, max_color_for_age, param_key
+from aitraceur.levels.formats import Format
+from aitraceur.levels.sites_filter import site_verdict
+from aitraceur.mapmodel.package import load_map_package
+from aitraceur.sites.extract import extract_sites
+from aitraceur.sites.lines import LineIndex
+from aitraceur.symbols.classify import read_map
+from aitraceur.terrain.layers import build_terrain
+from aitraceur.terrain.reach import compute_reachability
+from tests.aitraceur.fixtures.maps import bois, village
+from tests.aitraceur.test_layers import add_object
+from tests.aitraceur.test_sites import only
+
+VERT, BLEU, JAUNE, ORANGE, VIOLET, NOIR = ORDER
+SPRINT, MD, LD = Format.SPRINT, Format.MD, Format.LD
+
+
+# --- Modèle ---
+
+def test_specs():
+    assert level_spec(VERT, LD).get("max_offline_m") == 0
+    assert level_spec(BLEU, SPRINT).codes == ("S1",)
+    assert level_spec(ORANGE, MD).distance_km == (3, 4)
+    assert level_spec(ORANGE, LD).param("attack_max_m").source_fr == "Méthode fédérale, p. 7"
+    assert level_spec(JAUNE, LD).leg_length_m == (100, 1200)
+    assert level_spec(JAUNE, MD).leg_length_m == (80, 700)
+
+
+@pytest.mark.parametrize("color", [VERT, VIOLET, NOIR])
+def test_sprint_has_three_levels(color):
+    with pytest.raises(ValueError, match=r"bleu, jaune, orange \(Guide des circuits de couleur, p\. 5\)"):
+        level_spec(color, SPRINT)
+
+
+def test_unknown_param_is_an_error():
+    with pytest.raises(KeyError, match="max_turns_leg"):
+        level_spec(VERT, LD).get("max_turns_leg")
+
+
+def test_order_is_increasing():
+    """Rien de ce qui est permis à une couleur n'est interdit à la suivante."""
+    specs = [level_spec(c, LD) for c in ORDER]
+    limits = ("site_max_obviousness", "max_offline_m", "attack_max_m", "max_time_min")
+    for name in limits:
+        values = [float("inf") if s.get(name) is None else s.get(name) for s in specs]
+        assert values == sorted(values), name
+    paces = [s.get("pace_factor") for s in specs]
+    assert paces == sorted(paces, reverse=True)
+
+
+@pytest.mark.parametrize("age, color, if_acquired", [
+    (8, VERT, BLEU), (10, VERT, BLEU), (11, BLEU, JAUNE), (12, BLEU, JAUNE), (14, JAUNE, ORANGE),
+    (16, ORANGE, VIOLET), (17, ORANGE, VIOLET), (18, ORANGE, VIOLET), (19, NOIR, NOIR), (45, NOIR, NOIR),
+])
+def test_max_color_for_age(age, color, if_acquired):
+    """Règles techniques de décembre 2025 ; l'édition précédente ouvrait le noir à 17 ans."""
+    assert max_color_for_age(age) == color
+    assert max_color_for_age(age, next_color_acquired=True) == if_acquired
+
+
+def test_violet_needs_the_minimum_age():
+    levels = load_levels()
+    youngest = min(age for age in range(5, 25) if max_color_for_age(age, next_color_acquired=True) == VIOLET)
+    assert youngest == 15
+    assert levels.age_limit(15).max_winner_time_min == 80 and levels.age_limit(18).max_winner_time_min == 120
+
+
+# --- Réponses du traceur ---
+
+def test_answer_replaces_a_plan_value_in_both_forest_formats():
+    answer = {param_key(MD, BLEU, "site_max_dist_to_line_m"): {"value": 20, "source": "traceur, 2026-12-23"}}
+    levels = load_levels(overrides=answer)
+    for fmt in (MD, LD):
+        param = levels.spec(BLEU, fmt).param("site_max_dist_to_line_m")
+        assert (param.value, param.source_fr) == (20, "choix du traceur, 2026-12-23")
+    assert levels.spec(JAUNE, MD).get("site_max_dist_to_line_m") is None
+
+
+def test_leg_length_answer_is_for_one_format():
+    levels = load_levels(overrides={param_key(MD, VERT, "leg_length_m"): {"value": [50, 250], "source": "traceur, 2026-12-23"}})
+    assert levels.spec(VERT, MD).leg_length_m == (50, 250)
+    assert levels.spec(VERT, LD).leg_length_m == (60, 300)
+
+
+def test_answer_never_replaces_a_ffco_text():
+    levels = load_levels(overrides={param_key(LD, ORANGE, "attack_max_m"): {"value": 300, "source": "traceur, 2026-12-23"}})
+    assert levels.spec(ORANGE, LD).get("attack_max_m") == 200
+
+
+@pytest.mark.parametrize("name, good, bad", [
+    ("site_max_dist_to_line_m", 25, -1), ("site_max_dist_to_line_m", None, "25"), ("pace_factor", 1.5, None),
+    ("catching_absent_min_share", 0.5, 50), ("leg_length_m", [60, 300], [300, 60]),
+    ("speed_classes_allowed", ["V1"], ["V9"]), ("speed_classes_allowed", ["V1", "V2"], []),
+    ("route_choice", "libre", "gratuit"), ("open_counts_as_handrail", False, 0), ("site_on_line", "L2", "L7"),
+])
+def test_check_value(name, good, bad):
+    info = level_spec(VERT, LD).param(name).info
+    assert check_value(info, good) is None
+    assert check_value(info, bad)
+
+
+# --- Emplacements admis ---
+
+def _world(pkg_dict):
+    pkg = load_map_package(pkg_dict)
+    reading = read_map(pkg)
+    terrain = build_terrain(pkg, reading, allow_unresolved=True)
+    sites = extract_sites(pkg, reading, terrain, compute_reachability(terrain))
+    return sites, LineIndex(pkg, reading, terrain.mapped_geom)
+
+
+@pytest.fixture(scope="module")
+def forest():
+    return _world(bois())
+
+
+@pytest.fixture(scope="module")
+def town():
+    return _world(village())
+
+
+def _rules(world, xy, colors, fmt):
+    """Règle qui refuse le site en `xy`, par couleur ; `None` s'il est admis."""
+    sites, lines = world
+    site = only(sites, *xy)
+    return [site_verdict(site, level_spec(c, fmt), lines).rule for c in colors]
+
+
+@pytest.mark.parametrize("xy, vert, bleu, jaune", [
+    ((300, 200), None, None, None),                                      # croisement de chemins
+    ((400, 250), "site_on_line", None, None),                            # coin de clairière
+    ((350, 260), "site_max_obviousness", "site_max_obviousness", None),  # gros rocher
+    ((150, 300), "site_max_obviousness", "site_max_obviousness", None),  # rocher
+])
+def test_forest_sites(forest, xy, vert, bleu, jaune):
+    assert _rules(forest, xy, (VERT, BLEU, JAUNE), MD) == [vert, bleu, jaune]
+
+
+def test_refusal_names_its_source(forest):
+    sites, lines = forest
+    verdict = site_verdict(only(sites, 150, 300), level_spec(VERT, LD), lines)
+    assert not verdict.allowed
+    assert verdict.detail_fr == "difficulté 4, au plus 2 en vert (Méthode fédérale, p. 4)"
+
+
+def test_blue_site_too_far_from_any_line():
+    """Un arbre remarquable, bien visible, à 25 m puis à 45 m du chemin."""
+    pkg = bois()
+    add_object(pkg, 417000, "P", "Arbre remarquable", [325, 60])
+    add_object(pkg, 417000, "P", "Arbre remarquable", [345, 340])
+    world = _world(pkg)
+    assert _rules(world, (325, 60), (BLEU, JAUNE), LD) == [None, None]
+    assert _rules(world, (345, 340), (BLEU, JAUNE), LD) == ["site_max_dist_to_line_m", None]
+
+
+def test_object_beside_a_line_when_the_traceur_accepts_it():
+    pkg = bois()
+    add_object(pkg, 205000, "P", "Gros rocher", [303, 60])
+    sites, lines = _world(pkg)
+    key = param_key(MD, VERT, "site_beside_line_m")
+    spec = load_levels(overrides={key: {"value": 5, "source": "traceur, 2026-12-23"}}).spec(VERT, MD)
+    rock = only(sites, 303, 60)
+    assert site_verdict(rock, level_spec(VERT, MD), lines).rule == "site_max_obviousness"
+    assert site_verdict(rock, spec, lines).allowed
+    assert not site_verdict(only(sites, 150, 300), spec, lines).allowed
+
+
+@pytest.mark.parametrize("xy", [(130, 90), (40, 30)])   # coin sud de B2, fontaine
+def test_sprint_never_refuses_a_hard_element(town, xy):
+    assert _rules(town, xy, (BLEU, JAUNE, ORANGE), SPRINT) == [None, None, None]
+
+
+def test_sprint_refuses_look_alikes():
+    pkg = village()
+    for x in range(115, 165, 10):
+        add_object(pkg, 417000, "P", "Arbre remarquable", [x, 8])
+    world = _world(pkg)
+    for x in range(115, 165, 10):
+        assert _rules(world, (x, 8), (BLEU, JAUNE, ORANGE), SPRINT) == [
+            "site_max_similar_nearby", "site_max_similar_nearby", None,
+        ]

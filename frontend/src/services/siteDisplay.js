@@ -19,7 +19,7 @@ export function visibleSites(sites, { west, south, east, north }, max = MAX_VISI
 
 /** Rond plein : admis au niveau du circuit. Rond vide : possible, mais pas à ce niveau (ou aucun niveau choisi). */
 export function siteStyle({ allowed }) {
-  if (allowed === false) return { color: '#d97706', fill: false }
+  if (allowed === false) return { color: '#7c3aed', fill: false }   // ni l'orange du relief, ni le vert des arbres
   return { color: '#16a34a', fill: allowed === true, fillOpacity: 0.85 }
 }
 

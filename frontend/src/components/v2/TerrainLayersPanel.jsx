@@ -114,7 +114,7 @@ export default function TerrainLayersPanel({ mapId, revision, level = null, onDi
                 {data.sites.filter((s) => s.allowed).length} admis en {COLORS[color].label.toLowerCase()},{' '}
                 {FORMATS.find((f) => f.id === format).label.toLowerCase()}.
               </span>{' '}
-              Rond vert plein : admis. Rond orange vide : possible, mais pas à ce niveau. Croix grise : refusé.
+              Rond vert plein : admis. Rond violet vide : possible, mais pas à ce niveau. Croix grise : refusé.
               Passez la souris dessus pour savoir pourquoi.
             </p>
           ) : (

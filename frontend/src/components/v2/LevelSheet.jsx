@@ -18,12 +18,15 @@ function Source({ citation, text }) {
   )
 }
 
+const LONG_VALUE = 20   // caractères : au-delà, la valeur passe sous le nom de la règle
+
 function Row({ label, value, note, children }) {
+  const short = value.length <= LONG_VALUE
   return (
     <li className="py-1.5 border-t border-gray-700">
-      <div className="flex justify-between gap-3">
+      <div className={short ? 'flex justify-between gap-3' : ''}>
         <span className="text-gray-300">{label}</span>
-        <span className="text-white font-medium text-right">{value}</span>
+        <span className={`text-white font-medium ${short ? 'text-right whitespace-nowrap' : 'block'}`}>{value}</span>
       </div>
       {note && <div className="text-gray-400">{note}</div>}
       <div className="text-[11px]">{children}</div>

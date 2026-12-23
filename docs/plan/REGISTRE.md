@@ -91,6 +91,7 @@ ce plan.
 | E74 | Les textes FFCO ne chiffrent ni la proximité d'une ligne, ni le point d'attaque, ni la ligne d'arrêt, ni l'allure par couleur : ces valeurs sont des choix, soumis au traceur. Les éditions 2026 lues n'en donnent pas non plus. | A4 §5 ; `backend/tools/calage.py` | 2026-12-23 |
 | E75 | Compter les emplacements semblables au lieu des éléments refusait, en sprint bleu et jaune, les coins d'une maison isolée. À Port-en-Bessin, 4 303 emplacements admis au lieu de 3 233. | `n_similar_objects` ; `docs/plan/mesures/P4_sites_par_niveau.md` | 2026-12-23 |
 | E76 | En bleu, la distance à une ligne (question 1) ne décide presque rien : à la Forêt de Caen, 1 404 emplacements admis à 5 m, 1 429 à 50 m. Le tri vient de la nature de l'élément. | Mesure du 23 décembre, Forêt de Caen | 2026-12-23 |
+| E77 | Établi par le traceur le 23 décembre 2026 : les douze valeurs de calage des niveaux. Poste bleu à 30 m d'une ligne ; point d'attaque 50 et 150 m ; ligne d'arrêt 50, 100 et 150 m ; un virage sans poste en vert ; variante écartée à + 50 % ; 45° en sprint ; terrains et allures par couleur ; falaises et ravines suivables en bleu ; un tiers des postes violets sans ligne d'arrêt ; petit objet à 5 m du chemin admis en vert et bleu ; 2 éléments semblables en sprint bleu et jaune. | `docs/plan/mesures/P4_calage.md` | 2026-12-23 |
 
 ## Réfuté
 
@@ -127,8 +128,8 @@ ce plan.
 | V06 | Utilité du CNN pour classer des interpostes. | Gain de K8 avec et sans | Phase 9 |
 | V07 | Format des parcours dans un fichier `.ocd`. | Sonde sur un fichier réel du traceur | Phase 9 |
 | V08 | Unités et origine des coordonnées d'un fichier Purple Pen. | Sonde | Phase 9 |
-| V09 | Les dix « choix du plan » des niveaux (A2 §7). | Revue de calage | Phase 4 |
-| V10 | Classement des lignes marquées d'un astérisque (A1 §3.1). | Revue de calage (question 9) | Phase 4 |
+| V09 | Les dix « choix du plan » des niveaux (A2 §7). | **Résolu le 23 décembre 2026 → E77**, sauf les allures du sprint | Phase 5 |
+| V10 | Classement des lignes marquées d'un astérisque (A1 §3.1). | **Résolu le 23 décembre 2026 → E77** : falaises et ravines suivables en bleu | — |
 | V11 | Hypothèses H1 à H4 (`00_LISEZ-MOI.md`). | **Résolu le 14 novembre 2026 → E32** | — |
 | V12 | Durées sur le PC du traceur (K9). | Bancs des phases 3 et 5 | Phases 3, 5 |
 | V13 | Couverture du MNT LiDAR HD sur les zones du traceur. | Tableau d'assemblage de l'IGN | Phase 10 |

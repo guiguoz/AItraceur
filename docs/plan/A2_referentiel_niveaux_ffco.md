@@ -229,6 +229,8 @@ compte »).
 Ce sont tous les « choix du plan » ci-dessus. Le traceur les valide ou les corrige une fois ; sa
 réponse est consignée dans `levels/ffco_levels.json` avec `source: "traceur, <date>"`.
 
+**Réponse du 23 décembre 2026 : toutes les valeurs ci-dessous sont acceptées, avec 5 m pour la question 11.**
+
 | # | Paramètre | Valeur de départ | Question posée au traceur |
 |---|-----------|------------------|---------------------------|
 | 1 | `site_max_dist_to_line_m` (bleu) | 30 m | Jusqu'à quelle distance d'un chemin un poste bleu reste-t-il « à proximité » ? |

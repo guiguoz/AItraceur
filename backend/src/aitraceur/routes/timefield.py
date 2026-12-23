@@ -121,3 +121,11 @@ def cells_xy(grid: Grid, window: Window, cells: list[tuple[int, int]]) -> np.nda
 
 def polyline_length(xy: np.ndarray) -> float:
     return float(np.hypot(*np.diff(xy, axis=0).T).sum())
+
+
+def resample(xy: np.ndarray, step_m: float) -> np.ndarray:
+    """Points à distance égale le long d'une ligne brisée, `step_m` au plus, bouts compris."""
+    along = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(xy, axis=0).T))])
+    n = max(1, math.ceil(along[-1] / step_m - 1e-9))
+    at = np.linspace(0, along[-1], n + 1)
+    return np.column_stack([np.interp(at, along, xy[:, 0]), np.interp(at, along, xy[:, 1])])

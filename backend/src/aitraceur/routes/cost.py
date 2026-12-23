@@ -7,14 +7,14 @@ from collections.abc import Collection
 import numpy as np
 
 from aitraceur.mapmodel.package import MapPackage
-from aitraceur.routes.config import MIN_CORRIDOR_CELLS, CostConfig
+from aitraceur.routes.config import DEFAULT_COST, MIN_CORRIDOR_CELLS, CostConfig
 from aitraceur.sites.lines import LineIndex
 from aitraceur.symbols.classify import MapReading
 from aitraceur.terrain.layers import Terrain, usable_semantics
 from aitraceur.terrain.rasterize import fill_polygons, thicken_lines
 
 
-def cost_grid(terrain: Terrain, config: CostConfig = CostConfig()) -> np.ndarray:
+def cost_grid(terrain: Terrain, config: CostConfig = DEFAULT_COST) -> np.ndarray:
     """Secondes par mètre (float32) à l'allure de référence ; `inf` où l'on ne passe pas.
 
     L'allure d'un niveau multiplie tous les temps par le même nombre : elle ne change aucun

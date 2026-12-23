@@ -13,7 +13,6 @@ from tests.aitraceur.fixtures.world import world_of
 from tests.aitraceur.test_layers import add_object
 
 PAVED = "ISSPROM2019"
-MARGIN = 0.25      # marge de prudence autour d'un bâtiment, à 0,5 m près
 
 
 def routes(world, a, b, config):
@@ -69,7 +68,7 @@ def test_two_parallel_paths_in_running_forest():
     add_object(pkg, 505000, "L", "Chemin", [[50, 200], [150, 130], [450, 130], [550, 200]])
     pkg["objects"] = [o for o in pkg["objects"] if o["c"] != [[0, 200], [600, 200]]]
     found = routes(world_of(pkg, "ISOM2017_2"), (50, 200), (550, 200), FOREST)
-    assert {side(r, 200) for r in found[:2]} == {1, -1} or len(found) == 3
+    assert sorted(side(r, 200) for r in found) == [-1, 1]
 
 
 def test_early_split_needs_more_than_the_middle():

@@ -14,6 +14,7 @@ from aitraceur.terrain.grid import Grid
 
 _CRUMB_CELLS = 1e-6            # source="implementation"
 _MAX_PASSES = 6                # source="implementation"
+_MAX_DOUBLINGS = 24
 _MIN_GAIN = 1e-3               # source="implementation" : part du temps sous laquelle on s'arrête
 
 
@@ -86,28 +87,37 @@ def densify(xy: np.ndarray, step_m: float) -> np.ndarray:
 
 def _pull(xy: np.ndarray, times: np.ndarray, cost: np.ndarray, grid: Grid) -> np.ndarray:
     """Depuis chaque point gardé, saute au point le plus loin que la ligne droite atteint sans
-    perdre de temps (recherche par doublement, puis par moitié)."""
+    perdre de temps : d'abord par doublement, puis en resserrant entre un succès et un échec."""
     # Un segment infini (arrondi au ras d'un mur) ne compte pas : le tracé paraît plus rapide
     # qu'il n'est, donc aucun raccourci n'est accepté à tort.
     elapsed = np.concatenate([[0.0], np.cumsum(np.where(np.isfinite(times), times, 0.0))])
     last = len(xy) - 1
 
-    def straight_is_as_fast(i: int, j: int) -> bool:
-        direct = leg_times(xy[[i, j]], cost, grid)[0]
-        return direct <= (elapsed[j] - elapsed[i]) * (1 + 1e-6)
+    def furthest(i: int, targets: np.ndarray) -> tuple[int, int]:
+        """Dernière cible atteinte avant le premier échec, et cet échec (`last + 1` si aucun)."""
+        zigzag = np.empty((2 * len(targets), 2))
+        zigzag[::2], zigzag[1::2] = xy[i], xy[targets]
+        direct = leg_times(zigzag, cost, grid)[::2]
+        failed = np.nonzero(~(direct <= (elapsed[targets] - elapsed[i]) * (1 + 1e-6)))[0]
+        if not len(failed):
+            return int(targets[-1]), last + 1
+        k = failed[0]
+        return (int(targets[k - 1]) if k else i + 1), int(targets[k])
 
     kept, i = [0], 0
     while i < last:
-        good, step = i + 1, 2
-        while i + step <= last and straight_is_as_fast(i, i + step):
-            good, step = i + step, step * 2
-        low, high = good, min(i + step, last + 1)
-        while high - low > 1:
-            mid = (low + high) // 2
-            if straight_is_as_fast(i, mid):
-                low = mid
-            else:
-                high = mid
-        kept.append(low)
-        i = low
+        doubled = i + 2 ** np.arange(1, _MAX_DOUBLINGS)
+        good, bad = i + 1, last + 1
+        for part in (doubled[:5], doubled[5:]):      # le plus souvent, l'échec est proche
+            part = np.unique(np.minimum(part, last))
+            part = part[part > good]
+            if bad > last and len(part):
+                good, bad = furthest(i, part)
+        while bad - good > 1 and good < last:
+            good, bad_here = furthest(i, np.unique(np.linspace(good, min(bad, last + 1) - 1, 9).astype(int)[1:]))
+            if bad_here > last:
+                break
+            bad = bad_here
+        kept.append(good)
+        i = good
     return xy[kept]

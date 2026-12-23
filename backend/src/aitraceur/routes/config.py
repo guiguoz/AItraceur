@@ -21,6 +21,9 @@ class CostConfig:
     """Largeur de la bande de pénalité, en cellules : celle de `terrain.layers`."""
 
 
+DEFAULT_COST = CostConfig()
+
+
 @dataclass(frozen=True)
 class RouteConfig:
     """Distances en mètres. source="implementation" sauf mention contraire."""

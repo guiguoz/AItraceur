@@ -10,10 +10,14 @@ const { XMLSerializer } = require('xmldom')
 const sharp = require('sharp')
 const { chooseResolution } = require('./resolution')
 const { dropUndrawable } = require('./drawable')
+const { placeOnWebMap, applyPlacement } = require('./georef')
 const proj4 = require('proj4')
 
 // Kûti : EPSG:3301 (Estonie) — proj4 ne connaît que les zones UTM WGS84
 proj4.defs('EPSG:3301', '+proj=lcc +lat_0=57.5175539305556 +lon_0=24 +lat_1=59.3333333333333 +lat_2=58 +x_0=500000 +y_0=6375000 +ellps=GRS80 +units=m +no_defs +type=crs')
+
+// Lambert-93
+proj4.defs('EPSG:2154', '+proj=lcc +lat_0=46.5 +lon_0=3 +lat_1=49 +lat_2=44 +x_0=700000 +y_0=6600000 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs +type=crs')
 
 const app = express()
 app.use(cors())
@@ -58,13 +62,23 @@ app.post('/upload', upload.single('file'), async (req, res) => {
     // render() internally uses svgResolution = min(R, scale/15000) which at scale 1:5000
     // gives 0.333 m/px → ~300Mpx SVG, exceeding Sharp's pixel limit.
     const svg = renderSvg(tiler, extent, RESOLUTION, { fill: 'white', applyGrivation: true })
+    const toLngLat = lngLatConverter(extent, crs)
+    let boundsWgs84
+    if (toLngLat) {
+      const placed = placeOnWebMap({
+        extent, resolution: RESOLUTION, toLngLat,
+        toProjected: c => crs.toProjectedCoord(c), toMap: c => crs.toMapCoord(c),
+      })
+      applyPlacement(svg, placed)
+      boundsWgs84 = placed.bounds
+    } else {
+      console.warn('[render] Unknown CRS, returning native bounds as-is')
+      boundsWgs84 = { southWest: [extent[1], extent[0]], northEast: [extent[3], extent[2]] }
+    }
+    console.log(`[render] Bounds (WGS84):`, boundsWgs84)
     const xml = new XMLSerializer().serializeToString(svg)
     await sharp(Buffer.from(xml)).png().toFile(outputPath)
     console.log(`[render] Image saved: ${outputPath}`)
-
-    // Convert bounds from native CRS to WGS84
-    const boundsWgs84 = convertBoundsToWgs84(extent, crs)
-    console.log(`[render] Bounds (WGS84):`, boundsWgs84)
 
     res.json({
       mapId,
@@ -88,49 +102,23 @@ app.use('/renders', express.static(RENDER_DIR, {
 
 app.get('/health', (req, res) => res.json({ status: 'ok' }))
 
-function convertBoundsToWgs84(extent, crs) {
-  // extent = [minX, minY, maxX, maxY] in native CRS
-  const [minX, minY, maxX, maxY] = extent
+/** Conversion projection de la carte → [lng, lat] ; null si la projection est inconnue. */
+function lngLatConverter(extent, crs) {
+  let source = crs && crs.code ? `EPSG:${crs.code}` : null
 
-  // Build proj4 definition from OCAD CRS info
-  let sourceCrs = null
-
-  if (crs && crs.catalog === 'EPSG') {
-    sourceCrs = `EPSG:${crs.code}`
-  } else if (crs && crs.code) {
-    sourceCrs = `EPSG:${crs.code}`
+  // Sans code, des coordonnées qui ressemblent à du Lambert-93 en sont.
+  if (!source) {
+    const x = (extent[0] + extent[2]) / 2
+    const y = (extent[1] + extent[3]) / 2
+    if (x > 100000 && x < 1300000 && y > 6000000 && y < 7200000) source = 'EPSG:2154'
   }
-
-  // Common French CRS fallback
-  if (!sourceCrs) {
-    // Heuristic: if coordinates look like Lambert-93 (France)
-    const avgX = (minX + maxX) / 2
-    const avgY = (minY + maxY) / 2
-    if (avgX > 100000 && avgX < 1300000 && avgY > 6000000 && avgY < 7200000) {
-      sourceCrs = 'EPSG:2154'
-    }
-  }
-
-  if (!sourceCrs) {
-    console.warn('[render] Unknown CRS, returning native bounds as-is')
-    return { southWest: [minY, minX], northEast: [maxY, maxX] }
-  }
-
-  // Define proj4 projections
-  // Lambert-93
-  proj4.defs('EPSG:2154', '+proj=lcc +lat_0=46.5 +lon_0=3 +lat_1=49 +lat_2=44 +x_0=700000 +y_0=6600000 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs +type=crs')
-
+  if (!source) return null
   try {
-    const sw = proj4(sourceCrs, 'EPSG:4326', [minX, minY])
-    const ne = proj4(sourceCrs, 'EPSG:4326', [maxX, maxY])
-
-    return {
-      southWest: [sw[1], sw[0]], // [lat, lng]
-      northEast: [ne[1], ne[0]], // [lat, lng]
-    }
+    const { forward } = proj4(source, 'EPSG:4326')
+    return c => forward(c)
   } catch (err) {
     console.error('[render] Proj4 conversion failed:', err.message)
-    return { southWest: [minY, minX], northEast: [maxY, maxX] }
+    return null
   }
 }
 

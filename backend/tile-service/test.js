@@ -221,6 +221,64 @@ try {
 }
 
 // ============================================================
+// Image posée sur le fond web : chaque point de la carte à sa vraie place
+// ============================================================
+section('Image et coordonnées');
+try {
+  const proj4 = require('proj4');
+  const { placeOnWebMap, toMercator } = require('./georef');
+  proj4.defs('TEST:L93', '+proj=lcc +lat_0=46.5 +lon_0=3 +lat_1=49 +lat_2=44 +x_0=700000 +y_0=6600000 +ellps=GRS80 +units=m +no_defs');
+  const toLngLat = c => proj4('TEST:L93', 'EPSG:4326').forward(c);
+
+  // Carte au 1:4 000 près de Caen ; coordonnées OCAD en centièmes de mm (4 cm de terrain).
+  [0, 8.2].forEach(grivationDeg => {
+    const g = (grivationDeg * Math.PI) / 180;
+    const [X0, Y0, k] = [456000, 6903000, 0.04];
+    const toProjected = ([x, y]) => [
+      X0 + k * (x * Math.cos(g) + y * Math.sin(g)), Y0 + k * (y * Math.cos(g) - x * Math.sin(g))];
+    const toMap = ([X, Y]) => {
+      const [u, v] = [(X - X0) / k, (Y - Y0) / k];
+      return [u * Math.cos(g) - v * Math.sin(g), u * Math.sin(g) + v * Math.cos(g)];
+    };
+    const extent = [454681, 6902310, 457278, 6904302];
+    const resolution = 0.5;
+    const { width, height, matrix, bounds } = placeOnWebMap({ extent, resolution, toProjected, toMap, toLngLat });
+    const [a, b, c, d, e, f] = matrix;
+    const sw = toMercator([bounds.southWest[1], bounds.southWest[0]]);
+    const ne = toMercator([bounds.northEast[1], bounds.northEast[0]]);
+
+    let worst = 0;
+    let inside = true;
+    for (const X of [extent[0], 456000, extent[2]]) {
+      for (const Y of [extent[1], 6903500, extent[3]]) {
+        const [mx, my] = toMap([X, Y]);
+        const drawn = [a * mx - c * my + e, b * mx - d * my + f]; // le SVG retourne l'axe y
+        const [wx, wy] = toMercator(toLngLat([X, Y]));
+        const shown = [((wx - sw[0]) / (ne[0] - sw[0])) * width, ((ne[1] - wy) / (ne[1] - sw[1])) * height];
+        worst = Math.max(worst, Math.hypot(drawn[0] - shown[0], drawn[1] - shown[1]) * resolution);
+        inside = inside && drawn[0] > -1 && drawn[1] > -1 && drawn[0] < width + 1 && drawn[1] < height + 1;
+      }
+    }
+    if (worst < 1 && inside) ok(`Écart maximal ${worst.toFixed(2)} m (grivation ${grivationDeg}°)`);
+    else fail(`Image décalée (grivation ${grivationDeg}°)`, `${worst.toFixed(1)} m, dans l'image : ${inside}`);
+  });
+
+  // Un cadre resté aux anciennes dimensions agrandirait et décalerait tout le dessin.
+  const { DOMParser } = require('xmldom');
+  const { applyPlacement } = require('./georef');
+  const svg = new DOMParser().parseFromString(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9" width="9" height="9"><g transform="scale(2)"/></svg>',
+    'image/svg+xml').documentElement;
+  applyPlacement(svg, { width: 20, height: 10, matrix: [1, 2, 3, 4, 5, 6] });
+  const got = ['width', 'height', 'viewBox'].map(n => svg.getAttribute(n)).concat(
+    svg.getElementsByTagName('g')[0].getAttribute('transform')).join(' | ');
+  if (got === '20 | 10 | 0 0 20 10 | matrix(1 2 3 4 5 6)') ok('Dimensions, cadre et dessin suivent ensemble');
+  else fail('Position mal appliquée au SVG', got);
+} catch (e) {
+  fail('Impossible de vérifier la position de l\'image', e.message);
+}
+
+// ============================================================
 // Résumé (appelé après les tests async de sharp)
 // ============================================================
 function printSummary() {

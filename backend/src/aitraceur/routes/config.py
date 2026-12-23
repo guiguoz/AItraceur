@@ -2,11 +2,20 @@
 
 from __future__ import annotations
 
+import copyreg
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 
 from aitraceur.terrain.config import is_sprint
+
+
+def _read_only(table: dict) -> Mapping:
+    return MappingProxyType(table)
+
+
+# Python ne sait pas envoyer une table en lecture seule à un autre processus (legs/catalog.py).
+copyreg.pickle(MappingProxyType, lambda table: (_read_only, (dict(table),)))
 
 
 @dataclass(frozen=True)

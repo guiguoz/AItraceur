@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 from collections import OrderedDict
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -148,6 +149,7 @@ class FieldStore:
     folder: Path | None = None
     ram_mb: float = 600
     disk_mb: float = 2000
+    mmap: bool = False            # champs lus sans copie : plusieurs processus se les partagent
     n_computed: int = 0
     _ram: OrderedDict = field(default_factory=OrderedDict)
 
@@ -166,7 +168,7 @@ class FieldStore:
         # Le champ part du centre de la cellule : deux points d'une même cellule le partagent.
         origin = self.grid.center_of(*cell)
         if path is not None and path.exists():
-            found = TimeField(self.grid, origin, window, np.load(path))
+            found = TimeField(self.grid, origin, window, np.load(path, mmap_mode="r" if self.mmap else None))
             path.touch()      # le dernier utilisé sera effacé en dernier
         else:
             found = time_field(self.cost[cost_key], self.grid, origin, radius_m=None if math.isinf(radius_m) else radius_m)
@@ -178,12 +180,18 @@ class FieldStore:
             self._ram.popitem(last=False)
         return found
 
+    def release(self) -> None:
+        """Oublie les champs en mémoire : leurs fichiers peuvent être effacés."""
+        self._ram.clear()
+
     def _save(self, path: Path, t_s: np.ndarray) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
+        tmp = path.with_suffix(f".{os.getpid()}.tmp")
         with tmp.open("wb") as out:
             np.save(out, t_s)
         tmp.replace(path)
+        if math.isinf(self.disk_mb):
+            return
         files = sorted(self.folder.rglob("*.npy"), key=lambda p: p.stat().st_mtime)
         total = sum(p.stat().st_size for p in files)
         for old in files[:-1]:

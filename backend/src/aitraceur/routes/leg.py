@@ -68,10 +68,11 @@ def analyze_leg(a_xy: XY, b_xy: XY, ctx: LegContext, *, guided: Collection[str] 
 
 
 def analyze_both_ways(
-    a_xy: XY, b_xy: XY, ctx: LegContext, *, guided: Collection[str] = (),
+    a_xy: XY, b_xy: XY, ctx: LegContext, *, guided: Collection[str] = (), radius_m: float | None = None,
 ) -> tuple[LegFacts, LegFacts]:
-    """La jambe de A à B et celle de B à A : les mêmes itinéraires, cherchés une seule fois."""
-    found = _search(a_xy, b_xy, ctx, guided)
+    """La jambe de A à B et celle de B à A : les mêmes itinéraires, cherchés une seule fois.
+    `radius_m` : rayon des champs de temps, si toutes les jambes d'un poste doivent partager le même."""
+    found = _search(a_xy, b_xy, ctx, guided, radius_m)
     return _describe(found, ctx), _describe(found.reversed(), ctx)
 
 
@@ -97,14 +98,14 @@ def _turned(found: RouteSet) -> RouteSet:
     return RouteSet(tuple(Route(r.xy[::-1], r.time_s, r.length_m) for r in found.routes), found.best_time_s)
 
 
-def _search(a_xy: XY, b_xy: XY, ctx: LegContext, guided: Collection[str]) -> _Found:
-    found, from_a, from_b = _alternatives(PHYSICAL, a_xy, b_xy, ctx, ctx.routes)
+def _search(a_xy: XY, b_xy: XY, ctx: LegContext, guided: Collection[str], radius_m: float | None = None) -> _Found:
+    found, from_a, from_b = _alternatives(PHYSICAL, a_xy, b_xy, ctx, ctx.routes, radius_m)
     variants = {}
     for key in guided:
         variants[key] = RouteSet((), math.inf)
         if all(np.isfinite(ctx.cost[key][ctx.grid.cell_of(*p)]) for p in (a_xy, b_xy)):
             wide = replace(ctx.routes, eps=ctx.features.config.guided_eps)
-            variants[key], _, _ = _alternatives(key, a_xy, b_xy, ctx, wide)
+            variants[key], _, _ = _alternatives(key, a_xy, b_xy, ctx, wide, radius_m)
     return _Found(a_xy, b_xy, found, variants, from_a, from_b)
 
 
@@ -142,13 +143,13 @@ def _facts(found: RouteSet, ctx: LegContext) -> tuple[RouteFacts, ...]:
 
 
 def _alternatives(
-    key: str, a_xy: XY, b_xy: XY, ctx: LegContext, config,
+    key: str, a_xy: XY, b_xy: XY, ctx: LegContext, config, radius_m: float | None,
 ) -> tuple[RouteSet, TimeField | None, TimeField | None]:
     """Itinéraires dans une fenêtre autour de la jambe, agrandie tant qu'il n'y en a aucun, et les
     champs de temps de A et de B."""
     if not ctx.connected(key, a_xy, b_xy):
         return RouteSet((), math.inf), None, None
-    radius = radius_for(math.dist(a_xy, b_xy))
+    radius = radius_m or radius_for(math.dist(a_xy, b_xy))
     while True:
         fa, fb = (ctx.fields.get(key, p, radius) for p in (a_xy, b_xy))
         found = route_alternatives(fa, fb, ctx.cost[key], config)

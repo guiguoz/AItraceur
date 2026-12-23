@@ -40,39 +40,46 @@ def tighten(route: Route, cost: np.ndarray, grid: Grid) -> Route:
 
 
 def leg_times(xy: np.ndarray, cost: np.ndarray, grid: Grid) -> np.ndarray:
-    """Temps de chaque segment d'une ligne brisée, cellule par cellule ; `inf` s'il coupe un obstacle.
+    """Temps de chaque segment d'une ligne brisée ; `inf` s'il coupe un obstacle."""
+    return _times(xy[:-1], xy[1:], cost, grid)
+
+
+def _times(starts: np.ndarray, ends: np.ndarray, cost: np.ndarray, grid: Grid) -> np.ndarray:
+    """Temps de `starts[k]` à `ends[k]` en ligne droite, cellule par cellule.
 
     Calcul exact et non par échantillons : un segment coupé en deux garde le même temps, et
     aucun coin de mur ne passe entre deux échantillons.
     """
-    rows, cols = (grid.y0 - xy[:, 1]) / grid.res_m, (xy[:, 0] - grid.x0) / grid.res_m
-    n_legs = len(xy) - 1
-    ends = np.arange(n_legs)
-    leg_r, t_r = _line_crossings(rows)
-    leg_c, t_c = _line_crossings(cols)
-    leg = np.concatenate([ends, ends, leg_r, leg_c])
+    row0, row1 = (grid.y0 - starts[:, 1]) / grid.res_m, (grid.y0 - ends[:, 1]) / grid.res_m
+    col0, col1 = (starts[:, 0] - grid.x0) / grid.res_m, (ends[:, 0] - grid.x0) / grid.res_m
+    d_row, d_col = row1 - row0, col1 - col0
+    n_legs = len(starts)
+    every = np.arange(n_legs)
+    leg_r, t_r = _line_crossings(row0, row1)
+    leg_c, t_c = _line_crossings(col0, col1)
+    leg = np.concatenate([every, every, leg_r, leg_c])
     t = np.concatenate([np.zeros(n_legs), np.ones(n_legs), t_r, t_c])
-    order = np.lexsort((t, leg))
+    order = np.argsort(2 * leg + t)          # par segment, puis le long du segment
     leg, t = leg[order], t[order]
     piece = (leg[1:] == leg[:-1])
     leg, start, stop = leg[1:][piece], t[:-1][piece], t[1:][piece]
-    length = (stop - start) * np.hypot(*np.diff(xy, axis=0).T)[leg]
+    length = (stop - start) * (np.hypot(d_row, d_col) * grid.res_m)[leg]
     # Une diagonale passe par le coin de quatre cellules : l'arrondi y laisse des miettes.
     real = length > _CRUMB_CELLS * grid.res_m
     leg, length, middle = leg[real], length[real], ((start + stop) / 2)[real]
-    r = np.clip((rows[leg] + (rows[leg + 1] - rows[leg]) * middle).astype(int), 0, grid.n_rows - 1)
-    c = np.clip((cols[leg] + (cols[leg + 1] - cols[leg]) * middle).astype(int), 0, grid.n_cols - 1)
+    r = np.clip((row0[leg] + d_row[leg] * middle).astype(int), 0, grid.n_rows - 1)
+    c = np.clip((col0[leg] + d_col[leg] * middle).astype(int), 0, grid.n_cols - 1)
     return np.bincount(leg, weights=cost[r, c] * length, minlength=n_legs)
 
 
-def _line_crossings(u: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def _line_crossings(u0: np.ndarray, u1: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Où chaque segment coupe les limites de cellules : (segment, position de 0 à 1)."""
-    low, high = np.minimum(u[:-1], u[1:]), np.maximum(u[:-1], u[1:])
+    low, high = np.minimum(u0, u1), np.maximum(u0, u1)
     first = np.floor(low).astype(int) + 1
     n = np.maximum(0, np.ceil(high).astype(int) - first)
     leg = np.repeat(np.arange(len(n)), n)
     line = first[leg] + np.arange(len(leg)) - np.repeat(np.cumsum(n) - n, n)
-    return leg, (line - u[leg]) / (u[leg + 1] - u[leg])
+    return leg, (line - u0[leg]) / (u1 - u0)[leg]
 
 
 def densify(xy: np.ndarray, step_m: float) -> np.ndarray:
@@ -95,9 +102,7 @@ def _pull(xy: np.ndarray, times: np.ndarray, cost: np.ndarray, grid: Grid) -> np
 
     def furthest(i: int, targets: np.ndarray) -> tuple[int, int]:
         """Dernière cible atteinte avant le premier échec, et cet échec (`last + 1` si aucun)."""
-        zigzag = np.empty((2 * len(targets), 2))
-        zigzag[::2], zigzag[1::2] = xy[i], xy[targets]
-        direct = leg_times(zigzag, cost, grid)[::2]
+        direct = _times(np.broadcast_to(xy[i], (len(targets), 2)), xy[targets], cost, grid)
         failed = np.nonzero(~(direct <= (elapsed[targets] - elapsed[i]) * (1 + 1e-6)))[0]
         if not len(failed):
             return int(targets[-1]), last + 1

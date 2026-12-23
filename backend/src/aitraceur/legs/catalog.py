@@ -1,0 +1,332 @@
+"""Les jambes conformes d'une carte à un niveau, prêtes à être assemblées (étape 6.3).
+
+Analyser toutes les paires d'emplacements prendrait des heures (docs/plan/mesures/P5_budget.md). On
+garde donc des emplacements bien répartis autour du départ, puis, pour chacun, des destinations dans
+toutes les directions et de toutes les longueurs."""
+
+from __future__ import annotations
+
+import math
+import multiprocessing
+import os
+import tempfile
+from collections import Counter
+from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+import numpy as np
+
+from aitraceur.legs.fit import leg_conformity, reference_facts
+from aitraceur.legs.interest import leg_interest
+from aitraceur.levels.ffco import LevelSpec
+from aitraceur.levels.formats import Format
+from aitraceur.levels.sites_filter import site_verdict
+from aitraceur.relief.slope import effort_m
+from aitraceur.routes.context import PHYSICAL, FieldStore, LegContext, guided_key
+from aitraceur.routes.leg import LegFacts, analyze_both_ways
+from aitraceur.routes.timefield import XY
+from aitraceur.sites.lines import LineIndex
+from aitraceur.sites.model import Site
+
+START, FINISH = 0, 1
+"""Rang du départ et de l'arrivée dans `LegCatalog.sites`."""
+
+NO_ACCESS = "inaccessible"
+"""Refus propre au catalogue : itinéraire trop détourné."""
+
+
+@dataclass(frozen=True)
+class CatalogConfig:
+    """source="implementation"""
+
+    max_sites: int = 300
+    sectors: int = 8
+    length_tiers: int = 3
+    per_stratum: int = 1
+    max_detour: float = 3.0
+    max_leg_share: float = 0.15     # jambe la plus longue, en part de la longueur du circuit
+    field_margin: float = 1.25      # rayon des champs de temps ÷ jambe la plus longue
+    reach_share: float = 0.6        # départ → poste → arrivée : au plus cette part de la longueur du circuit
+    max_routes: int = 3             # un quatrième itinéraire ne change ni la conformité ni l'intérêt
+    grid_error: float = 0.05        # écart de temps cherché en plus de celui d'un vrai choix
+    finish_candidates: int = 40     # postes les plus proches de l'arrivée, seuls derniers postes possibles
+    workers: int | None = None      # None : tous les cœurs sauf un ; 0 : sans processus à part
+
+
+TOWN = CatalogConfig(max_sites=140, max_leg_share=0.10)
+FOREST = CatalogConfig()
+
+
+@dataclass(frozen=True)
+class LegEntry:
+    a: int                          # rangs dans LegCatalog.sites
+    b: int
+    time_s: float                   # à l'allure de référence, montées comprises
+    route_m: float
+    straight_m: float
+    climb_m: float | None           # None si le relief n'est pas connu
+    interest: float
+    reasons_fr: tuple[str, ...]
+    exit_bearing_deg: float
+    approach_bearing_deg: float
+    n_midleg_line_changes: int
+    has_catching: bool
+    route_xy: tuple[XY, ...]        # itinéraire de référence du niveau
+
+    @property
+    def effort_m(self) -> float:
+        return effort_m(self.route_m, self.climb_m or 0.0)
+
+
+@dataclass
+class LegCatalog:
+    spec: LevelSpec
+    sites: tuple[Site, ...]                        # départ, arrivée, postes imposés, puis les autres
+    legs: Mapping[tuple[int, int], LegEntry]       # jambes conformes seulement
+    to_finish: Mapping[int, LegEntry]              # dernier poste → arrivée : balisé, donc sans conformité
+    examined: int                                  # jambes jugées ; un sens compte pour une
+    refused: Mapping[str, int]                     # paramètre du niveau → jambes refusées d'abord pour lui
+    n_allowed_sites: int                           # emplacements admis à ce niveau, avant tri
+    warnings: tuple[str, ...] = ()
+
+    def leaving(self, a: int) -> list[LegEntry]:
+        return [leg for (i, _), leg in self.legs.items() if i == a]
+
+
+def place(name: str, label_fr: str, xy: XY) -> Site:
+    """Départ ou arrivée : un point que l'on rejoint, pas un poste."""
+    return Site(
+        id=name, xy=xy, stand_xy=xy, kind=name, family="parcours", label_fr=label_fr, obviousness=1, n_similar=0,
+        n_similar_objects=0, line_classes=(), sym_num=0, object_index=None, access_bearing_deg=None, rejected=None,
+    )
+
+
+def guided_for(spec: LevelSpec) -> dict[str, bool]:
+    """Coûts « en suivant les lignes » dont ce niveau a besoin, pour `build_context`."""
+    if spec.fmt is Format.SPRINT or spec.get("route_choice") not in ("aucun", "sur lignes"):
+        return {}
+    return {guided_key(spec.get("handrail_classes")): spec.get("open_counts_as_handrail")}
+
+
+def build_catalog(
+    ctx: LegContext, lines: LineIndex, sites: Sequence[Site], spec: LevelSpec, *,
+    start_xy: XY, finish_xy: XY, max_course_m: float,
+    required: Sequence[Site] = (), seed: int = 0, config: CatalogConfig | None = None,
+    progress: Callable[[int, int], None] | None = None,
+) -> LegCatalog:
+    """`ctx` doit contenir les coûts de `guided_for(spec)`. Même graine, même catalogue."""
+    config = config or (TOWN if spec.fmt is Format.SPRINT else FOREST)
+    rng = np.random.default_rng(seed)
+    ends = (place("depart", "départ", start_xy), place("arrivee", "arrivée", finish_xy))
+    allowed = [
+        s for s in sites if s.rejected is None and s.stand_xy is not None
+        and site_verdict(s, spec, lines).allowed and ctx.connected(PHYSICAL, start_xy, s.stand_xy)
+    ]
+    imposed = {s.id for s in required}
+    warnings = tuple(
+        f"Poste imposé hors niveau : {verdict.detail_fr}"
+        for s in required if not (verdict := site_verdict(s, spec, lines)).allowed
+    )
+    near = [
+        s for s in allowed if s.id not in imposed
+        and math.dist(start_xy, s.xy) + math.dist(s.xy, finish_xy) <= config.reach_share * max_course_m
+    ]
+    fixed = (*ends, *required)
+    kept = (*fixed, *_spread(near, [s.xy for s in fixed], config.max_sites, rng))
+    low, high = spec.leg_length_m
+    bounds = low, max(2 * low, min(high, config.max_leg_share * max_course_m))
+    pairs, last = _pairs(kept, len(fixed), bounds, config, rng), _last_legs(kept, bounds[1], config)
+
+    legs, refused, to_finish = {}, Counter(), {}
+    with tempfile.TemporaryDirectory(prefix="aitraceur_") as folder:
+        # Les champs de temps, plusieurs Go en ville, passent par le disque le temps du calcul.
+        fields = FieldStore(ctx.grid, ctx.cost, Path(folder), ram_mb=2000, disk_mb=math.inf, mmap=True)
+        # Ici, seuls comptent les itinéraires qui se valent : inutile de chercher les autres.
+        choices = replace(ctx.routes, eps=ctx.routes.choice_eps + config.grid_error, max_routes=config.max_routes)
+        job = _Job(replace(ctx, fields=fields, routes=choices), lines, spec, kept, config.field_margin * bounds[1], config.max_detour)
+        for found in _run(job, pairs, last, config, progress):
+            legs.update(found.legs)
+            refused.update(found.refused)
+            to_finish.update(found.to_finish)
+        fields.release()
+    return LegCatalog(
+        spec=spec, sites=kept, legs=dict(sorted(legs.items())), to_finish=dict(sorted(to_finish.items())),
+        examined=len(legs) + sum(refused.values()), refused=dict(refused.most_common()),
+        n_allowed_sites=len(allowed), warnings=warnings,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Tri des emplacements et des paires
+# ---------------------------------------------------------------------------
+
+def _spread(sites: Sequence[Site], around: Sequence[XY], n: int, rng: np.random.Generator) -> list[Site]:
+    """`n` emplacements bien répartis : chacun est le plus loin possible des précédents."""
+    if len(sites) <= n:
+        return list(sites)
+    xy = np.array([s.xy for s in sites])
+    xy = xy + rng.uniform(-0.5, 0.5, xy.shape)      # départage les ex æquo, et varie avec la graine
+    dist = np.min([np.hypot(*(xy - p).T) for p in around], axis=0)
+    chosen = []
+    for _ in range(n):
+        k = int(np.argmax(dist))
+        chosen.append(k)
+        dist = np.minimum(dist, np.hypot(*(xy - xy[k]).T))
+    return [sites[k] for k in sorted(chosen)]
+
+
+def _pairs(
+    sites: Sequence[Site], n_fixed: int, bounds: tuple[float, float], config: CatalogConfig, rng: np.random.Generator,
+) -> list[tuple[int, int]]:
+    """Paires (i < j) à analyser. Départ et postes imposés : toutes leurs destinations possibles."""
+    xy = np.array([s.stand_xy for s in sites])
+    low, high = bounds
+    found: set[tuple[int, int]] = set()
+    for i in range(len(sites)):
+        if i == FINISH:
+            continue
+        delta = xy - xy[i]
+        dist = np.hypot(*delta.T)
+        inside = (dist >= low) & (dist <= high)
+        inside[[START, FINISH]] = False              # on ne revient pas au départ
+        rank = np.flatnonzero(inside)
+        if i >= n_fixed or len(rank) > 4 * config.max_sites:
+            rank = _stratified(rank, delta[rank], dist[rank], bounds, config, rng)
+        found.update((min(i, j), max(i, j)) for j in rank.tolist())
+    return sorted(found)
+
+
+def _stratified(
+    rank: np.ndarray, delta: np.ndarray, dist: np.ndarray, bounds: tuple[float, float],
+    config: CatalogConfig, rng: np.random.Generator,
+) -> np.ndarray:
+    """Quelques destinations par secteur de direction et par tranche de longueur."""
+    sector = (np.arctan2(delta[:, 1], delta[:, 0]) + math.pi) / (2 * math.pi) * config.sectors
+    tier = (dist - bounds[0]) / (bounds[1] - bounds[0]) * config.length_tiers
+    stratum = np.minimum(sector.astype(int), config.sectors - 1) * config.length_tiers \
+        + np.minimum(tier.astype(int), config.length_tiers - 1)
+    order = rng.permutation(len(rank))
+    order = order[np.argsort(stratum[order], kind="stable")]
+    s = stratum[order]
+    first = np.searchsorted(s, s)                    # rang du premier de la même tranche
+    return rank[order[np.arange(len(s)) - first < config.per_stratum]]
+
+
+def _last_legs(sites: Sequence[Site], max_leg_m: float, config: CatalogConfig) -> list[int]:
+    """Postes d'où l'on peut finir."""
+    finish = sites[FINISH].stand_xy
+    near = sorted((math.dist(s.stand_xy, finish), i) for i, s in enumerate(sites) if i > FINISH)
+    return [i for dist, i in near[:config.finish_candidates] if 0 < dist <= max_leg_m]
+
+
+# ---------------------------------------------------------------------------
+# Analyse, répartie entre les cœurs
+# ---------------------------------------------------------------------------
+
+@dataclass
+class _Job:
+    ctx: LegContext
+    lines: LineIndex
+    spec: LevelSpec
+    sites: tuple[Site, ...]
+    radius_m: float
+    max_detour: float
+
+
+@dataclass
+class _Found:
+    legs: dict[tuple[int, int], LegEntry]
+    refused: Counter
+    to_finish: dict[int, LegEntry]
+
+
+_job: _Job | None = None          # celle de ce processus
+
+
+def _adopt(job: _Job) -> None:
+    global _job
+    _job = job
+
+
+def _run(job: _Job, pairs, last, config: CatalogConfig, progress):
+    """D'abord un champ de temps par poste, puis les jambes, par lots."""
+    jobs = [*pairs, *((i, FINISH) for i in last)]
+    used = sorted({i for pair in jobs for i in pair})
+    batches = [jobs[k:k + _BATCH] for k in range(0, len(jobs), _BATCH)]
+    workers = max(1, (os.cpu_count() or 2) - 1) if config.workers is None else config.workers
+    done, total = 0, len(jobs)
+
+    def tell(batch) -> None:
+        nonlocal done
+        done += len(batch)
+        if progress is not None:
+            progress(done, total)
+
+    if not workers:
+        _adopt(job)
+        for i in used:
+            _prepare(i)
+        for batch in batches:
+            yield _analyze(batch)
+            tell(batch)
+        return
+    # « spawn » partout : c'est le seul mode de Windows, et il est sûr dans un serveur à fils.
+    context = multiprocessing.get_context("spawn")
+    with ProcessPoolExecutor(workers, mp_context=context, initializer=_adopt, initargs=(job,)) as pool:
+        for _ in pool.map(_prepare, used):
+            pass
+        waiting = {pool.submit(_analyze, batch): batch for batch in batches}
+        for future in as_completed(waiting):
+            yield future.result()
+            tell(waiting[future])
+
+
+_BATCH = 40
+
+
+def _prepare(i: int) -> None:
+    for key, cost in _job.ctx.cost.items():
+        xy = _job.sites[i].stand_xy
+        if np.isfinite(cost[_job.ctx.grid.cell_of(*xy)]):
+            _job.ctx.fields.get(key, xy, _job.radius_m)
+
+
+def _analyze(batch: list[tuple[int, int]]) -> _Found:
+    job = _job
+    found = _Found({}, Counter(), {})
+    guided = [k for k in job.ctx.cost if k != PHYSICAL]
+    eps = job.ctx.routes.choice_eps
+    for i, j in batch:
+        a, b = job.sites[i], job.sites[j]
+        there, back = analyze_both_ways(a.stand_xy, b.stand_xy, job.ctx, guided=guided, radius_m=job.radius_m)
+        if j == FINISH:
+            if there.routes:
+                found.to_finish[i] = _entry(i, j, there, job.spec, 0.0, ())
+            continue
+        ways = [(i, j, there)] if i == START else [(i, j, there), (j, i, back)]
+        for m, n, leg in ways:
+            verdict = leg_conformity(leg, job.sites[m], job.sites[n], job.spec, job.lines, a_is_start=m == START)
+            if not verdict.ok:
+                found.refused[verdict.violations[0].param] += 1
+            elif leg.detour > job.max_detour:
+                found.refused[NO_ACCESS] += 1
+            else:
+                interest = leg_interest(leg, job.sites[n], job.spec, eps)
+                found.legs[m, n] = _entry(m, n, leg, job.spec, interest.score, interest.reasons_fr)
+    return found
+
+
+def _entry(a: int, b: int, leg: LegFacts, spec: LevelSpec, interest: float, reasons: tuple[str, ...]) -> LegEntry:
+    route = reference_facts(leg, spec)
+    classes = spec.get("handrail_classes") if spec.fmt is not Format.SPRINT else ("L1",)
+    limit = (spec.get("catching_max_m") if spec.fmt is not Format.SPRINT else None) or math.inf
+    return LegEntry(
+        a=a, b=b, time_s=route.time_s, route_m=route.length_m, straight_m=leg.straight_m, climb_m=route.climb_m,
+        interest=interest, reasons_fr=reasons,
+        exit_bearing_deg=route.exit_bearing_deg, approach_bearing_deg=route.approach_bearing_deg,
+        n_midleg_line_changes=route.n_line_changes(classes),
+        has_catching=any(s is not None and s.dist_m <= limit for s in leg.catching.values()),
+        route_xy=tuple(map(tuple, route.xy.tolist())),
+    )

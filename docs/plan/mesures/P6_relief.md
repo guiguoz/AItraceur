@@ -120,3 +120,21 @@ L'erreur est comptée après avoir multiplié tous les temps du circuit par un m
 - La montée est à moins de 15 % de l'annonce pour trois circuits sur six. Le violet long est loin ; l'annonce peut être
   fausse, l'itinéraire logique du traceur peut être un autre. À revoir avec lui.
 - Une seule course : aucun réglage n'est changé.
+
+## Le tour de la colline : combien de jambes changeraient ? (V38, plan de la phase 10 §2)
+
+L'application cherche les itinéraires à plat, puis compte les montées : l'itinéraire qui contourne un sommet peut lui
+échapper. `tools/slope_routes.py` refait la recherche en comptant chaque montée dans le sens de la marche, sur 60 jambes
+de 200 à 900 m tirées au hasard par carte. Une jambe « change » si un itinéraire vraiment différent fait gagner plus de 3 %.
+
+| Carte | Jambes qui changent | Gain médian | Plus grand gain |
+|---|---|---|---|
+| Montmirel | 6 sur 60 (10 %) | 0,9 % | 18 % |
+| Grochot | 7 sur 60 (12 %) | 2,3 % | 10 % |
+| Forêt de Caen | 2 sur 60 (3 %) | 0,6 % | 5 % |
+| Cerisy | 0 sur 60 | 0,8 % | 9 % |
+| Ste Anne II | 0 sur 60 | 0,3 % | 3 % |
+
+Le plan demandait une recherche sensible à la pente au-delà de 15 % : aucune carte n'y est. Mais sur les deux cartes les
+plus vallonnées, une jambe sur dix environ a un meilleur itinéraire que l'application ne montre pas. À décider avec le
+traceur, qui l'a demandé (V39). Limites : jambes au hasard et non jambes de circuit ; 60 par carte.

@@ -51,3 +51,41 @@ def route_config(standard: str) -> RouteConfig:
 def corridor_for(config: RouteConfig, res_m: float) -> float:
     """Couloir de la carte, élargi si ses cellules sont grandes (3 m au 1:15 000)."""
     return max(config.corridor_m, MIN_CORRIDOR_CELLS * res_m)
+
+
+@dataclass(frozen=True)
+class FeatureConfig:
+    """Mesures d'un itinéraire. Distances en mètres. source="implementation" sauf mention contraire."""
+
+    step_m: float                       # un échantillon tous les… mètres
+    tangent_m: float                    # direction de l'itinéraire mesurée sur ± cette distance
+    turn_merge_m: float                 # deux angles plus proches que cela n'en font qu'un
+    attack_near_m: float                # un élément à cette distance de l'itinéraire se voit en passant
+    follow_angle_deg: float = 35.0
+    turn_simplify_m: float = 2.0
+    turn_angle_deg: float = 45.0
+    """source="traceur, 2026-12-23" (A2 §7, question 6)"""
+    line_gap_m: float = 10.0            # interruption d'une ligne suivie qui ne compte pas
+    collect_near_m: float = 10.0
+    collect_max_obviousness: int = 2
+    bearing_m: float = 30.0
+    attack_search_m: float = 300.0
+    attack_obviousness: tuple[int, ...] = (2, 3)
+    catch_radius_m: float = 200.0
+    catch_half_angle_deg: float = 45.0
+    catch_min_angle_deg: float = 45.0
+    catch_min_share: float = 0.5
+    """La ligne barre au moins cette part de la largeur du secteur, à sa distance."""
+    barrier_near_m: float = 3.0
+    barrier_other_side_m: float = 6.0
+    barrier_time_s: float = 20.0
+    guided_eps: float = 0.6
+    """Variantes conduites cherchées jusqu'à + 60 % : le vert en tolère une à partir de + 50 %."""
+
+
+TOWN_FEATURES = FeatureConfig(step_m=1.0, tangent_m=2.0, turn_merge_m=5.0, attack_near_m=5.0)
+FOREST_FEATURES = FeatureConfig(step_m=5.0, tangent_m=5.0, turn_merge_m=15.0, attack_near_m=10.0)
+
+
+def feature_config(standard: str) -> FeatureConfig:
+    return TOWN_FEATURES if is_sprint(standard) else FOREST_FEATURES

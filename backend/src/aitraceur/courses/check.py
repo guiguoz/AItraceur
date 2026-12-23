@@ -14,6 +14,7 @@ from aitraceur.legs.catalog import (
     START,
     LegCatalog,
     LegEntry,
+    finish_entry,
     leg_entry,
     leg_window,
     near_runs,
@@ -89,7 +90,7 @@ def check_course(
             checks.append(LegCheck(False, ("Aucun itinéraire entre les deux postes.",), None))
             continue
         if b == FINISH:                                # balisée : ni conformité, ni intérêt
-            to_finish[a] = leg_entry(a, b, found, spec, 0.0, ())
+            to_finish[a] = finish_entry(a, found, spec)
             checks.append(LegCheck(True, (), to_finish[a]))
             continue
         problems = []

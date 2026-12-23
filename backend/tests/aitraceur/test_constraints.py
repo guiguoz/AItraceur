@@ -190,7 +190,7 @@ def test_flaws_of_the_drawn_line():
     legs = [book.leg(START, 2), book.leg(2, 3), book.leg(3, 4), book.leg(4, 5)]
     assert book.lines_cross(legs[0], legs[2])
     assert not book.lines_cross(legs[0], legs[1])          # elles se suivent
-    assert book.n_drawing_flaws(legs[:3]) == 1
+    assert book.n_flaws(legs[:3]) == 1
 
 
 def test_a_control_should_change_the_direction():
@@ -198,6 +198,42 @@ def test_a_control_should_change_the_direction():
     book = Rulebook(catalog(points), CourseBrief(Color.JAUNE, Format.MD))
     assert book.goes_straight(START, 2, 3) and not book.goes_straight(2, 3, 4)
     assert not book.goes_straight(START, 2, FINISH)        # le balisage impose la sortie
-    assert book.n_drawing_flaws([book.leg(START, 2), book.leg(2, 3), book.leg(3, 4)]) == 1
+    assert book.n_flaws([book.leg(START, 2), book.leg(2, 3), book.leg(3, 4)]) == 1
     refused = {v.rule for v in book.violations([START, 2, 3, 4, FINISH])}
     assert refused <= {c.LENGTH, c.COUNT}                  # un défaut, pas un refus
+
+
+def test_what_the_app_avoids_proposing():
+    """Jambes très courtes, retour par un chemin presque aussi rapide, dernier poste loin d'une ligne."""
+    points = [(0, 0), (900, 900), (400, 0), (400, 100), (400, 500), (500, 520), (800, 900)]
+    black = CourseBrief(Color.NOIR, Format.MD)
+    book = Rulebook(catalog(points, color=Color.NOIR), black)
+    assert book.is_short(book.leg(2, 3)) and not book.is_short(book.leg(3, 4))
+    assert book.n_unwanted([START, 2, 3, 5, FINISH]) == 0              # courte, mais après une longue
+    assert book.n_unwanted([START, 4, 5, 6, FINISH]) == 0
+    near = [(0, 0), (900, 900), (0, 100), (100, 100), (100, 200), (600, 200)]
+    crowded = Rulebook(catalog(near, color=Color.NOIR), black)
+    assert crowded.n_unwanted([START, 2, 3, 4, 5, FINISH]) == 1 + 2    # trois au lieu de deux, dont deux à la suite d'une courte
+    green = Rulebook(catalog(near, color=Color.VERT), CourseBrief(Color.VERT, Format.MD))
+    assert green.n_unwanted([START, 2, 3, 4, 5, FINISH]) == 0
+    asked = Rulebook(catalog(near, color=Color.NOIR), CourseBrief(Color.NOIR, Format.MD, n_controls=(4, 4)))
+    assert asked.n_unwanted([START, 2, 3, 4, 5, FINISH]) == 0
+
+
+def test_coming_back_by_a_route_that_is_almost_as_fast():
+    points = [(0, 0), (0, 900), (400, 0), (400, 400)]
+    same = {(START, 2): {"arrives_by": ((340, 0), (400, 60))}, (2, 3): {"leaves_by": ((400, 55),)}}
+    book = Rulebook(catalog(points, color=Color.NOIR, changes=same), CourseBrief(Color.NOIR, Format.MD))
+    assert not book.turns_back(book.leg(START, 2), book.leg(2, 3))
+    assert book.comes_back(book.leg(START, 2), book.leg(2, 3))
+    assert book.n_unwanted([START, 2, 3, FINISH]) == 1
+
+
+def test_the_last_control_leads_home_along_a_line():
+    points = [(0, 0), (900, 900), (400, 0), (800, 800), (900, 600), (900, 500)]
+    along = {(3, FINISH): {"line_share": 0.9}, (5, FINISH): {"line_share": 1.0}}
+    book = Rulebook(catalog(points, color=Color.NOIR, changes=along), CourseBrief(Color.NOIR, Format.MD))
+    assert book.homes == {3}                                           # 5 est à 400 m de l'arrivée
+    assert book.n_unwanted([START, 2, 4, FINISH]) == 1
+    without = Rulebook(catalog(points, color=Color.NOIR), CourseBrief(Color.NOIR, Format.MD))
+    assert without.homes == {2, 3, 4, 5}

@@ -48,6 +48,7 @@ class SiteConfig:
     facade_min_m: float | None = None
     facade_max_m: float | None = None
     corner_min_turn_deg: float = 60.0
+    corner_min_area_m2: float = 0.0      # forêt : 1 mm × 1 mm au 1:15 000, la plus petite surface du symbole 403 (ISOM 2017-2)
     bend_min_turn_deg: float = 45.0
     bend_arm_m: float = 10.0
     snap_mm: float = 0.3            # bouts de chemin regroupés, en mm sur la carte
@@ -63,7 +64,7 @@ SPRINT = SiteConfig(
     similar_radius_m=30.0, merge_m=2.0, facade_min_m=8.0, facade_max_m=30.0,
 )
 FOREST = SiteConfig(
-    small_surface_max_m=30.0, corner_min_side_m=10.0, simplify_m=2.0,
+    small_surface_max_m=30.0, corner_min_side_m=10.0, corner_min_area_m2=225.0, simplify_m=2.0,
     stand_radius_m=4.0, stand_radius_cells=2.0, edge_margin_m=15.0,
     similar_radius_m=60.0, merge_m=8.0,
 )

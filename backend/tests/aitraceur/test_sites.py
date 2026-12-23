@@ -299,3 +299,13 @@ def test_sites_do_not_depend_on_object_order():
     mirrored = {**package, "objects": package["objects"][::-1]}
     assert {(s.xy, s.kind, s.rejected) for s in sites_of(package)} == {
         (s.xy, s.kind, s.rejected) for s in sites_of(mirrored)}
+
+
+def test_the_corner_of_a_tiny_clearing_is_not_a_control():
+    """Sous 15 m × 15 m, un coin ne se lit plus sur la carte."""
+    pkg = bois()
+    add_object(pkg, 401000, "A", "Terrain découvert", [[[300, 20], [312, 20], [312, 32], [300, 32], [300, 20]]])
+    add_object(pkg, 401000, "A", "Terrain découvert", [[[340, 20], [380, 20], [380, 60], [340, 60], [340, 20]]])
+    sites = sites_of(pkg)
+    assert not [s for s in near(sites, 306, 26, 12) if s.kind == "coin"]
+    assert len([s for s in near(sites, 360, 40, 30) if s.kind == "coin"]) == 4

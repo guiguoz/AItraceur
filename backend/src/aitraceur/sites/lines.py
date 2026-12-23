@@ -36,6 +36,7 @@ class LineIndex:
     """
 
     def __init__(self, pkg: MapPackage, reading: MapReading, mapped: shapely.Geometry) -> None:
+        self.mapped = mapped
         semantics, _ = usable_semantics(reading, allow_unresolved=True)
         self.lines: tuple[LineRef, ...] = (*_line_objects(pkg, semantics), *_area_edges(pkg, semantics, mapped))
         self._by_class: dict[str, tuple[np.ndarray, shapely.STRtree]] = {}

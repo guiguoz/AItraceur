@@ -15,16 +15,17 @@ import tempfile
 import threading
 import time
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
+import shapely
 
 from aitraceur.legs.fit import leg_conformity, reference_facts
 from aitraceur.legs.interest import leg_interest
-from aitraceur.levels.ffco import LevelSpec, course_rules
+from aitraceur.levels.ffco import Color, LevelSpec, course_rules, level_spec
 from aitraceur.levels.formats import Format
 from aitraceur.levels.sites_filter import site_verdict
 from aitraceur.relief.slope import effort_m
@@ -35,6 +36,7 @@ from aitraceur.routes.context import (
     SharedContext,
     guided_key,
 )
+from aitraceur.routes.features import RouteFacts
 from aitraceur.routes.leg import LegFacts, analyze_both_ways
 from aitraceur.routes.timefield import XY
 from aitraceur.sites.lines import LineIndex
@@ -46,7 +48,14 @@ START, FINISH = 0, 1
 """Rang du départ et de l'arrivée dans `LegCatalog.sites`."""
 
 NO_ACCESS = "inaccessible"
-"""Refus propre au catalogue : itinéraire trop détourné."""
+OFF_MAP = "hors_carte"
+"""Refus propres au catalogue : itinéraire trop détourné ; trait qui sort de la carte."""
+
+GATE_M = 60.0
+"""Distance au poste où l'on regarde par où un itinéraire arrive et repart. source="implementation" """
+NEAR_BEST = 1.05
+"""Un itinéraire qui prend moins de 5 % de temps en plus vaut le plus rapide. source="implementation" """
+_RUN_IN_LINES = ("L1", "L2")
 
 
 @dataclass(frozen=True)
@@ -61,6 +70,10 @@ class CatalogConfig:
     max_leg_share: float = 0.15     # jambe la plus longue, en part de la longueur du circuit
     field_margin: float = 1.25      # rayon des champs de temps ÷ jambe la plus longue ; au-delà, trop grand détour
     reach_share: float = 0.6        # départ → poste → arrivée : au plus cette part de la longueur du circuit
+    run_in_sites: int = 8           # postes ajoutés au bord d'une ligne, près de l'arrivée
+    run_in_m: tuple[float, float] = (60.0, 300.0)      # leur distance à l'arrivée
+    run_in_per_stratum: int = 4     # jambes qui y mènent, par direction et par longueur
+    max_off_map_m: float = 30.0     # longueur du trait hors de la carte
     finish_candidates: int = 40     # postes les plus proches de l'arrivée, seuls derniers postes possibles
     workers: int | None = None      # None : tous les cœurs sauf un, six au plus ; 0 : sans processus à part
 
@@ -84,6 +97,10 @@ class LegEntry:
     n_midleg_line_changes: int
     has_catching: bool
     route_xy: tuple[XY, ...]        # itinéraire de référence du niveau
+    line_share: float = 0.0         # vers l'arrivée : part de l'itinéraire le long d'une ligne nette
+    easy: bool = False              # en violet et en noir : la jambe conviendrait déjà en jaune
+    leaves_by: tuple[XY, ...] = ()      # où passent, à `GATE_M` du départ, les itinéraires qui se valent
+    arrives_by: tuple[XY, ...] = ()     # et à `GATE_M` de l'arrivée
 
     @property
     def effort_m(self) -> float:
@@ -161,11 +178,17 @@ def build_catalog(
         and math.dist(start_xy, s.xy) + math.dist(s.xy, finish_xy) <= config.reach_share * max_course_m
     ]
     fixed = (*ends, *required)
-    kept = (*fixed, *_spread(close, [s.xy for s in fixed], config.max_sites, rng))
+    spread = _spread(close, [s.xy for s in fixed], config.max_sites, rng)
+    run_in = _run_in(close, finish_xy, lines, config) if spec.fmt is not Format.SPRINT else []
+    known = {s.id for s in spread}
+    kept = (*fixed, *spread, *(s for s in run_in if s.id not in known))
     bounds, radius_m = leg_window(spec, max_course_m, config)
-    pairs, last = _pairs(kept, len(fixed), bounds, config, rng), _last_legs(kept, bounds[1], config)
+    ids = {s.id for s in run_in}
+    homes = [i for i, s in enumerate(kept) if s.id in ids]
+    pairs, n_off = _on_map(_pairs(kept, len(fixed), homes, bounds, config, rng), kept, len(fixed), lines, config)
+    last = _last_legs(kept, bounds[1], config)
 
-    legs, refused, to_finish = {}, Counter(), {}
+    legs, refused, to_finish = {}, Counter({OFF_MAP: n_off} if n_off else {}), {}
     _sweep()
     with tempfile.TemporaryDirectory(prefix=_TEMP_PREFIX) as folder:
         # Les champs de temps, plusieurs Go en ville, passent par le disque le temps du calcul.
@@ -204,9 +227,11 @@ def _spread(sites: Sequence[Site], around: Sequence[XY], n: int, rng: np.random.
 
 
 def _pairs(
-    sites: Sequence[Site], n_fixed: int, bounds: tuple[float, float], config: CatalogConfig, rng: np.random.Generator,
+    sites: Sequence[Site], n_fixed: int, homes: Collection[int], bounds: tuple[float, float], config: CatalogConfig,
+    rng: np.random.Generator,
 ) -> list[tuple[int, int]]:
-    """Paires (i < j) à analyser. Départ et postes imposés : toutes leurs destinations possibles."""
+    """Paires (i < j) à analyser. Départ et postes imposés : toutes leurs destinations possibles ;
+    `homes`, derniers postes possibles : davantage que les autres."""
     xy = np.array([s.stand_xy for s in sites])
     low, high = bounds
     found: set[tuple[int, int]] = set()
@@ -219,14 +244,15 @@ def _pairs(
         inside[[START, FINISH]] = False              # on ne revient pas au départ
         rank = np.flatnonzero(inside)
         if i >= n_fixed or len(rank) > 4 * config.max_sites:
-            rank = _stratified(rank, delta[rank], dist[rank], bounds, config, rng)
+            per_stratum = config.run_in_per_stratum if i in homes else config.per_stratum
+            rank = _stratified(rank, delta[rank], dist[rank], bounds, config, rng, per_stratum)
         found.update((min(i, j), max(i, j)) for j in rank.tolist())
     return sorted(found)
 
 
 def _stratified(
     rank: np.ndarray, delta: np.ndarray, dist: np.ndarray, bounds: tuple[float, float],
-    config: CatalogConfig, rng: np.random.Generator,
+    config: CatalogConfig, rng: np.random.Generator, per_stratum: int,
 ) -> np.ndarray:
     """Quelques destinations par secteur de direction et par tranche de longueur. Les tranches sont
     égales en proportion (de 30 à 70 m, de 70 à 160 m…) : un circuit a besoin de jambes courtes."""
@@ -238,7 +264,32 @@ def _stratified(
     order = order[np.argsort(stratum[order], kind="stable")]
     s = stratum[order]
     first = np.searchsorted(s, s)                    # rang du premier de la même tranche
-    return rank[order[np.arange(len(s)) - first < config.per_stratum]]
+    return rank[order[np.arange(len(s)) - first < per_stratum]]
+
+
+def _run_in(sites: Sequence[Site], finish: XY, lines: LineIndex, config: CatalogConfig) -> list[Site]:
+    """Emplacements au bord d'une ligne nette, assez près de l'arrivée pour qu'un couloir y mène."""
+    low, high = config.run_in_m
+    near = [
+        s for s in sites if low <= math.dist(s.xy, finish) <= high
+        and lines.nearest(s.xy, _RUN_IN_LINES, _BESIDE_M) is not None
+    ]
+    return _spread(near, [finish], config.run_in_sites, np.random.default_rng(0))
+
+
+def _on_map(
+    pairs: list[tuple[int, int]], sites: Sequence[Site], n_fixed: int, lines: LineIndex, config: CatalogConfig,
+) -> tuple[list[tuple[int, int]], int]:
+    """Sans les jambes dont le trait sort de la carte, sauf entre deux points imposés. Et combien il y en avait."""
+    xy = np.array([s.xy for s in sites])
+    drawn = shapely.linestrings(xy[np.array(pairs, int).reshape(-1, 2)])
+    outside = np.flatnonzero(~shapely.covers(lines.mapped, drawn))
+    far = outside[shapely.length(shapely.difference(drawn[outside], lines.mapped)) > config.max_off_map_m]
+    dropped = {k for k in far.tolist() if max(pairs[k]) >= n_fixed}
+    return [pair for k, pair in enumerate(pairs) if k not in dropped], len(dropped)
+
+
+_BESIDE_M = 5.0
 
 
 def _last_legs(sites: Sequence[Site], max_leg_m: float, config: CatalogConfig) -> list[int]:
@@ -378,12 +429,13 @@ def _analyze(batch: list[tuple[int, int]]) -> _Found:
     found = _Found({}, Counter(), {})
     guided = [k for k in job.ctx.cost if k != PHYSICAL]
     eps = job.ctx.routes.choice_eps
+    easier = level_spec(Color.JAUNE, job.spec.fmt) if job.spec.color in (Color.VIOLET, Color.NOIR) else None
     for i, j in batch:
         a, b = job.sites[i], job.sites[j]
         there, back = analyze_both_ways(a.stand_xy, b.stand_xy, job.ctx, guided=guided, radius_m=job.radius_m)
         if j == FINISH:
             if there.routes:
-                found.to_finish[i] = leg_entry(i, j, there, job.spec, 0.0, ())
+                found.to_finish[i] = finish_entry(i, there, job.spec)
             continue
         ways = [(i, j, there)] if i == START else [(i, j, there), (j, i, back)]
         for m, n, leg in ways:
@@ -394,7 +446,10 @@ def _analyze(batch: list[tuple[int, int]]) -> _Found:
                 found.refused[NO_ACCESS] += 1
             else:
                 interest = leg_interest(leg, job.sites[n], job.spec, eps)
-                found.legs[m, n] = leg_entry(m, n, leg, job.spec, interest.score, interest.reasons_fr)
+                easy = easier is not None and leg_conformity(
+                    leg, job.sites[m], job.sites[n], easier, job.lines, a_is_start=m == START,
+                ).ok
+                found.legs[m, n] = replace(leg_entry(m, n, leg, job.spec, interest.score, interest.reasons_fr), easy=easy)
     return found
 
 
@@ -409,4 +464,27 @@ def leg_entry(a: int, b: int, leg: LegFacts, spec: LevelSpec, interest: float, r
         n_midleg_line_changes=route.n_line_changes(classes),
         has_catching=any(s is not None and s.dist_m <= limit for s in leg.catching.values()),
         route_xy=tuple(map(tuple, route.xy.tolist())),
+        leaves_by=_gates(leg, at_end=False), arrives_by=_gates(leg, at_end=True),
     )
+
+
+def finish_entry(a: int, leg: LegFacts, spec: LevelSpec) -> LegEntry:
+    """Du dernier poste à l'arrivée : un couloir balisé. En forêt, il suit la main courante s'il y en a une."""
+    def share(route: RouteFacts) -> float:
+        return route.on_line_m(_RUN_IN_LINES) / route.length_m if route.length_m else 0.0
+
+    route = leg.routes[0] if spec.fmt is Format.SPRINT else max(leg.routes, key=lambda r: (round(share(r), 2), -r.time_s))
+    entry = leg_entry(a, FINISH, replace(leg, routes=(route,), guided={}), spec, 0.0, ())
+    return replace(entry, line_share=share(route))
+
+
+def _gates(leg: LegFacts, *, at_end: bool) -> tuple[XY, ...]:
+    """Où passent, à `GATE_M` d'un bout de la jambe, les itinéraires qui valent le plus rapide."""
+    found = []
+    for route in leg.routes:
+        if route.time_s > NEAR_BEST * leg.routes[0].time_s or route.length_m <= 0:
+            continue
+        s = min(GATE_M, route.length_m) / route.length_m
+        point = shapely.line_interpolate_point(shapely.linestrings(route.xy), 1 - s if at_end else s, normalized=True)
+        found.append((float(point.x), float(point.y)))
+    return tuple(found)

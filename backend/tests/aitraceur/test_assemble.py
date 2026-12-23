@@ -12,7 +12,7 @@ from aitraceur.courses.constraints import Rulebook
 from aitraceur.courses.model import CourseBrief
 from aitraceur.courses.polish import alternatives_at, best_legs_from, polish
 from aitraceur.legs.catalog import FINISH, START
-from aitraceur.levels.ffco import Color
+from aitraceur.levels.ffco import Color, level_spec
 from aitraceur.levels.formats import Format
 from tests.aitraceur.fixtures.catalogs import catalog
 from tests.aitraceur.test_catalog import Forest
@@ -43,11 +43,11 @@ def test_finds_the_best_course():
     ask = brief(1.5, 2.5, n_controls=(3, 5), n_proposals=1)
     book = Rulebook(cat, ask)
     every = [(START, *order, FINISH) for n in (3, 4, 5) for order in permutations(range(2, 8), n)]
-    allowed = [stops for stops in every if not book.violations(stops)]
+    allowed = [stops for stops in every if not book.violations(stops) and not book.n_unwanted(stops)]
     assert len(allowed) > 5
 
     def value(course):                       # un défaut du tracé se paie pendant la recherche
-        return course.score - DEFAULT_ASSEMBLE.drawing_cost * book.n_drawing_flaws(course.legs)
+        return course.score - DEFAULT_ASSEMBLE.drawing_cost * book.n_flaws(course.legs)
 
     best = max(value(book.course(stops)) for stops in allowed)
     found = assemble(cat, ask).courses
@@ -210,3 +210,30 @@ def test_the_line_never_folds_back_on_itself():
         for place in range(1, len(course.stops) - 1):
             for new in alternatives_at(course, place, book):
                 assert not any(book.folds_back(*three) for three in zip(new.stops, new.stops[1:], new.stops[2:], strict=False))
+
+
+@pytest.mark.parametrize("seed", range(3))
+def test_proposals_have_nothing_unwanted(seed):
+    """Beaucoup de postes proches, tous plus intéressants : deux jambes courtes au plus, et la fin le long d'une ligne."""
+    rng = np.random.default_rng(seed)
+    cat = scattered(40, seed, side=1300)
+    legs = {k: replace(leg, interest=0.95 if leg.straight_m < 150 else 0.4) for k, leg in cat.legs.items()}
+    ends = {a: replace(leg, line_share=float(rng.uniform() < 0.4)) for a, leg in cat.to_finish.items()}
+    cat = replace(cat, spec=level_spec(Color.NOIR, Format.MD), legs=legs, to_finish=ends)
+    ask = CourseBrief(Color.NOIR, Format.MD, distance_km=(4.0, 5.0), seed=seed)
+    book = Rulebook(cat, ask)
+    result = propose(book, improve=lambda course: polish(course, book))
+    assert result.courses
+    for course in result.courses:
+        assert book.n_unwanted(course.stops) == 0
+        assert sum(leg.straight_m < 150 for leg in course.legs[:-1]) <= 2
+        assert course.legs[-1].line_share == 1.0
+
+
+def test_a_small_map_still_gives_a_course_and_says_why():
+    """Que des jambes de 100 m : trop courtes pour ce que l'application préfère, mais il n'y a que cela."""
+    points = [(0, 0), (0, 100), *((100 * x, 100 * y) for x in range(1, 5) for y in range(4))]
+    legs = [(a, b) for a in range(18) for b in range(2, 18) if a not in (b, FINISH) and math.dist(points[a], points[b]) < 145]
+    cat = catalog(points, color=Color.NOIR, legs=legs)
+    result = assemble(cat, CourseBrief(Color.NOIR, Format.MD, distance_km=(0.5, 1.0), n_proposals=1))
+    assert result.courses and "très courtes" in result.reason_fr

@@ -14,15 +14,15 @@ _MAX_PASSES = 3
 
 def polish(course: Course, book: Rulebook) -> Course:
     """Remplace un poste à la fois tant que la note monte, que toutes les règles tiennent et que le
-    tracé n'a pas plus de défauts (`n_drawing_flaws`). Un circuit qui enfreint déjà une règle est rendu tel quel : ce
+    tracé n'a pas plus de défauts (`n_flaws`). Un circuit qui enfreint déjà une règle est rendu tel quel : ce
     n'est pas un travail de finition."""
     if book.violations(course.stops):
         return course
     for _ in range(_MAX_PASSES):
         before = course
         for place in range(1, len(course.stops) - 1):
-            flaws = book.n_drawing_flaws(course.legs)
-            better = next((c for c in _replacements(course, place, book) if book.n_drawing_flaws(c.legs) <= flaws), None)
+            flaws = book.n_flaws(course.legs)
+            better = next((c for c in _replacements(course, place, book) if book.n_flaws(c.legs) <= flaws), None)
             if better and better.score > course.score + 1e-9:
                 course = better
         if course is before:
@@ -44,12 +44,14 @@ def _replacements(course: Course, place: int, book: Rulebook) -> Iterator[Course
         return
     before, after = stops[place - 1], stops[place + 1]
     avoided = set(book.brief.avoid_ids)
-    tried = []
+    tried, unwanted = [], book.n_unwanted(stops)
     for leg in book.catalog.leaving(before):
         if leg.b in stops or book.catalog.sites[leg.b].id in avoided or book.leg(leg.b, after) is None:
             continue
         new = (*stops[:place], leg.b, *stops[place + 1:])
         if any(book.folds_back(*new[k - 1:k + 2]) for k in (place - 1, place, place + 1) if 1 <= k < len(new) - 1):
+            continue
+        if book.n_unwanted(new) > unwanted:
             continue
         tried.append((-book.total(book.parts([book.leg(a, b) for a, b in pairwise(new[:-1])])), new))
     for _, new in sorted(tried):

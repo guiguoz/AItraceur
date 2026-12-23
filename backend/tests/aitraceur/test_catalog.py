@@ -1,5 +1,6 @@
 """Catalogue des jambes conformes d'une carte (étape 6.3)."""
 
+import copy
 import math
 import os
 import subprocess
@@ -9,6 +10,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+import shapely
 
 import aitraceur
 from aitraceur.courses.check import check_course
@@ -17,10 +19,13 @@ from aitraceur.legs import catalog as catalog_module
 from aitraceur.legs.catalog import (
     FINISH,
     FOREST,
+    OFF_MAP,
     START,
     CatalogConfig,
     build_catalog,
+    finish_entry,
     guided_for,
+    leg_window,
 )
 from aitraceur.legs.fit import leg_conformity
 from aitraceur.levels.ffco import Color, level_spec, load_levels
@@ -150,7 +155,7 @@ def test_progress_reaches_the_end(yellow):
 
 
 def test_sites_are_spread_over_the_map(yellow):
-    catalog = yellow.catalog(CatalogConfig(max_sites=6, workers=0))
+    catalog = yellow.catalog(CatalogConfig(max_sites=6, run_in_sites=0, workers=0))
     kept = [s.xy for s in catalog.sites[2:]]
     assert len(kept) == 6
     assert min(math.dist(p, q) for i, p in enumerate(kept) for q in kept[:i]) > 60
@@ -233,3 +238,40 @@ def test_leftover_fields_are_swept(tmp_path, monkeypatch):
         os.utime(folder, (0, 0))
     catalog_module._sweep()
     assert not old.exists() and recent.exists() and other.exists()
+
+
+def test_the_run_in_follows_a_path_when_there_is_one(yellow, yellow_catalog):
+    """Des postes au bord d'un chemin sont ajoutés près de l'arrivée, et le couloir suit ce chemin."""
+    few = yellow.catalog(CatalogConfig(max_sites=2, workers=0))
+    near = [s for s in few.sites[2:] if 60 <= math.dist(s.xy, (300, 200)) <= 300]
+    assert len(near) >= 3 and any(yellow.lines.nearest(s.xy, ("L1",), 5) for s in near)
+    leg = analyze_leg((300, 390), (300, 200), yellow.ctx)
+    along = max(r.on_line_m(("L1", "L2")) / r.length_m for r in leg.routes)
+    assert finish_entry(2, leg, yellow.spec).line_share == pytest.approx(along)
+
+
+def test_a_line_that_leaves_the_map_is_not_proposed(yellow):
+    """Une carte en U : le trait d'une branche à l'autre passe dans le blanc."""
+    whole = yellow.lines.mapped
+    hole = shapely.box(200, 210, 380, 1000)
+    lines = copy.copy(yellow.lines)
+    lines.mapped = whole.difference(hole)
+    found = build_catalog(
+        yellow.ctx, lines, yellow.sites, yellow.spec, start_xy=(300, 100), finish_xy=(300, 200), max_course_m=4000, config=ALONE,
+    )
+    assert found.refused[OFF_MAP] > 0
+    for a, b in found.legs:
+        line = shapely.LineString([found.sites[a].xy, found.sites[b].xy])
+        assert line.difference(lines.mapped).length <= ALONE.max_off_map_m
+
+
+def test_a_black_leg_that_suits_yellow_is_marked():
+    black = Forest(Color.NOIR)
+    found = black.catalog()
+    marks = {leg.easy for leg in found.legs.values()}
+    assert True in marks
+    easier = level_spec(Color.JAUNE, Format.MD)
+    for (a, b), leg in list(found.legs.items())[:40]:
+        one, two = found.sites[a], found.sites[b]
+        there, _ = analyze_both_ways(one.stand_xy, two.stand_xy, black.ctx, radius_m=leg_window(black.spec, 4000, ALONE)[1])
+        assert leg.easy == leg_conformity(there, one, two, easier, black.lines, a_is_start=a == START).ok

@@ -15,7 +15,7 @@ from shapely.geometry import LineString
 
 from aitraceur.courses.model import Course, CourseBrief, Target, target_of
 from aitraceur.legs.catalog import FINISH, START, LegCatalog, LegEntry
-from aitraceur.levels.ffco import Levels, course_rules, load_levels
+from aitraceur.levels.ffco import Color, Levels, course_rules, load_levels
 
 # Règles, telles qu'elles sont nommées dans un refus.
 LEG, SPACING, RUN, TURN_BACK, CLUSTER, CROSSINGS, LENGTH, COUNT, MAX_TIME, LINE_CHANGES, CATCHING, REQUIRED = (
@@ -41,15 +41,26 @@ DEFAULT_SCORE = ScoreConfig()
 _SAME_PLACE_M = 5.0
 """Deux itinéraires plus proches que cela sont au même endroit, pour compter les croisements."""
 
-MIN_LINE_ANGLE_DEG = 30.0
-"""Angle du trait à un poste, dans les circuits proposés. source="implementation" : la même valeur que la
-règle du retour sur ses pas (`min_turn_back_deg`), qui porte, elle, sur les itinéraires."""
+MIN_LINE_ANGLE_DEG = 45.0
+"""Angle du trait à un poste, dans les circuits proposés. La FFCO demande d'éviter l'angle aigu sans donner de
+chiffre (Principes de traçage, p. 3 et 10) ; un traceur a jugé trop aigus des angles de 33 et 35° (23 décembre
+2026). La valeur est source="implementation"."""
 
 STRAIGHT_ON_DEG = 20.0
 """En dessous, le trait ne change pas de direction au poste. « Each control in a Middle Distance course should
 have an angle forcing the athlete to change direction » (IOF, Guidelines for Forest Course Planning, juin 2020,
 p. 9) ; le guide britannique admet trois postes alignés s'il y a une raison (p. 10). Donc un défaut, pas un
 refus. La valeur est source="implementation"."""
+
+
+# Ce que l'application évite dans les circuits qu'elle propose en forêt, à la demande de deux traceurs (23 décembre
+# 2026). Dans un circuit du traceur, ce ne sont pas des fautes.
+SHORT_LEG_M = 150.0
+MAX_SHORT_LEGS = 2                   # « Ok pour des postes proches pour déboussoler le coureur, mais pas autant »
+LONG_BEFORE_SHORT_M = 300.0          # une jambe courte sert à casser le rythme d'une jambe plus longue (implementation)
+SAME_WAY_M = 20.0                    # arriver et repartir à moins de cela, à `GATE_M` du poste : même chemin (implementation)
+RUN_IN_MAX_M = 300.0                 # du dernier poste à l'arrivée (implementation)
+RUN_IN_LINE_SHARE = 0.8              # part de ce couloir qui suit une main courante (implementation)
 
 
 @dataclass(frozen=True)
@@ -66,7 +77,10 @@ class Rulebook:
 
     def __init__(
         self, catalog: LegCatalog, brief: CourseBrief, *, levels: Levels | None = None, score: ScoreConfig = DEFAULT_SCORE,
+        picky: bool = True,
     ) -> None:
+        """`picky` : évite aussi ce que `n_unwanted` compte. Une petite carte ne le permet pas toujours."""
+        self.picky = picky
         self.catalog, self.brief, self.spec, self.score = catalog, brief, catalog.spec, score
         self.levels = levels or load_levels()
         self.target: Target = target_of(brief, self.spec, self.levels)
@@ -76,6 +90,9 @@ class Rulebook:
         self.required = self._ranks(brief.required_ids)
         self._crossings: dict[tuple[tuple[int, int], tuple[int, int]], int] = {}
         self._lines: dict[tuple[int, int], LineString] = {}
+
+    def relaxed(self) -> Rulebook:
+        return Rulebook(self.catalog, self.brief, levels=self.levels, score=self.score, picky=False)
 
     def _ranks(self, ids: Sequence[str]) -> tuple[int, ...]:
         rank = {s.id: i for i, s in enumerate(self.catalog.sites)}
@@ -130,6 +147,43 @@ class Rulebook:
         """Le trait passe le poste `b` presque sans tourner."""
         return c != FINISH and angle(self.bearing[a, b], self.bearing[b, c]) < STRAIGHT_ON_DEG
 
+    def comes_back(self, arriving: LegEntry, leaving: LegEntry) -> bool:
+        """Peut-on, sans y perdre, repartir par le chemin où l'on est arrivé ? `turns_back` ne regarde que
+        l'itinéraire le plus rapide ; ici comptent aussi ceux qui le valent presque."""
+        return self.picky and self._forest and leaving.b != FINISH and any(
+            math.dist(p, q) < SAME_WAY_M for p in arriving.arrives_by for q in leaving.leaves_by
+        )
+
+    @cached_property
+    def limits_short_legs(self) -> bool:
+        """En vert et en bleu, les jambes courtes sont la règle ; un nombre de postes imposé peut en demander."""
+        return self.picky and self._forest and self.spec.color not in (Color.VERT, Color.BLEU) and self.brief.n_controls is None
+
+    def is_short(self, leg: LegEntry) -> bool:
+        return self.limits_short_legs and leg.straight_m < SHORT_LEG_M and leg.b not in self.required
+
+    @cached_property
+    def homes(self) -> frozenset[int]:
+        """Derniers postes possibles : ceux d'où une main courante mène à l'arrivée, s'il y en a. Le dernier
+        poste « doit » mener à l'arrivée par un itinéraire balisé (FFCO, Principes de traçage, p. 10)."""
+        every = self.catalog.to_finish
+        along = frozenset(
+            a for a, leg in every.items() if leg.line_share >= RUN_IN_LINE_SHARE and leg.straight_m <= RUN_IN_MAX_M
+        )
+        last = every.keys() & set(self.required[-1:])
+        return along | last if along and self.picky and self._forest else frozenset(every)
+
+    def n_unwanted(self, stops: Sequence[int]) -> int:
+        """Combien de choses l'application évite de proposer dans ce circuit, dont toutes les jambes existent."""
+        legs = [self.leg(a, b) for a, b in pairwise(stops)]
+        short = [self.is_short(leg) for leg in legs[:-1]]
+        return (
+            sum(self.folds_back(one.a, one.b, two.b) or self.comes_back(one, two) for one, two in pairwise(legs))
+            + max(0, sum(short) - MAX_SHORT_LEGS)
+            + sum(two and one.straight_m < LONG_BEFORE_SHORT_M for one, two in zip(legs, short[1:], strict=False))
+            + (stops[-2] not in self.homes)
+        )
+
     @cached_property
     def bearing(self) -> np.ndarray:
         """Direction du trait de chaque poste vers chaque autre, en degrés depuis le nord."""
@@ -143,10 +197,11 @@ class Rulebook:
         a, b, c, d = (self.xy[i].tolist() for i in (one.a, one.b, two.a, two.b))
         return _side(a, b, c) != _side(a, b, d) and _side(c, d, a) != _side(c, d, b)
 
-    def n_drawing_flaws(self, legs: Sequence[LegEntry]) -> int:
-        """Traits qui se croisent, et postes sans changement de direction."""
+    def n_flaws(self, legs: Sequence[LegEntry]) -> int:
+        """Traits qui se croisent, postes sans changement de direction, jambes trop faciles pour le niveau."""
         crossed = sum(self.lines_cross(one, two) for k, one in enumerate(legs) for two in legs[k + 2:])
-        return crossed + sum(self.goes_straight(one.a, one.b, two.b) for one, two in pairwise(legs))
+        straight = sum(self.goes_straight(one.a, one.b, two.b) for one, two in pairwise(legs))
+        return crossed + straight + sum(leg.easy for leg in legs)
 
     def crossings(self, one: LegEntry, two: LegEntry) -> int:
         """Combien de fois deux itinéraires passent d'un côté à l'autre l'un de l'autre."""

@@ -5,11 +5,16 @@ from __future__ import annotations
 import math
 from collections import Counter, defaultdict
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
-from aitraceur.courses.constraints import MIN_LINE_ANGLE_DEG, Rulebook
+from aitraceur.courses.constraints import (
+    LONG_BEFORE_SHORT_M,
+    MAX_SHORT_LEGS,
+    MIN_LINE_ANGLE_DEG,
+    Rulebook,
+)
 from aitraceur.courses.model import Course, CourseBrief
 from aitraceur.legs.catalog import FINISH, START, LegCatalog, LegEntry
 
@@ -30,7 +35,7 @@ class AssembleConfig:
     reuse_cost: float = 0.3          # note retirée à un circuit qui reprend les postes d'un autre
     long_leg_cost: float = 2.0       # note retirée à un état dont les jambes sont trop longues en moyenne
     open_cost: float = 1.0           # note retirée par part manquante de postes sans ligne d'arrêt (violet)
-    drawing_cost: float = 0.02       # note retirée par croisement de deux traits, ou poste sans changement de direction
+    drawing_cost: float = 0.02       # note retirée par défaut du tracé (`Rulebook.n_flaws`)
     max_candidates: int = 400
 
 
@@ -53,19 +58,23 @@ class _State:
     n_required: int
     n_changes: int
     n_crossings: int                 # entre itinéraires, pour la règle
-    n_flaws: int                     # défauts du tracé tel qu'on le voit sur la carte
+    n_flaws: int                     # défauts du tracé (`Rulebook.n_flaws`)
+    n_short: int                     # jambes très courtes
     cells: frozenset[int]
 
 
 class _Exits:
     """Jambes qui partent d'un poste, en tableaux."""
 
-    def __init__(self, legs: Sequence[LegEntry], cost: Callable[[LegEntry], float], n_sectors: int) -> None:
+    def __init__(self, legs: Sequence[LegEntry], cost: Callable[[LegEntry], float], book: Rulebook, n_sectors: int) -> None:
         self.legs = legs
         self.to = np.array([leg.b for leg in legs], int)
         self.cost = np.array([cost(leg) for leg in legs], float)
         self.interest = np.array([leg.interest for leg in legs], float)
         self.open = np.array([not leg.has_catching for leg in legs], bool)
+        self.short = np.array([book.is_short(leg) for leg in legs], bool)
+        last = [book.catalog.to_finish[leg.b] if leg.b in book.homes else None for leg in legs]
+        self.home_cost = np.array([math.nan if leg is None else cost(leg) for leg in last], float)
         self.exit_deg = np.array([leg.exit_bearing_deg for leg in legs], float)
         self.sector = (self.exit_deg / 360 * n_sectors).astype(int) % n_sectors
 
@@ -77,7 +86,7 @@ class Assembler:
         leaving = defaultdict(list)
         for (a, _), leg in self.catalog.legs.items():
             leaving[a].append(leg)
-        self.exits = {a: _Exits(legs, self.cost, config.sectors) for a, legs in leaving.items()}
+        self.exits = {a: _Exits(legs, self.cost, book, config.sectors) for a, legs in leaving.items()}
         # Aucune jambe ne coûte moins, par mètre à vol d'oiseau : de quoi borner ce qui reste à courir.
         every = [*self.catalog.legs.values(), *self.catalog.to_finish.values()]
         self.rate = min((self.cost(leg) / leg.straight_m for leg in every if leg.straight_m > 0), default=0.0)
@@ -101,7 +110,7 @@ class Assembler:
         n = len(self.catalog.sites)
         blocked = self.book.too_close[START].copy()
         blocked[[START, FINISH, *self.avoided]] = True
-        beam = [_State((START,), (), 0.0, blocked, np.zeros(n, int), 0, 0, 0, 0, frozenset())]
+        beam = [_State((START,), (), 0.0, blocked, np.zeros(n, int), 0, 0, 0, 0, 0, frozenset())]
         found: dict[frozenset[int], tuple[float, tuple[int, ...]]] = {}
         limit = self.book.brief.n_controls[1] if self.book.brief.n_controls else n
         while beam and len(beam[0].stops) <= limit:
@@ -154,6 +163,8 @@ class Assembler:
             ok &= back >= book.rules.min_turn_back_deg.value
             line = np.abs((book.bearing[last, exits.to] - book.bearing[last, state.stops[-2]] + 180) % 360 - 180)
             ok &= line >= MIN_LINE_ANGLE_DEG
+            if state.n_short == MAX_SHORT_LEGS or state.legs[-1].straight_m < LONG_BEFORE_SHORT_M:
+                ok &= ~exits.short
         rank = np.flatnonzero(ok)
         if not len(rank):
             return []
@@ -168,10 +179,12 @@ class Assembler:
         order = rank[np.lexsort((exits.to[rank], -value))]
         if due is not None:                                # le poste imposé passe toujours
             order = [*(k for k in order if exits.to[k] == due), *(k for k in order if exits.to[k] != due)]
+        # Un dernier poste possible, quand la longueur y est, passe aussi : il y en a peu, et ils sont souvent faciles.
+        total = state.cost + exits.cost + exits.home_cost
+        ends = (total >= book.target.low) & (total <= book.target.high)
         for k in order:
-            if len(chosen) == config.expand:
-                break
-            if per_sector[exits.sector[k]] == config.per_sector and exits.to[k] != due:
+            full = len(chosen) >= config.expand or per_sector[exits.sector[k]] == config.per_sector
+            if full and exits.to[k] != due and not ends[k]:
                 continue
             if (new := self._add(state, exits.legs[k], float(exits.cost[k]), due)) is not None:
                 per_sector[exits.sector[k]] += 1
@@ -180,6 +193,8 @@ class Assembler:
 
     def _add(self, state: _State, leg: LegEntry, cost: float, due: int | None) -> _State | None:
         book, b = self.book, leg.b
+        if state.legs and book.comes_back(state.legs[-1], leg):
+            return None
         changes = state.n_changes + leg.n_midleg_line_changes
         if book.max_line_changes is not None and changes > book.max_line_changes:
             return None
@@ -188,7 +203,7 @@ class Assembler:
             crossed += book.crossings(old, leg)
             if crossed > book.max_crossings:
                 return None
-        flaws = state.n_flaws + sum(book.lines_cross(old, leg) for old in state.legs[:-1])
+        flaws = state.n_flaws + leg.easy + sum(book.lines_cross(old, leg) for old in state.legs[:-1])
         if state.legs:
             flaws += book.goes_straight(*state.stops[-2:], b)
         near = state.near + book.neighbours[b]
@@ -201,14 +216,15 @@ class Assembler:
                 blocked |= book.neighbours[old]
         return _State(
             (*state.stops, b), (*state.legs, leg), state.cost + cost, blocked, near,
-            state.n_required + (b == due), changes, crossed, flaws, state.cells | {int(book.cell[b])},
+            state.n_required + (b == due), changes, crossed, flaws, state.n_short + book.is_short(leg),
+            state.cells | {int(book.cell[b])},
         )
 
     def _finish(self, state: _State) -> tuple[int, ...] | None:
         self.reached = max(self.reached, state.cost)
         last = self.catalog.to_finish.get(state.stops[-1])
         book, n = self.book, len(state.stops) - 1
-        if last is None or state.n_required < len(book.required):
+        if last is None or state.stops[-1] not in book.homes or state.n_required < len(book.required):
             return None
         total = state.cost + self.cost(last)
         if not book.target.low <= total <= book.target.high:
@@ -253,6 +269,17 @@ def propose(
     book: Rulebook, config: AssembleConfig = DEFAULT_ASSEMBLE, improve: Callable[[Course], Course] | None = None,
 ) -> Assembly:
     """`improve` : retouche d'un circuit (étape 6.7), gardée s'il reste différent des précédents."""
+    found = _propose(book, config, improve)
+    if found.courses or not book.picky:
+        return found
+    second = _propose(book.relaxed(), config, improve)
+    if not second.courses:
+        return found
+    return replace(second, reason_fr="Sur cette carte, à cette distance, impossible d'éviter à la fois les jambes très "
+                   "courtes, les retours par le même chemin et une arrivée loin d'une main courante.")
+
+
+def _propose(book: Rulebook, config: AssembleConfig, improve: Callable[[Course], Course] | None) -> Assembly:
     search, rng = Assembler(book, config), np.random.default_rng(book.brief.seed)
     if START not in search.exits:
         return Assembly((), "Aucune jambe permise à ce niveau ne quitte le départ.")

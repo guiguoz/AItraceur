@@ -151,6 +151,7 @@ def _area_sites(areas: list[_Item], config: SiteConfig) -> Iterable[_Candidate]:
         xys = [
             xy
             for poly in iter_polygons(shapely.union_all(polys))
+            if poly.area >= config.corner_min_area_m2 or group[0][0].sem.family == "batiment"
             for ring in (poly.exterior, *poly.interiors)
             for xy in corners(ring, config.corner_min_turn_deg, config.corner_min_side_m, config.simplify_m)
         ]

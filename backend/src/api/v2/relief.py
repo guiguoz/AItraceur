@@ -9,6 +9,9 @@ from pathlib import Path
 
 import httpx
 import numpy as np
+from fastapi import APIRouter, HTTPException
+from scipy import ndimage
+
 from aitraceur.relief.dtm import (
     EPSG,
     TILE_CELLS,
@@ -21,8 +24,6 @@ from aitraceur.relief.placement import contours, usable_dtm
 from api.v2 import leg_store, storage, terrain_store
 from api.v2.reading import read_stored_map
 from api.v2.terrain_store import MapNotReady, TerrainData
-from fastapi import APIRouter, HTTPException
-from scipy import ndimage
 
 router = APIRouter(prefix="/api/v2/maps/{map_id}/relief", tags=["relief-v2"])
 

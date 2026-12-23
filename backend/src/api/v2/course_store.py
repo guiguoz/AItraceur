@@ -11,13 +11,13 @@ from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from fastapi import HTTPException
+
 from aitraceur.legs.catalog import LegCatalog, build_catalog, guided_for, reach_m
 from aitraceur.levels.ffco import LevelSpec
 from aitraceur.routes.context import LegContext, build_context
 from aitraceur.routes.timefield import XY
 from aitraceur.sites.model import Site
-from fastapi import HTTPException
-
 from api.v2 import leg_store, terrain_store
 from api.v2.leg_store import PreparedMap
 from api.v2.reading import read_stored_map

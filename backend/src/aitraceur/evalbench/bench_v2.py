@@ -22,7 +22,13 @@ from aitraceur.courses.model import Course, CourseBrief, target_of
 from aitraceur.courses.polish import polish
 from aitraceur.evalbench.access import unreachable_counter
 from aitraceur.evalbench.metrics import course_metrics, lnglat_to_local_m
-from aitraceur.legs.catalog import CatalogConfig, LegCatalog, build_catalog, guided_for, reach_m
+from aitraceur.legs.catalog import (
+    CatalogConfig,
+    LegCatalog,
+    build_catalog,
+    guided_for,
+    reach_m,
+)
 from aitraceur.levels.ffco import Color, LevelSpec, load_levels
 from aitraceur.levels.formats import Format
 from aitraceur.mapmodel.package import load_map_package

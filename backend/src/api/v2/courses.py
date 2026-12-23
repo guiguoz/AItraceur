@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field, model_validator
+
 from aitraceur.courses.assemble import Assembly, propose
 from aitraceur.courses.check import check_course, site_at
 from aitraceur.courses.constraints import Rulebook
@@ -14,9 +17,6 @@ from aitraceur.legs.catalog import FINISH, START, LegCatalog, LegEntry
 from aitraceur.levels.ffco import Color, LevelSpec
 from aitraceur.levels.formats import Format
 from aitraceur.sites.model import Site
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field, model_validator
-
 from api.v2 import course_store, leg_store, storage, terrain_store
 from api.v2.course_store import StoredCatalog
 from api.v2.legs import LegPoint, place_of

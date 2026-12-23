@@ -46,13 +46,13 @@ def test_finds_the_best_course():
     allowed = [stops for stops in every if not book.violations(stops)]
     assert len(allowed) > 5
 
-    def value(course):                       # un croisement de traits se paie pendant la recherche
-        return course.score - DEFAULT_ASSEMBLE.line_crossing_cost * book.n_lines_crossed(course.legs)
+    def value(course):                       # un défaut du tracé se paie pendant la recherche
+        return course.score - DEFAULT_ASSEMBLE.drawing_cost * book.n_drawing_flaws(course.legs)
 
     best = max(value(book.course(stops)) for stops in allowed)
     found = assemble(cat, ask).courses
     assert value(found[0]) == pytest.approx(best)
-    free = assemble(cat, ask, replace(DEFAULT_ASSEMBLE, line_crossing_cost=0.0)).courses
+    free = assemble(cat, ask, replace(DEFAULT_ASSEMBLE, drawing_cost=0.0)).courses
     assert free[0].score == pytest.approx(max(book.course(stops).score for stops in allowed))
 
 

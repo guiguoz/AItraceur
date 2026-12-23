@@ -45,6 +45,12 @@ MIN_LINE_ANGLE_DEG = 30.0
 """Angle du trait à un poste, dans les circuits proposés. source="implementation" : la même valeur que la
 règle du retour sur ses pas (`min_turn_back_deg`), qui porte, elle, sur les itinéraires."""
 
+STRAIGHT_ON_DEG = 20.0
+"""En dessous, le trait ne change pas de direction au poste. « Each control in a Middle Distance course should
+have an angle forcing the athlete to change direction » (IOF, Guidelines for Forest Course Planning, juin 2020,
+p. 9) ; le guide britannique admet trois postes alignés s'il y a une raison (p. 10). Donc un défaut, pas un
+refus. La valeur est source="implementation"."""
+
 
 @dataclass(frozen=True)
 class CourseViolation:
@@ -120,6 +126,10 @@ class Rulebook:
         L'application ne le propose pas ; dans un circuit du traceur, ce n'est pas une faute."""
         return c != FINISH and angle(self.bearing[b, a], self.bearing[b, c]) < MIN_LINE_ANGLE_DEG
 
+    def goes_straight(self, a: int, b: int, c: int) -> bool:
+        """Le trait passe le poste `b` presque sans tourner."""
+        return c != FINISH and angle(self.bearing[a, b], self.bearing[b, c]) < STRAIGHT_ON_DEG
+
     @cached_property
     def bearing(self) -> np.ndarray:
         """Direction du trait de chaque poste vers chaque autre, en degrés depuis le nord."""
@@ -133,8 +143,10 @@ class Rulebook:
         a, b, c, d = (self.xy[i].tolist() for i in (one.a, one.b, two.a, two.b))
         return _side(a, b, c) != _side(a, b, d) and _side(c, d, a) != _side(c, d, b)
 
-    def n_lines_crossed(self, legs: Sequence[LegEntry]) -> int:
-        return sum(self.lines_cross(one, two) for k, one in enumerate(legs) for two in legs[k + 2:])
+    def n_drawing_flaws(self, legs: Sequence[LegEntry]) -> int:
+        """Traits qui se croisent, et postes sans changement de direction."""
+        crossed = sum(self.lines_cross(one, two) for k, one in enumerate(legs) for two in legs[k + 2:])
+        return crossed + sum(self.goes_straight(one.a, one.b, two.b) for one, two in pairwise(legs))
 
     def crossings(self, one: LegEntry, two: LegEntry) -> int:
         """Combien de fois deux itinéraires passent d'un côté à l'autre l'un de l'autre."""

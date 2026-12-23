@@ -184,10 +184,20 @@ def test_every_refusal_gives_its_source():
     assert all(v.source_fr and v.detail_fr.endswith(".") for v in found)
 
 
-def test_lines_drawn_on_the_map_cross():
+def test_flaws_of_the_drawn_line():
     points = [(0, 0), (0, 50), (100, 100), (100, 0), (0, 100), (300, 300)]
     book = Rulebook(catalog(points), CourseBrief(Color.JAUNE, Format.MD))
     legs = [book.leg(START, 2), book.leg(2, 3), book.leg(3, 4), book.leg(4, 5)]
     assert book.lines_cross(legs[0], legs[2])
     assert not book.lines_cross(legs[0], legs[1])          # elles se suivent
-    assert book.n_lines_crossed(legs[:3]) == 1
+    assert book.n_drawing_flaws(legs[:3]) == 1
+
+
+def test_a_control_should_change_the_direction():
+    points = [(0, 0), (0, 900), (0, 100), (10, 200), (200, 200)]
+    book = Rulebook(catalog(points), CourseBrief(Color.JAUNE, Format.MD))
+    assert book.goes_straight(START, 2, 3) and not book.goes_straight(2, 3, 4)
+    assert not book.goes_straight(START, 2, FINISH)        # le balisage impose la sortie
+    assert book.n_drawing_flaws([book.leg(START, 2), book.leg(2, 3), book.leg(3, 4)]) == 1
+    refused = {v.rule for v in book.violations([START, 2, 3, 4, FINISH])}
+    assert refused <= {c.LENGTH, c.COUNT}                  # un défaut, pas un refus

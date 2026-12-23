@@ -1,4 +1,5 @@
 {
+  "_td_scale": "Échelle TD1–TD5 : vocabulaire interne du moteur v1 (échelle britannique). Le référentiel FFCO est dans aitraceur/levels/. Ne pas réutiliser.",
   "_comment": "Seuils de tracé IOF/FFCO par type de circuit et niveau TD. Sources : IOF Guidelines Sprint/Forest 2020, FFCO Méthode Fédérale 2016, RTS CO mai 2025.",
   "sprint": {
     "TD1": {

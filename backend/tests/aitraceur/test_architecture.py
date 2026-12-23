@@ -170,3 +170,21 @@ def test_no_silent_except() -> None:
                     rel = py_file.relative_to(AITRACEUR_SRC.parent.parent)
                     violations.append(f"{rel}:{node.lineno}: except silencieux (pass seul)")
     assert not violations, "Excepts silencieux détectés :\n" + "\n".join(violations)
+
+
+def test_no_british_scale_in_v2() -> None:
+    """L'échelle TD1–TD5 du moteur v1 n'entre pas dans le moteur v2 : le référentiel est celui des
+    couleurs FFCO. Seuls la passerelle et les réglages v1 de l'API la connaissent."""
+    import re
+
+    api_v2 = AITRACEUR_SRC.parent / "api" / "v2"
+    allowed = {api_v2 / "v1_bridge.py", api_v2 / "levels.py"}
+    # `replay_v1.py` appelle le moteur v1, avec ses paramètres.
+    allowed.add(REPLAY_EXCEPTION)
+    files = [p for root in (AITRACEUR_SRC, api_v2) for ext in ("*.py", "*.json") for p in root.rglob(ext)]
+    assert len(files) > 30
+    found = [
+        str(p.relative_to(AITRACEUR_SRC.parent)) for p in files
+        if p not in allowed and re.search(r"\bTD[1-5]\b|technical_level", p.read_text(encoding="utf-8"))
+    ]
+    assert found == []

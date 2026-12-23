@@ -7,7 +7,7 @@ Outils : `probe_ocd.mjs` · `ocd2package.mjs` · `read_map_report.py`
 
 | Carte | Norme détectée | Confiance | Norme réelle | Échelle | EPSG | Sym | Obj | Classifiés | Inconnus | Ignorés |
 |-------|---------------|-----------|-------------|---------|------|-----|-----|------------|---------|---------|
-| `Dome_4000_V3.ocd` | ISSOM2007 | 0.32 | ISSOM2007 (auto) | 1:4000 | 2154 | 158 | 6 127 | 56 | **0** | 102 |
+| `Dome_4000_V3.ocd` | ISSOM2007 | 0.32 | **ISSOM 2007** ✓ | 1:4000 | 2154 | 158 | 6 127 | 56 | **0** | 102 |
 | `Küti.ocd` | ISOM2017_2 | 0.31 | — | 1:15000 | 3301 | 214 | 9 417 | 93 | 1 | 120 |
 | `La Forêt de Caen 2022 modifiée.ocd` | ISOM2017_2 | 0.31 | **ISOM 2017-2** ✓ | 1:10000 | 2154 | — | — | 99 | **0** | 4 |
 | `La Route de Ste Anne II.ocd` | ISOM2017_2 | 0.30 | — | 1:10000 | 2154 | 119 | 3 504 | 105 | 9 | 5 |
@@ -26,7 +26,7 @@ Outils : `probe_ocd.mjs` · `ocd2package.mjs` · `read_map_report.py`
 - échelle ≤ 5000 → normes sprint
 - 421 observé → ISSOM 2007
 
-**Remarque** : signaux mixtes (521 post-2017 + 526/528/529 pré-2017). ISSOM2007 l'emporte car les preuves pré-2017 sont plus nombreuses. La carte du Dôme de Vals (Ardèche) est effectivement ancienne.
+**Remarque** : signaux mixtes (521 post-2017 + 526/528/529 pré-2017). ISSOM2007 l'emporte car les preuves pré-2017 sont plus nombreuses. Norme confirmée par le traceur le 23 décembre 2026. (Une version précédente situait la carte en Ardèche : faux, son géoréférencement la place à Caen, vers 49,18° N, 0,35° O.)
 
 ### Küti.ocd — ISOM2017_2
 - 521 observé en surface → normes post-2017

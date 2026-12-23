@@ -10,7 +10,7 @@ Date : 2026-12-23
 - Même moteur, même machine (Linux, Python 3.13), hors ligne, graines 0 à 4 : 70 rejoues, 0 erreur.
 - Les postes sont comptés, **avant comme après**, contre les zones interdites et les bâtiments du
   registre. Un poste sur le bord (moins de 0,15 m) n'est pas « dedans ».
-- Norme détectée automatiquement, sans correction du traceur.
+- Norme détectée automatiquement, sans correction du traceur (confirmée pour Bayeux, Dôme et Forêt de Caen).
 - Entrées fabriquées par `backend/tools/v1_inputs.py` puis `frontend/scripts/refreshCapture.mjs`,
   qui utilise la fonction de l'application : pas besoin de refaire les captures à la main.
 

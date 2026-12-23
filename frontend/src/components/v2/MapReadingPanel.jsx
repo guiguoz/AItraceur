@@ -3,7 +3,7 @@
  * Affiche la norme détectée et le classement de chaque symbole.
  */
 
-import React, { useState, useMemo } from "react";
+import { useState } from "react";
 import { forceStandard, overrideSymbol } from "../../services/apiV2.js";
 
 const STANDARDS = ["ISOM2017_2", "ISSPROM2019", "ISOM2000", "ISSOM2007"];
@@ -40,25 +40,28 @@ export function filterSymbols(symbols, showOnlyPending) {
   return [...list].sort((a, b) => a.sym_num - b.sym_num);
 }
 
-export default function MapReadingPanel({ mapId, reading, onReadingChanged }) {
+export default function MapReadingPanel({ mapId, reading, onReadingChanged, onSelectSymbol }) {
   const [showOnlyPending, setShowOnlyPending] = useState(false);
   const [showStandardPicker, setShowStandardPicker] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
 
   if (!reading) return null;
 
   const { detection, symbols } = reading;
   const toConfirm = countSymbolsToConfirm(symbols);
+  const objectsToConfirm = filterSymbols(symbols, true).reduce((n, s) => n + s.n_objects, 0);
   const filteredSymbols = filterSymbols(symbols, showOnlyPending);
 
   async function handleForceStandard(std) {
     setLoading(true);
+    setError(null);
     try {
       await forceStandard(mapId, std);
       setShowStandardPicker(false);
-      onReadingChanged?.();
+      await onReadingChanged?.();
     } catch (e) {
-      console.error("Erreur forceStandard:", e);
+      setError(`La norme n'a pas pu être changée : ${e.message}`);
     } finally {
       setLoading(false);
     }
@@ -66,11 +69,12 @@ export default function MapReadingPanel({ mapId, reading, onReadingChanged }) {
 
   async function handleOverride(symNum, role) {
     setLoading(true);
+    setError(null);
     try {
       await overrideSymbol(mapId, symNum, role || null, false);
-      onReadingChanged?.();
+      await onReadingChanged?.();
     } catch (e) {
-      console.error("Erreur override:", e);
+      setError(`La correction n'a pas été enregistrée : ${e.message}`);
     } finally {
       setLoading(false);
     }
@@ -80,7 +84,8 @@ export default function MapReadingPanel({ mapId, reading, onReadingChanged }) {
   const needsConfirmation = detection.needs_confirmation;
 
   return (
-    <div className="map-reading-panel" style={{ padding: "0 8px" }}>
+    <div className="map-reading-panel" style={{ padding: 8, background: "#fff", color: "#222", borderRadius: 6 }}>
+      {error && <p style={{ color: "#c0392b", fontSize: "0.85em", marginBottom: 6 }}>{error}</p>}
       {/* Bandeau norme */}
       <div style={{
         background: needsConfirmation ? "#fff3cd" : "#d4edda",
@@ -139,7 +144,7 @@ export default function MapReadingPanel({ mapId, reading, onReadingChanged }) {
           fontSize: "0.9em",
           fontWeight: "bold",
         }}>
-          {toConfirm} symbole{toConfirm > 1 ? "s" : ""} à confirmer
+          {toConfirm} symbole{toConfirm > 1 ? "s" : ""} ({objectsToConfirm} objet{objectsToConfirm > 1 ? "s" : ""}) à confirmer
         </div>
       )}
 
@@ -155,13 +160,14 @@ export default function MapReadingPanel({ mapId, reading, onReadingChanged }) {
       </label>
 
       {/* Tableau des symboles */}
-      <table style={{ width: "100%", fontSize: "0.8em", borderCollapse: "collapse" }}>
+      <div style={{ maxHeight: 360, overflow: "auto" }}>
+      <table style={{ width: "100%", fontSize: "0.75em", borderCollapse: "collapse" }}>
         <thead>
           <tr style={{ background: "#f0f0f0" }}>
             <th style={TH}>Code</th>
             <th style={TH}>Nom</th>
             <th style={TH}>Objets</th>
-            <th style={TH}>Rôle</th>
+            <th style={TH}>Compris comme</th>
             <th style={TH}>Statut</th>
             <th style={TH}>Corriger</th>
           </tr>
@@ -173,7 +179,12 @@ export default function MapReadingPanel({ mapId, reading, onReadingChanged }) {
               ? `${sym.family}${sym.passability ? ` / ${sym.passability}` : ""}`
               : "—";
             return (
-              <tr key={sym.sym_num} title={sym.note}>
+              <tr
+                key={sym.sym_num}
+                title={sym.note}
+                onClick={() => onSelectSymbol?.(sym.sym_num)}
+                style={{ cursor: "pointer" }}
+              >
                 <td style={TD}>{sym.code}</td>
                 <td style={TD}>{sym.name}</td>
                 <td style={{ ...TD, textAlign: "right" }}>{sym.n_objects}</td>
@@ -199,6 +210,7 @@ export default function MapReadingPanel({ mapId, reading, onReadingChanged }) {
           })}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }

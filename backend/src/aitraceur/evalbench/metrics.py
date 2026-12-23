@@ -23,6 +23,11 @@ except ImportError:  # pragma: no cover
     _SHAPELY_AVAILABLE = False
 
 
+# Un point à moins de cette distance du bord d'une zone est « sur le bord », pas dedans.
+# source="implementation" : juste au-dessus du retrait appliqué par le pont (0,10 m).
+EDGE_TOLERANCE_M = 0.15
+
+
 @dataclass(frozen=True)
 class CourseMetrics:
     n_controls: int               # postes hors départ et arrivée
@@ -40,8 +45,8 @@ class CourseMetrics:
     coverage_4x4: float           # K4 : part des 16 cases de la zone contenant au moins un point
     hull_ratio: float             # aire enveloppe convexe des points / aire de la zone
     is_loop: bool                 # départ et arrivée à moins de 1 m
-    forbidden_hits: int           # points strictement à l'intérieur d'un polygone interdit
-    building_hits: int            # points strictement à l'intérieur d'un bâtiment
+    forbidden_hits: int           # points à l'intérieur d'un polygone interdit (bord exclu, voir EDGE_TOLERANCE_M)
+    building_hits: int            # points à l'intérieur d'un bâtiment (bord exclu)
 
 
 # ---------------------------------------------------------------------------
@@ -86,6 +91,35 @@ def _point_in_polygon(pt: tuple[float, float], poly: Sequence[tuple[float, float
             inside = not inside
         j = i
     return inside
+
+
+def _count_inside(
+    pts: Sequence[tuple[float, float]], polygons: Sequence[Sequence[tuple[float, float]]],
+) -> int:
+    """Points à l'intérieur d'un polygone, à plus de EDGE_TOLERANCE_M de son bord.
+
+    Un poste au coin d'une maison est sur le bord du bâtiment, pas dedans.
+    """
+    return sum(
+        any(
+            _point_in_polygon(p, poly) and _dist_to_ring(p, poly) > EDGE_TOLERANCE_M
+            for poly in polygons
+        )
+        for p in pts
+    )
+
+
+def _dist_to_ring(p: tuple[float, float], ring: Sequence[tuple[float, float]]) -> float:
+    return min(_dist_to_segment(p, ring[i - 1], ring[i]) for i in range(len(ring)))
+
+
+def _dist_to_segment(
+    p: tuple[float, float], a: tuple[float, float], b: tuple[float, float],
+) -> float:
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    len2 = dx * dx + dy * dy
+    t = 0.0 if len2 == 0 else max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2))
+    return _dist(p, (a[0] + t * dx, a[1] + t * dy))
 
 
 def _convex_hull_area(pts: list[tuple[float, float]]) -> float:
@@ -259,20 +293,10 @@ def course_metrics(
     hull_ratio = hull_area / bbox_area if bbox_area > 0 else 0.0
 
     # --- Zones interdites ---
-    forbidden_hits = 0
-    for p in pts:
-        for poly in forbidden:
-            if _point_in_polygon(p, poly):
-                forbidden_hits += 1
-                break
+    forbidden_hits = _count_inside(pts, forbidden)
 
     # --- Bâtiments ---
-    building_hits = 0
-    for p in pts:
-        for poly in building:
-            if _point_in_polygon(p, poly):
-                building_hits += 1
-                break
+    building_hits = _count_inside(pts, building)
 
     return CourseMetrics(
         n_controls=n_controls,

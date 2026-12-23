@@ -6,15 +6,18 @@ import ControlsList from './components/ControlsList'
 import CircuitCreationModal from './components/CircuitCreationModal'
 import CircuitSelector from './components/CircuitSelector'
 import AISuggestionPanel from './components/AISuggestionPanel'
-import { generateCircuit, getSprintCandidates, generateSprint, getSprintStatus, generateCircuitAsync, getCircuitStatus, uploadOcdForRender, TILE_SERVICE_URL, getRoutesBetweenControls, fetchNavContext, analyzeOcadGeojson, saveCompetition, loadCompetition, preprocessOcad } from './services/api'
+import { generateCircuit, getSprintCandidates, generateSprint, getSprintStatus, generateCircuitAsync, getCircuitStatus, uploadOcdForRender, TILE_SERVICE_URL, getRoutesBetweenControls, fetchNavContext, analyzeOcadGeojson, saveCompetition, loadCompetition } from './services/api'
 import CompetitionLoadModal from './components/CompetitionLoadModal'
 import DialogueLog from './components/DialogueLog'
 import { buildMapContext } from './services/mapContext'
 import { OcadAnalysisPanel } from './components/OcadAnalysisPanel'
 import { OcadDiagPanel } from './components/OcadDiagPanel'
 import { TerrainAuditPanel } from './components/TerrainAuditPanel'
-import { buildSymbolInventory, resolveHighlightFeatures } from './services/ocadInventory'
-import { buildGenerationParams } from './services/generationParams'
+import { buildSymbolInventory, resolveHighlightFeatures, OCAD_PARSER_VERSION } from './services/ocadInventory'
+import { buildGenerationParams, loadMapInputs, mapFields } from './services/generationParams'
+import { buildMapPackage } from './services/mapPackage'
+import { uploadMapPackage, getMapReading, getV1Inputs } from './services/apiV2'
+import MapReadingPanel from './components/v2/MapReadingPanel'
 import { FALLBACK_COLOR as _FALLBACK_COLOR } from './services/ffcoDefaults'
 
 // IOF/FFCO reference params — fallback hardcodé (remplacé par API au démarrage)
@@ -214,27 +217,6 @@ function pointInPolygon(lng, lat, ring) {
   return inside
 }
 
-// Extract out-of-bounds polygon areas from OCAD GeoJSON.
-// Returns list of coordinate rings [[lng, lat], ...] matching the backend's
-// forbidden_zones format (GeoJSON WGS84, x=lng / y=lat).
-function extractOobZones(geojson) {
-  const zones = []
-  for (const f of geojson.features) {
-    const sym = f.properties?.sym
-    if (!sym) continue
-    const isom = Math.floor(sym / 1000)
-    if (![520, 526, 528, 709, 714, 715].includes(isom)) continue // noqa:symbol-table — pont-de-secours quand le registre v2 est absent
-    const geom = f.geometry
-    if (!geom) continue
-    if (geom.type === 'Polygon') {
-      zones.push(geom.coordinates[0])
-    } else if (geom.type === 'MultiPolygon') {
-      for (const poly of geom.coordinates) zones.push(poly[0])
-    }
-  }
-  return zones
-}
-
 const tools = [
   { id: 'view', icon: '🖐️', label: 'Déplacer' },
   { id: 'start', icon: '🔺', label: 'Départ' },
@@ -334,6 +316,7 @@ function App() {
 
   // Leaflet map ref — used for viewport bbox when no OCAD loaded
   const mapRef = useRef(null)
+  const currentMapRef = useRef(null) // dernière carte OCAD ouverte (envois asynchrones)
 
   // Multi-circuit state
   const [circuits, setCircuits] = useState([])
@@ -351,10 +334,11 @@ function App() {
   const [forceMode, setForceMode] = useState('auto')
   const [detectedMode, setDetectedMode] = useState(null) // null | 'sprint' | 'forest'
   const [ocadMapId, setOcadMapId] = useState(null)   // mapId retourné par le tile service
-  const [mapIdV2, setMapIdV2] = useState(null)       // mapId registre v2 (déposé via MapReadingPanel)
+  const [mapIdV2, setMapIdV2] = useState(null)       // identifiant de la carte dans le registre v2
+  const [mapErrorV2, setMapErrorV2] = useState(null) // pourquoi le registre n'a pas pu lire la carte
+  const [mapReading, setMapReading] = useState(null) // norme détectée et sens de chaque symbole
   const [ocadBounds, setOcadBounds] = useState(null) // { southWest:[lat,lng], northEast:[lat,lng] }
   const [ocadScale, setOcadScale] = useState(null)   // échelle OCAD (ex: 4000 pour 1:4000)
-  const [segmentCacheId, setSegmentCacheId] = useState(null) // UUID retourné par preprocess-ocad
 
   // Diagnostic OCAD (Étapes 14a-14b)
   const [ocadInventory, setOcadInventory] = useState(null)    // InventoryResult
@@ -383,10 +367,54 @@ function App() {
 
   // ── Map loading ──────────────────────────────────────────────────────────────
 
+  // Envoie la carte au registre de symboles v2, puis charge sa lecture.
+  const registerMapV2 = async (data) => {
+    currentMapRef.current = data
+    // Une autre carte a pu être ouverte pendant l'envoi : ne pas écraser son état.
+    const isCurrent = () => currentMapRef.current === data
+    try {
+      const pkg = buildMapPackage({
+        ocadFile: data.rawOcad,
+        objectsGeoJson: data.rawObjectsGeoJson,
+        fileName: data.fileName,
+        sha256: data.fileHash,
+        parserVersion: OCAD_PARSER_VERSION,
+      })
+      const { map_id } = await uploadMapPackage(
+        new Blob([JSON.stringify(pkg)], { type: 'application/json' })
+      )
+      if (!isCurrent()) return
+      setMapIdV2(map_id)
+      const reading = await getMapReading(map_id)
+      if (isCurrent()) setMapReading(reading)
+    } catch (err) {
+      console.error('[v2] Lecture de la carte échouée :', err)
+      if (isCurrent()) setMapErrorV2(err.message)
+    }
+  }
+
+  const handleSelectSymbol = (symNum) => {
+    setSelectedSymNum(symNum)
+    setSelectedFeatureIndex(null)
+    setSelectedOcadObjectId(null)
+    const hl = resolveHighlightFeatures(ocadInventory, ocadData?.objectsGeoJson, symNum, null)
+    setHighlightGeoJson(hl.features.length > 0 ? hl : null)
+  }
+
+  const refreshMapReading = async () => {
+    try {
+      setMapReading(await getMapReading(mapIdV2))
+    } catch (err) {
+      setMapErrorV2(err.message)
+    }
+  }
+
   const handleOcadLoaded = (data) => {
     setOcadData(data)
     setOcadScale(data.scale ?? null)
-    setMapIdV2(null)   // reset — sera réaffecté après enregistrement v2
+    setMapIdV2(null)
+    setMapErrorV2(null)
+    setMapReading(null)
     setError(null)
     setCircuits([])
     setActiveCircuitId(null)
@@ -429,28 +457,7 @@ function App() {
         .finally(() => setRenderLoading(false))
     }
 
-    // Enregistrement en v2 — build du paquet depuis les coordonnées projetées natives
-    if (data.rawObjectsGeoJson && data.rawOcad) {
-      ;(async () => {
-        try {
-          const { buildMapPackage } = await import('./services/mapPackage.js')
-          const { uploadMapPackage } = await import('./services/apiV2.js')
-          const pkg = buildMapPackage({
-            ocadFile: data.rawOcad,
-            objectsGeoJson: data.rawObjectsGeoJson,
-            fileName: data.fileName,
-            sha256: data.fileHash ?? '0'.repeat(64),
-            parserVersion: '2.1.20',
-          })
-          const pkgBlob = new Blob([JSON.stringify(pkg)], { type: 'application/json' })
-          const res = await uploadMapPackage(pkgBlob)
-          setMapIdV2(res.map_id)
-          console.log('[v2] Carte enregistrée:', res.map_id)
-        } catch (err) {
-          console.warn('[v2] Enregistrement v2 échoué (non-bloquant):', err.message)
-        }
-      })()
-    }
+    registerMapV2(data)
 
     // Analyse OCAD côté backend (13c)
     if (data.geojson) {
@@ -489,28 +496,6 @@ function App() {
     // Courbes de niveau = signature ISOM forte (quasi-absentes en sprint)
     const mode = (contours > 10 || isomScore > isspromScore * 2) ? 'forest' : 'sprint'
     setDetectedMode(mode)
-  }, [ocadData])
-
-  // Pré-traitement OCAD → SegmentSpatialIndex backend (cache UUID)
-  useEffect(() => {
-    setSegmentCacheId(null)
-    if (!ocadData?.geojson) return
-    const lineFeatures = []
-    if (!lineFeatures.length) return
-    const bbox = ocadData.geojson.features?.length
-      ? (() => {
-          let minLat = 90, maxLat = -90
-          for (const f of ocadData.geojson.features) {
-            for (const coord of (f.geometry?.coordinates?.flat?.(3) ?? [])) {
-              if (Array.isArray(coord)) { minLat = Math.min(minLat, coord[1]); maxLat = Math.max(maxLat, coord[1]) }
-            }
-          }
-          return (minLat < maxLat) ? (minLat + maxLat) / 2 : 48.0
-        })()
-      : 48.0
-    preprocessOcad({ ocad_geojson_features: lineFeatures, center_lat: bbox })
-      .then(res => { if (res.data?.segment_cache_id) setSegmentCacheId(res.data.segment_cache_id) })
-      .catch(() => {}) // non bloquant — fallback sur ocad_geojson_features
   }, [ocadData])
 
   const handleError = (errMsg) => {
@@ -687,60 +672,38 @@ function App() {
       console.log('[AI Generate] bbox WGS84:', bbox)
       setLastBbox(bbox)
       const circuitParams = getCircuitParams(activeCircuit)
-      const startControl = activeCircuit.controls.find(c => c.type === 'start')
       const mapContext = ocadData?.geojson ? buildMapContext(ocadData.geojson) : null
       const isSprintCircuit = activeCircuit.type === 'sprint'
 
-      // Pré-fetch du pont v2 si disponible — nécessaire avant le filtrage OSM
-      let v2InputsPreloaded = null
-      if (mapIdV2) {
-        const { getV1Inputs } = await import('./services/apiV2.js')
-        v2InputsPreloaded = await getV1Inputs(mapIdV2)
-      }
+      const mapInputs = await loadMapInputs({
+        hasOcadMap: !!ocadData, mapIdV2, mapErrorV2, circuitType: activeCircuit.type, getV1Inputs,
+      })
 
-      // OOB zones — forbidden_zones_polygons + building_polygons du pont si disponible
-      const ocadOobZones = v2InputsPreloaded
-        ? [
-            ...v2InputsPreloaded.forbidden_zones_polygons,
-            ...(v2InputsPreloaded.building_polygons ?? []),
-          ]
-        : (ocadData?.geojson ? extractOobZones(ocadData.geojson) : [])
-      const oobZones = [...activeCircuit.forbiddenZones, ...ocadOobZones]
-
-      // Segments linéaires OCAD pour termes N/O/P (extraction domaine côté backend)
-      const ocadLineFeatures = []
-
-      // Candidats OCAD si disponibles, sinon vide (OSM auto-enrichment côté serveur)
+      // Sans carte OCAD, un sprint part des éléments OpenStreetMap (le serveur le fait aussi si <50)
       let candidatePoints = []
-
-      // Sprint avec peu de candidats : pré-charger OSM (le serveur le fait aussi si <50)
-      if (isSprintCircuit && candidatePoints.length < 30) {
+      const osmZones = []
+      if (!mapInputs && isSprintCircuit) {
         try {
-          const sprintRes = await getSprintCandidates(bbox)
-          const osmData = sprintRes.data
-          const osmCandidates = (osmData.candidates || []).filter(
-            cp => !oobZones.some(ring => pointInPolygon(cp.x, cp.y, ring))
+          const { data: osmData } = await getSprintCandidates(bbox)
+          candidatePoints = (osmData.candidates || []).filter(
+            cp => !(activeCircuit.forbiddenZones ?? []).some(ring => pointInPolygon(cp.x, cp.y, ring))
           )
-          candidatePoints = [...candidatePoints, ...osmCandidates]
-          // Les bâtiments OSM = OOB supplémentaires
-          for (const poly of (osmData.oob_polygons || [])) oobZones.push(poly)
-          console.log(`[AI Generate] Sprint OSM: ${osmData.candidates?.length} candidats OSM (${osmData.candidates?.length - osmCandidates.length} exclus OOB)`)
+          osmZones.push(...(osmData.oob_polygons || []))
         } catch (err) {
           console.warn('[AI Generate] Sprint OSM candidates failed (non bloquant):', err.message)
         }
       }
 
-      console.log(`[AI Generate] ${isSprintCircuit ? 'SPRINT' : 'FORET'} — ${candidatePoints.length} candidats, bbox:`, bbox)
+      console.log(`[AI Generate] ${isSprintCircuit ? 'SPRINT' : 'FORET'} — ${(mapInputs?.candidate_points ?? candidatePoints).length} candidats, bbox:`, bbox)
 
-      const { forestParams, sprintParams } = await buildGenerationParams({
+      const { forestParams, sprintParams } = buildGenerationParams({
         circuit: activeCircuit,
         circuitParams,
         bbox,
+        mapInputs,
         candidatePoints,
-        oobZones,
-        ocadLineFeatures,
+        osmZones,
         mapContext,
-        segmentCacheId,
         forceMode,
         detectedMode,
         ocadMapId,
@@ -748,8 +711,6 @@ function App() {
         ocadScale,
         competitionMode,
         getAllExistingControls,
-        mapIdV2,
-        _v2InputsPreloaded: v2InputsPreloaded,
       })
 
       let controls
@@ -911,6 +872,17 @@ function App() {
     setIsGenerating(true)
     setProgressLabel('Complétion du circuit…')
     try {
+      const mapInputs = await loadMapInputs({
+        hasOcadMap: !!ocadData, mapIdV2, mapErrorV2, circuitType: activeCircuit.type, getV1Inputs,
+      })
+      const mapRequest = {
+        ...mapFields({ mapInputs, userZones: activeCircuit.forbiddenZones ?? [] }),
+        ...(ocadMapId && ocadBounds ? {
+          map_id: ocadMapId,
+          ocad_sw: ocadBounds.southWest,
+          ocad_ne: ocadBounds.northEast,
+        } : {}),
+      }
       let newControls
       if (isSprintCircuit) {
         const { data: { task_id: _tid } } = await generateSprint({
@@ -918,29 +890,18 @@ function App() {
           ...circuitParams,
           target_controls: Math.ceil(missing * 1.5),
           existing_controls: activeCircuit.controls.map(c => ({ lat: c.lat, lng: c.lng, circuitName: 'current' })),
-          forbidden_zones_polygons: activeCircuit.forbiddenZones ?? [],
+          ...mapRequest,
           ...(forceMode !== 'auto' ? { force_mode: forceMode } : detectedMode ? { force_mode: detectedMode } : {}),
         })
         const _completionData = await _pollSprintStatus(_tid, setProgressLabel)
         newControls = _completionData?.controls ?? []
       } else {
-        const ocadOobZones = ocadData?.geojson ? extractOobZones(ocadData.geojson) : []
-        const oobZones = [...(activeCircuit.forbiddenZones ?? []), ...ocadOobZones]
-        let candidatePoints = []
-        const _completionLineFeatures = []
         const res = await generateCircuit({
           bounding_box: bbox,
           ...circuitParams,
           target_controls: Math.ceil(missing * 1.5),
           required_controls: placed.map(c => ({ lat: c.lat, lng: c.lng })),
-          candidate_points: candidatePoints.slice(0, 600),
-          ...(segmentCacheId ? { segment_cache_id: segmentCacheId } : {}),
-          ocad_geojson_features: _completionLineFeatures,  // toujours envoyé — fallback si cache évincé
-          ...(ocadMapId && ocadBounds ? {
-            map_id: ocadMapId,
-            ocad_sw: ocadBounds.southWest,
-            ocad_ne: ocadBounds.northEast,
-          } : {}),
+          ...mapRequest,
           ...(forceMode !== 'auto' ? { force_mode: forceMode } : detectedMode ? { force_mode: detectedMode } : {}),
         })
         newControls = res.data?.circuits?.[0]?.controls ?? []
@@ -968,7 +929,8 @@ function App() {
         }
       })
     } catch (err) {
-      console.error('[Complétion] Erreur:', err.message)
+      console.error('[Complétion] Erreur:', err)
+      setGenerationError(err.message || 'Erreur pendant la complétion du circuit')
     } finally {
       setIsGenerating(false)
     }
@@ -1237,7 +1199,7 @@ function App() {
                       </button>
                     )}
                     <button
-                      onClick={() => { setOcadData(null); setOcadScale(null); setMapIdV2(null); setCircuits([]); setActiveCircuitId(null); setImageData(null); setMapMode('osm'); setOcadInventory(null); setAuditFingerprint(null); setSelectedSymNum(null); setHighlightGeoJson(null) }}
+                      onClick={() => { setOcadData(null); setOcadScale(null); setMapIdV2(null); setMapErrorV2(null); setMapReading(null); currentMapRef.current = null; setCircuits([]); setActiveCircuitId(null); setImageData(null); setMapMode('osm'); setOcadInventory(null); setAuditFingerprint(null); setSelectedSymNum(null); setHighlightGeoJson(null) }}
                       className="text-xs text-gray-400 hover:text-red-400 transition-colors"
                     >
                       Fermer
@@ -1278,6 +1240,27 @@ function App() {
               {/* OCAD Analysis Panel (13c) */}
               {ocadAnalysis && <OcadAnalysisPanel analysis={ocadAnalysis} />}
 
+              {/* Lecture de la carte (2.7) — norme reconnue et sens donné à chaque symbole */}
+              {ocadData && (
+                <div className="bg-gray-700/50 p-4 rounded-xl border border-gray-700">
+                  <h2 className="text-sm font-semibold text-gray-200 mb-3">Lecture de la carte</h2>
+                  {mapErrorV2 ? (
+                    <p className="text-xs text-red-400">
+                      La carte n'a pas pu être lue : {mapErrorV2} La génération est bloquée tant que la carte n'est pas lue.
+                    </p>
+                  ) : mapReading ? (
+                    <MapReadingPanel
+                      mapId={mapIdV2}
+                      reading={mapReading}
+                      onReadingChanged={refreshMapReading}
+                      onSelectSymbol={handleSelectSymbol}
+                    />
+                  ) : (
+                    <p className="text-xs text-blue-400">Lecture en cours…</p>
+                  )}
+                </div>
+              )}
+
               {/* OCAD Diagnostic Panel (14a) — inventaire factuel symboles */}
               {ocadData && (
                 <OcadDiagPanel
@@ -1295,13 +1278,7 @@ function App() {
                   inventory={ocadInventory}
                   selectedSymNum={selectedSymNum}
                   selectedFeatureIndex={selectedFeatureIndex}
-                  onSelectSymbol={(symNum) => {
-                    setSelectedSymNum(symNum)
-                    setSelectedFeatureIndex(null)
-                    setSelectedOcadObjectId(null)
-                    const hl = resolveHighlightFeatures(ocadInventory, ocadData?.objectsGeoJson, symNum, null)
-                    setHighlightGeoJson(hl.features.length > 0 ? hl : null)
-                  }}
+                  onSelectSymbol={handleSelectSymbol}
                   onSelectFeature={(featIdx) => {
                     setSelectedFeatureIndex(featIdx)
                     // Résoudre l'id stable OCAD pour le stocker dans l'observation

@@ -59,7 +59,7 @@ def test_village_issprom_buildings():
 def test_village_issom_buildings():
     pkg = load_map_package(village("ISSOM2007"))
     reading = read_map(pkg)
-    r = _reading_for_sym(reading.readings, 526000)
+    r = _reading_for_sym(reading.readings, 526001)
     assert r is not None
     assert r.semantics is not None
     assert r.semantics.family == "batiment"

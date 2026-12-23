@@ -7,7 +7,7 @@
  *   • un tableau littéral « [n, n, n, ...] » de trois codes ISOM ou plus
  *
  * Exception : les lignes contenant « noqa:symbol-table » sont ignorées
- * (pont-de-secours pour extractOobZones, v1 layer exclusions, etc.).
+ * (aucune à ce jour).
  */
 
 import { describe, it, expect } from "vitest";

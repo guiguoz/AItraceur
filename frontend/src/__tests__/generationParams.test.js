@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
-import { buildGenerationParams, stratifiedSample } from '../services/generationParams'
+import {
+  bridgeMode, buildGenerationParams, loadMapInputs, mapFields, MAX_CANDIDATES, stratifiedSample,
+} from '../services/generationParams'
 
 const makeBbox = () => ({ min_x: 5.5, min_y: 49.1, max_x: 5.6, max_y: 49.2 })
 
@@ -17,22 +19,20 @@ const baseArgs = () => ({
   circuit: makeCircuitWith(),
   circuitParams: { target_controls: 14, target_length_m: 2800, technical_level: 'TD3' },
   bbox: makeBbox(),
-  candidatePoints: [],
-  oobZones: [],
 })
 
 // ── 1.3 — Transmission de end_position ──────────────────────────────────────
 
-it('avec un poste finish, end_position est présent dans forestParams et sprintParams', async () => {
+it('avec un poste finish, end_position est présent dans forestParams et sprintParams', () => {
   const circuit = makeCircuitWith([{ type: 'finish', lat: 49.190, lng: 5.510 }])
-  const { forestParams, sprintParams } = await buildGenerationParams({ ...baseArgs(), circuit })
+  const { forestParams, sprintParams } = buildGenerationParams({ ...baseArgs(), circuit })
 
   expect(forestParams.end_position).toEqual([5.510, 49.190])
   expect(sprintParams.end_position).toEqual([5.510, 49.190])
 })
 
-it('sans poste finish, end_position est absent des deux jeux de paramètres', async () => {
-  const { forestParams, sprintParams } = await buildGenerationParams(baseArgs())
+it('sans poste finish, end_position est absent des deux jeux de paramètres', () => {
+  const { forestParams, sprintParams } = buildGenerationParams(baseArgs())
 
   expect('end_position' in forestParams).toBe(false)
   expect('end_position' in sprintParams).toBe(false)
@@ -40,124 +40,107 @@ it('sans poste finish, end_position est absent des deux jeux de paramètres', as
 
 // ── 1.4 — Nombre de postes sans ×1.5 ────────────────────────────────────────
 
-it("forestParams.target_controls égale la valeur d'entrée (pas de ×1.5)", async () => {
-  const { forestParams } = await buildGenerationParams({ ...baseArgs(), circuitParams: { target_controls: 10 } })
+it("forestParams.target_controls égale la valeur d'entrée (pas de ×1.5)", () => {
+  const { forestParams } = buildGenerationParams({ ...baseArgs(), circuitParams: { target_controls: 10 } })
   expect(forestParams.target_controls).toBe(10)
 })
 
-it('target_controls par défaut = 12 si absent', async () => {
-  const { forestParams } = await buildGenerationParams({ ...baseArgs(), circuitParams: {} })
+it('target_controls par défaut = 12 si absent', () => {
+  const { forestParams } = buildGenerationParams({ ...baseArgs(), circuitParams: {} })
   expect(forestParams.target_controls).toBe(12)
 })
 
-// ── 2.8 — Branchement mapIdV2 ─────────────────────────────────────────────────
+// ── 2.8 — Entrées tirées de la carte chargée ─────────────────────────────────
 
-describe('mapIdV2', () => {
-  it('sans mapIdV2, zones_source est absent et candidats viennent des args', async () => {
-    const candidatePoints = [{ x: 5.5, y: 49.1, isom: 209, attractiveness: 0.8 }]
-    const { sprintParams } = await buildGenerationParams({ ...baseArgs(), candidatePoints })
+const triangle = (x, y) => [[x, y], [x + 0.01, y], [x + 0.01, y + 0.01]]
 
-    expect('zones_source' in sprintParams).toBe(false)
-    expect(sprintParams.candidate_points).toEqual(candidatePoints)
+const makeMapInputs = (extra = {}) => ({
+  candidate_points: [{ x: 5.51, y: 49.11, isom: 401, role: 'jonction', attractiveness: 0.7 }],
+  forbidden_zones_polygons: [triangle(5.52, 49.12)],
+  building_polygons: [triangle(5.54, 49.14)],
+  line_features: [{ type: 'Feature', properties: { sym: 505 }, geometry: { type: 'LineString', coordinates: [] } }],
+  ...extra,
+})
+
+describe('loadMapInputs', () => {
+  const args = (extra = {}) => ({
+    hasOcadMap: true, mapIdV2: 'abc123', circuitType: 'sprint',
+    getV1Inputs: vi.fn().mockResolvedValue(makeMapInputs()), ...extra,
   })
 
-  it('si getV1Inputs échoue, buildGenerationParams rejette avec la même erreur', async () => {
-    const mockFn = vi.fn().mockRejectedValue(new Error('réseau hors ligne'))
-
-    await expect(
-      buildGenerationParams({ ...baseArgs(), mapIdV2: 'abc123', _getV1InputsFn: mockFn })
-    ).rejects.toThrow('réseau hors ligne')
+  it('sans carte OCAD : null, et aucun appel au serveur', async () => {
+    const a = args({ hasOcadMap: false, mapIdV2: null })
+    expect(await loadMapInputs(a)).toBeNull()
+    expect(a.getV1Inputs).not.toHaveBeenCalled()
   })
 
-  it('si getV1Inputs retourne 422 (non géoréférencée), rejette avec le message serveur', async () => {
-    const errorMsg = "La carte n'est pas géoréférencée : conversion WGS84 impossible."
-    const mockFn = vi.fn().mockRejectedValue(new Error(errorMsg))
+  it.each([['sprint', 'sprint'], ['md', 'forest'], ['ld', 'forest']])(
+    'circuit %s : le pont est appelé en mode %s', async (circuitType, mode) => {
+      const a = args({ circuitType })
+      expect(await loadMapInputs(a)).toEqual(makeMapInputs())
+      expect(a.getV1Inputs).toHaveBeenCalledWith('abc123', mode)
+      expect(bridgeMode(circuitType)).toBe(mode)
+    })
 
-    await expect(
-      buildGenerationParams({ ...baseArgs(), mapIdV2: 'abc123', _getV1InputsFn: mockFn })
-    ).rejects.toThrow(errorMsg)
+  it('carte refusée par le registre : erreur avec la cause, pas de génération sans zones', async () => {
+    const a = args({ mapIdV2: null, mapErrorV2: 'Fichier illisible.' })
+    await expect(loadMapInputs(a)).rejects.toThrow(/n'a pas pu être lue.*Fichier illisible/)
+    expect(a.getV1Inputs).not.toHaveBeenCalled()
   })
 
-  it('_v2InputsPreloaded fourni → getV1Inputs non appelé (pas de double fetch)', async () => {
-    const v2Inputs = {
-      candidate_points: [{ x: 2.3, y: 48.8, isom: 401, attractiveness: 0.7 }],
-      forbidden_zones_polygons: [],
-      line_features: [],
+  it('carte encore en lecture : erreur qui invite à réessayer', async () => {
+    await expect(loadMapInputs(args({ mapIdV2: null }))).rejects.toThrow(/en cours de lecture/)
+  })
+
+  it('serveur en échec : erreur avec le message du serveur', async () => {
+    const getV1Inputs = vi.fn().mockRejectedValue(new Error("La carte n'est pas géoréférencée."))
+    await expect(loadMapInputs(args({ getV1Inputs }))).rejects.toThrow(/pas géoréférencée/)
+  })
+})
+
+describe('champs de la carte dans la requête', () => {
+  it('avec une carte lue : zones, bâtiments, lignes et candidats du registre, dans les deux modes', () => {
+    const mapInputs = makeMapInputs()
+    const { forestParams, sprintParams } = buildGenerationParams({ ...baseArgs(), mapInputs })
+    for (const params of [forestParams, sprintParams]) {
+      expect(params.zones_source).toBe('registry')
+      expect(params.candidate_points).toEqual(mapInputs.candidate_points)
+      expect(params.ocad_geojson_features).toEqual(mapInputs.line_features)
+      expect(params.forbidden_zones_polygons).toEqual(mapInputs.forbidden_zones_polygons)
+      expect(params.building_polygons).toEqual(mapInputs.building_polygons)
     }
-    const mockFn = vi.fn()
-
-    const { sprintParams } = await buildGenerationParams({
-      ...baseArgs(),
-      mapIdV2: 'abc123',
-      _v2InputsPreloaded: v2Inputs,
-      _getV1InputsFn: mockFn,
-    })
-
-    expect(mockFn).not.toHaveBeenCalled()
-    expect(sprintParams.zones_source).toBe('registry')
-    expect(sprintParams.candidate_points).toEqual(v2Inputs.candidate_points)
   })
 
-  it('avec mapIdV2, zones_source="registry" et candidats viennent de getV1Inputs', async () => {
-    const v2Candidates = [{ x: 2.3, y: 48.8, isom: 401, attractiveness: 0.7 }]
-    const v2Forbidden  = [[[2.3, 48.8], [2.31, 48.8], [2.31, 48.81]]]
-
-    const mockFn = vi.fn().mockResolvedValue({
-      candidate_points:         v2Candidates,
-      forbidden_zones_polygons: v2Forbidden,
-      line_features:            [],
-    })
-
-    const { sprintParams, forestParams } = await buildGenerationParams({
-      ...baseArgs(),
-      mapIdV2: 'abc123',
-      _getV1InputsFn: mockFn,
-    })
-
-    expect(sprintParams.zones_source).toBe('registry')
-    expect(forestParams.zones_source).toBe('registry')
-    expect(sprintParams.candidate_points).toEqual(v2Candidates)
-    expect(sprintParams.forbidden_zones_polygons).toEqual(v2Forbidden)
-    expect(mockFn).toHaveBeenCalledWith('abc123')
+  it('les zones dessinées par le traceur restent interdites avec une carte lue', () => {
+    const drawn = triangle(5.5, 49.1)
+    const mapInputs = makeMapInputs()
+    const circuit = { ...makeCircuitWith(), forbiddenZones: [drawn] }
+    const { sprintParams } = buildGenerationParams({ ...baseArgs(), circuit, mapInputs })
+    expect(sprintParams.forbidden_zones_polygons).toEqual([drawn, ...mapInputs.forbidden_zones_polygons])
   })
 
-  it('building_polygons du pont sont fusionnés dans forbidden_zones_polygons', async () => {
-    const v2Forbidden = [[[2.3, 48.8], [2.31, 48.8], [2.31, 48.81]]]
-    const v2Buildings = [[[2.4, 48.8], [2.41, 48.8], [2.41, 48.81]]]
-
-    const mockFn = vi.fn().mockResolvedValue({
-      candidate_points:         [],
-      forbidden_zones_polygons: v2Forbidden,
-      building_polygons:        v2Buildings,
-      line_features:            [],
+  it('avec une carte lue, rien ne vient d’OpenStreetMap', () => {
+    const fields = mapFields({
+      mapInputs: makeMapInputs(),
+      candidatePoints: [{ x: 1, y: 1 }], osmZones: [triangle(1, 1)],
     })
-
-    const { sprintParams, forestParams } = await buildGenerationParams({
-      ...baseArgs(),
-      mapIdV2: 'abc123',
-      _getV1InputsFn: mockFn,
-    })
-
-    expect(sprintParams.forbidden_zones_polygons).toEqual([...v2Forbidden, ...v2Buildings])
-    expect(forestParams.forbidden_zones_polygons).toEqual([...v2Forbidden, ...v2Buildings])
+    expect(fields).toEqual(mapFields({ mapInputs: makeMapInputs() }))
   })
 
-  it('sans building_polygons dans la réponse, forbidden_zones_polygons est inchangé', async () => {
-    const v2Forbidden = [[[2.3, 48.8], [2.31, 48.8], [2.31, 48.81]]]
+  it('sans carte : candidats et zones d’OpenStreetMap, sans la mention du registre', () => {
+    const candidatePoints = [{ x: 5.5, y: 49.1, isom: 209, attractiveness: 0.8 }]
+    const osmZones = [triangle(5.5, 49.1)]
+    const { sprintParams } = buildGenerationParams({ ...baseArgs(), candidatePoints, osmZones })
+    expect(sprintParams.candidate_points).toEqual(candidatePoints)
+    expect(sprintParams.forbidden_zones_polygons).toEqual(osmZones)
+    expect('zones_source' in sprintParams).toBe(false)
+    expect('building_polygons' in sprintParams).toBe(false)
+  })
 
-    const mockFn = vi.fn().mockResolvedValue({
-      candidate_points:         [],
-      forbidden_zones_polygons: v2Forbidden,
-      line_features:            [],
-    })
-
-    const { sprintParams } = await buildGenerationParams({
-      ...baseArgs(),
-      mapIdV2: 'abc123',
-      _getV1InputsFn: mockFn,
-    })
-
-    expect(sprintParams.forbidden_zones_polygons).toEqual(v2Forbidden)
+  it(`jamais plus de ${MAX_CANDIDATES} candidats`, () => {
+    const candidate_points = Array.from({ length: 2000 }, (_, i) => ({ x: i % 50, y: Math.floor(i / 50), role: 'coin' }))
+    const { sprintParams } = buildGenerationParams({ ...baseArgs(), mapInputs: makeMapInputs({ candidate_points }) })
+    expect(sprintParams.candidate_points).toHaveLength(MAX_CANDIDATES)
   })
 })
 
@@ -203,5 +186,42 @@ describe('stratifiedSample', () => {
     expect(sampled).toHaveLength(160)
     const covered = new Set(sampled.map(c => `${Math.floor(c.x)},${Math.floor(c.y)}`))
     expect(covered.size).toBe(16)
+  })
+
+  /** Semis dense à l'ouest (coins peu « attractifs », jonctions), presque vide à l'est. */
+  const town = () => {
+    const out = []
+    for (let i = 0; i < 3000; i++) {
+      out.push({ x: (i * 37 % 1000) / 1000, y: (i * 91 % 997) / 997 * 4, role: 'coin', attractiveness: 0.3 })
+    }
+    for (let i = 0; i < 300; i++) {
+      out.push({ x: (i * 53 % 1009) / 1009, y: (i * 17 % 991) / 991 * 4, role: 'jonction', attractiveness: 0.9 })
+    }
+    out.push({ x: 4, y: 0, role: 'ponctuel', attractiveness: 0.5 })
+    return out
+  }
+
+  it('une case presque vide garde son candidat', () => {
+    expect(stratifiedSample(town(), 600).some(c => c.x === 4)).toBe(true)
+  })
+
+  it('les rôles gardent leur part : les coins ne sont pas évincés par les jonctions', () => {
+    const sampled = stratifiedSample(town(), 600)
+    const corners = sampled.filter(c => c.role === 'coin').length
+    expect(corners / 600).toBeGreaterThan(0.85)
+    expect(corners / 600).toBeLessThan(0.95)
+  })
+
+  it("l'ordre d'entrée ne change pas la sélection", () => {
+    const key = list => list.map(c => `${c.x},${c.y},${c.role}`).sort()
+    const all = town()
+    expect(key(stratifiedSample([...all].reverse(), 600))).toEqual(key(stratifiedSample(all, 600)))
+  })
+
+  it('dans une case, aucun côté n’est favorisé', () => {
+    const sampled = stratifiedSample(town(), 600).filter(c => c.x < 1)
+    const west = sampled.filter(c => c.x < 0.5).length / sampled.length
+    expect(west).toBeGreaterThan(0.42)
+    expect(west).toBeLessThan(0.58)
   })
 })

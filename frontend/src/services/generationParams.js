@@ -1,79 +1,148 @@
+const SAMPLE_COLS = 4
+const SAMPLE_ROWS = 4
+
+/** Rang pseudo-aléatoire tiré des seules coordonnées (≈ 1 cm) : ni l'ordre d'entrée ni
+ *  l'exécution ne le changent, et il ne favorise aucun côté de la carte. */
+function spreadRank(c) {
+  let h = Math.imul(Math.round(c.x * 1e7) | 0, 0x9e3779b1) ^ Math.imul(Math.round(c.y * 1e7) | 0, 0x85ebca6b)
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d)
+  h = Math.imul(h ^ (h >>> 12), 0x297a2d39)
+  return (h ^ (h >>> 15)) >>> 0
+}
+
 /**
- * Échantillonnage spatial stratifié : nCols × nRows cellules, quota proportionnel
- * à la densité de chaque cellule, tri par attractiveness desc dans chaque cellule.
- * Déterministe — même entrée → même sortie.
- *
- * @param {Array<{x: number, y: number, attractiveness?: number}>} candidates
- * @param {number} n
- * @param {number} [nCols=4]
- * @param {number} [nRows=4]
- * @returns {Array}
+ * Partage `n` places entre des groupes, en proportion de leur taille (plus forts restes).
+ * Un groupe non vide garde au moins une place tant qu'il y a assez de places pour tous.
  */
-export function stratifiedSample(candidates, n, nCols = 4, nRows = 4) {
+function shareOut(sizes, n) {
+  const total = sizes.reduce((s, v) => s + v, 0)
+  if (total <= n) return sizes.slice()
+  const floor = sizes.filter(v => v > 0).length <= n ? 1 : 0
+  const exact = sizes.map(v => (v * n) / total)
+  const quotas = sizes.map((v, i) => (v > 0 ? Math.max(floor, Math.floor(exact[i])) : 0))
+  let left = n - quotas.reduce((s, q) => s + q, 0)
+  while (left !== 0) {
+    const step = Math.sign(left)
+    let best = -1
+    for (let i = 0; i < sizes.length; i++) {
+      const possible = step > 0 ? quotas[i] < sizes[i] : quotas[i] > floor
+      if (!possible) continue
+      if (best < 0 || step * (exact[i] - quotas[i]) > step * (exact[best] - quotas[best])) best = i
+    }
+    quotas[best] += step
+    left -= step
+  }
+  return quotas
+}
+
+/**
+ * Choisit `n` candidats répartis sur la carte (grille 4 × 4), puis entre les rôles de
+ * chaque case (jonction, coin, élément ponctuel…), en proportion de leur nombre.
+ * Sans le partage par rôle, les coins de bâtiment, les moins « attractifs », disparaîtraient.
+ * Déterministe, et indépendant de l'ordre des candidats en entrée.
+ *
+ * @param {Array<{x: number, y: number, role?: string, isom?: number}>} candidates
+ * @param {number} n
+ */
+export function stratifiedSample(candidates, n) {
   if (candidates.length <= n) return candidates.slice()
-  if (n <= 0 || !candidates.length) return []
+  if (n <= 0) return []
 
-  let xMin = candidates[0].x, xMax = xMin
-  let yMin = candidates[0].y, yMax = yMin
+  let xMin = Infinity, xMax = -Infinity, yMin = Infinity, yMax = -Infinity
   for (const c of candidates) {
-    if (c.x < xMin) xMin = c.x; else if (c.x > xMax) xMax = c.x
-    if (c.y < yMin) yMin = c.y; else if (c.y > yMax) yMax = c.y
+    xMin = Math.min(xMin, c.x); xMax = Math.max(xMax, c.x)
+    yMin = Math.min(yMin, c.y); yMax = Math.max(yMax, c.y)
   }
-  const dx = xMax > xMin ? xMax - xMin : 1
-  const dy = yMax > yMin ? yMax - yMin : 1
+  const index = (v, min, max, count) =>
+    max > min ? Math.min(Math.floor(((v - min) / (max - min)) * count), count - 1) : 0
 
-  const nCells = nCols * nRows
-  const cells = Array.from({ length: nCells }, () => [])
+  const cells = Array.from({ length: SAMPLE_COLS * SAMPLE_ROWS }, () => new Map())
   for (const c of candidates) {
-    const col = Math.min(Math.floor((c.x - xMin) / dx * nCols), nCols - 1)
-    const row = Math.min(Math.floor((c.y - yMin) / dy * nRows), nRows - 1)
-    cells[row * nCols + col].push(c)
+    const cell = cells[index(c.y, yMin, yMax, SAMPLE_ROWS) * SAMPLE_COLS + index(c.x, xMin, xMax, SAMPLE_COLS)]
+    const role = String(c.role ?? c.isom ?? '')
+    if (!cell.has(role)) cell.set(role, [])
+    cell.get(role).push(c)
   }
-  for (const cell of cells) {
-    cell.sort((a, b) =>
-      (b.attractiveness ?? 0) - (a.attractiveness ?? 0) || a.x - b.x || a.y - b.y
+
+  const cellSizes = cells.map(cell => [...cell.values()].reduce((s, g) => s + g.length, 0))
+  const cellQuotas = shareOut(cellSizes, n)
+  return cells.flatMap((cell, i) => {
+    const groups = [...cell.keys()].sort().map(role => cell.get(role))
+    const quotas = shareOut(groups.map(g => g.length), cellQuotas[i])
+    return groups.flatMap((group, k) =>
+      group
+        .map(c => [spreadRank(c), c])
+        .sort(([ra, a], [rb, b]) => ra - rb || a.x - b.x || a.y - b.y)
+        .slice(0, quotas[k])
+        .map(([, c]) => c)
     )
-  }
+  })
+}
 
-  const total = candidates.length
-  const quotas = cells.map(cell => Math.floor(cell.length * n / total))
-  const remainder = n - quotas.reduce((s, q) => s + q, 0)
-  if (remainder > 0) {
-    const eligible = cells
-      .map((cell, i) => i)
-      .filter(i => cells[i].length > quotas[i])
-      .sort((i, j) => cells[j].length - cells[i].length || i - j)
-    for (let k = 0; k < remainder; k++) quotas[eligible[k]]++
-  }
+/** Nombre de candidats que le moteur v1 accepte par requête. */
+export const MAX_CANDIDATES = 600
 
-  const result = []
-  for (let i = 0; i < nCells; i++) {
-    for (let k = 0, take = Math.min(quotas[i], cells[i].length); k < take; k++) {
-      result.push(cells[i][k])
+/** Mode du pont v1 (seuils de fusion et de taille) pour un type de circuit. */
+export const bridgeMode = circuitType => (circuitType === 'sprint' ? 'sprint' : 'forest')
+
+/**
+ * Entrées de génération tirées de la carte chargée, via le registre de symboles v2.
+ *
+ * Sans carte OCAD : null (génération sur fond OpenStreetMap, comme avant).
+ * Avec une carte OCAD que le registre n'a pas pu lire : erreur, avec un message pour le
+ * traceur. Il ne faut jamais générer en silence sans emplacements ni zones interdites.
+ */
+export async function loadMapInputs({ hasOcadMap, mapIdV2, mapErrorV2 = null, circuitType, getV1Inputs }) {
+  if (!hasOcadMap) return null
+  if (mapErrorV2) {
+    throw new Error(`La carte n'a pas pu être lue : ${mapErrorV2} Génération annulée. Rechargez la carte.`)
+  }
+  if (!mapIdV2) {
+    throw new Error('La carte est encore en cours de lecture. Réessayez dans quelques secondes.')
+  }
+  try {
+    return await getV1Inputs(mapIdV2, bridgeMode(circuitType))
+  } catch (err) {
+    throw new Error(`La carte n'a pas pu être lue : ${err.message} Génération annulée.`)
+  }
+}
+
+/** Champs de requête du moteur v1 qui décrivent la carte. */
+export function mapFields({ mapInputs, userZones = [], candidatePoints = [], osmZones = [] }) {
+  if (!mapInputs) {
+    return {
+      forbidden_zones_polygons: [...userZones, ...osmZones],
+      candidate_points: stratifiedSample(candidatePoints, MAX_CANDIDATES),
+      ocad_geojson_features: [],
     }
   }
-  return result
+  return {
+    forbidden_zones_polygons: [...userZones, ...mapInputs.forbidden_zones_polygons],
+    // À part : l'intérieur est interdit, mais un coin de bâtiment est un bon poste.
+    building_polygons: mapInputs.building_polygons,
+    candidate_points: stratifiedSample(mapInputs.candidate_points, MAX_CANDIDATES),
+    ocad_geojson_features: mapInputs.line_features,
+    zones_source: 'registry',
+  }
 }
 
 /**
  * buildGenerationParams — construit les objets de paramètres pour les deux
  * modes de génération (forêt et sprint) à partir des états App courants.
  *
- * Quand mapIdV2 est fourni, les candidats et zones interdites sont récupérés
- * depuis le registre v2 (GET /api/v2/maps/{id}/v1-inputs) et zones_source est
- * positionné à "registry" pour que _sprint_impl ignore fetch_ocad_forbidden_zones.
+ * `mapInputs` vient de loadMapInputs(). S'il est null, les candidats et les zones sont
+ * ceux d'OpenStreetMap (`candidatePoints`, `osmZones`).
  *
- * @returns {Promise<{ forestParams: object, sprintParams: object }>}
+ * @returns {{ forestParams: object, sprintParams: object }}
  */
-export async function buildGenerationParams({
+export function buildGenerationParams({
   circuit,
   circuitParams,
   bbox,
-  candidatePoints,
-  oobZones,
-  ocadLineFeatures = [],
+  mapInputs = null,
+  candidatePoints = [],
+  osmZones = [],
   mapContext = null,
-  segmentCacheId = null,
   forceMode = 'auto',
   detectedMode = null,
   ocadMapId = null,
@@ -81,35 +150,19 @@ export async function buildGenerationParams({
   ocadScale = null,
   competitionMode = false,
   getAllExistingControls = () => [],
-  mapIdV2 = null,
-  _getV1InputsFn = null,
-  _v2InputsPreloaded = null,
 }) {
-  // Récupérer les entrées v2 si un mapIdV2 est fourni.
-  // Si _v2InputsPreloaded est déjà disponible (pré-fetch de l'appelant), on l'utilise
-  // directement pour éviter un double appel réseau.
-  // Si la requête échoue, l'erreur se propage vers l'appelant pour qu'il affiche
-  // un message visible (ne pas générer silencieusement sans candidats v2).
-  let v2Inputs = _v2InputsPreloaded ?? null
-  if (!v2Inputs && mapIdV2) {
-    const fn = _getV1InputsFn ?? (await import('./apiV2.js')).getV1Inputs
-    v2Inputs = await fn(mapIdV2)
-  }
-
-  const effectiveCandidates  = v2Inputs ? v2Inputs.candidate_points       : candidatePoints
-  const effectiveForbidden   = v2Inputs
-    ? [...v2Inputs.forbidden_zones_polygons, ...(v2Inputs.building_polygons ?? [])]
-    : oobZones
-  const effectiveLineFeatures = v2Inputs ? v2Inputs.line_features           : ocadLineFeatures
-
   const startControl  = circuit.controls.find(c => c.type === 'start')
   const finishControl = circuit.controls.find(c => c.type === 'finish')
 
-  const ocadMapFields = ocadMapId && ocadBounds
-    ? { map_id: ocadMapId, ocad_sw: ocadBounds.southWest, ocad_ne: ocadBounds.northEast }
-    : {}
-
-  const zonesSourceField = v2Inputs ? { zones_source: 'registry' } : {}
+  const shared = {
+    ...(startControl  && { start_position: [startControl.lng,  startControl.lat]  }),
+    ...(finishControl && { end_position:   [finishControl.lng, finishControl.lat] }),
+    ...mapFields({ mapInputs, userZones: circuit.forbiddenZones ?? [], candidatePoints, osmZones }),
+    ...(ocadMapId && ocadBounds
+      ? { map_id: ocadMapId, ocad_sw: ocadBounds.southWest, ocad_ne: ocadBounds.northEast }
+      : {}),
+    ...(ocadScale != null ? { map_scale: ocadScale } : {}),
+  }
 
   const forestParams = {
     bounding_box:    bbox,
@@ -118,39 +171,23 @@ export async function buildGenerationParams({
     circuit_type:    circuit.type,
     ...circuitParams,
     target_controls: circuitParams.target_controls ?? 12,
-    ...(mapContext   && { map_context: mapContext }),
-    ...(startControl  && { start_position: [startControl.lng,  startControl.lat]  }),
-    ...(finishControl && { end_position:   [finishControl.lng, finishControl.lat] }),
-    forbidden_zones_polygons: effectiveForbidden,
+    ...(mapContext && { map_context: mapContext }),
     required_controls: circuit.controls
       .filter(c => c.type === 'control')
       .map(c => ({ lat: c.lat, lng: c.lng })),
-    candidate_points:    stratifiedSample(effectiveCandidates, 600),
-    ...(segmentCacheId ? { segment_cache_id: segmentCacheId } : {}),
-    ocad_geojson_features: effectiveLineFeatures,
-    ...ocadMapFields,
-    ...(ocadScale != null ? { map_scale: ocadScale } : {}),
-    ...zonesSourceField,
+    ...shared,
   }
 
   const sprintParams = {
     bounding_box: bbox,
     ...circuitParams,
-    ...(startControl  && { start_position: [startControl.lng,  startControl.lat]  }),
-    ...(finishControl && { end_position:   [finishControl.lng, finishControl.lat] }),
-    forbidden_zones_polygons: effectiveForbidden,
-    candidate_points:    stratifiedSample(effectiveCandidates, 600),
-    ...(segmentCacheId ? { segment_cache_id: segmentCacheId } : {}),
-    ocad_geojson_features: effectiveLineFeatures,
     existing_controls: competitionMode
       ? getAllExistingControls().map(c => ({ lat: c.lat, lng: c.lng, circuitName: c.circuitName }))
       : [],
     ...(forceMode !== 'auto'
       ? { force_mode: forceMode }
       : detectedMode ? { force_mode: detectedMode } : {}),
-    ...ocadMapFields,
-    ...(ocadScale != null ? { map_scale: ocadScale } : {}),
-    ...zonesSourceField,
+    ...shared,
   }
 
   return { forestParams, sprintParams }

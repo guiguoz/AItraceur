@@ -168,6 +168,8 @@ from src.api.v2.v1_bridge import router as _v1_bridge_router
 app.include_router(_maps_v2_router)
 app.include_router(_v1_bridge_router)
 
+from src.services.generation.registry_zones import is_registry, shrink_rings
+
 
 # =============================================
 # Événements de démarrage/arrêt
@@ -188,13 +190,6 @@ def startup_event():
     from src.api.contribute import router as contribute_router
     app.include_router(contribute_router, prefix="/api/v1", tags=["Collecte ML"])
     print("[OK] Router /contribute charge")
-
-    # Router API v2 — cartes et symboles + pont v1
-    from src.api.v2.maps import router as maps_v2_router
-    from src.api.v2.v1_bridge import router as v1_bridge_router
-    app.include_router(maps_v2_router)
-    app.include_router(v1_bridge_router)
-    print("[OK] Router /api/v2/maps + /api/v2/maps/.../v1-inputs charge")
 
     # Vérification et téléchargement automatique du modèle ML (thread daemon)
     if settings.AITRACEUR_ONLINE:
@@ -2098,6 +2093,12 @@ def _circuit_impl(body: dict) -> dict:
         else None
     )
     forbidden_zones_polygons = list(body.get("forbidden_zones_polygons") or [])
+    # Registre v2 : voir _sprint_impl. Les bâtiments restent hors du masque raster.
+    _zones_from_registry = is_registry(body)
+    building_zones: list = []
+    if _zones_from_registry:
+        forbidden_zones_polygons = shrink_rings(forbidden_zones_polygons)
+        building_zones = shrink_rings(body.get("building_polygons") or [])
     required_controls_raw = body.get("required_controls") or []
     candidate_points = list(body.get("candidate_points") or [])
 
@@ -2181,17 +2182,25 @@ def _circuit_impl(body: dict) -> dict:
         try:
             sprint_data = extract_sprint_features(bounding_box)
             osm_candidates = sprint_data.get("candidates", [])
-            candidate_points = (candidate_points + osm_candidates)[:600]
-            for poly in sprint_data.get("oob_polygons", []):
-                if len(poly) >= 3:
-                    forbidden_zones_polygons.append(poly)
+            if _zones_from_registry:
+                # Les bâtiments viennent de la carte : ceux d'OSM ne s'y superposent pas.
+                from src.services.generation.candidate_merge import merge_candidates as _merge_cands
+                candidate_points = _merge_cands(
+                    candidate_points, osm_candidates,
+                    forbidden_zones_polygons + building_zones, limit=600,
+                )
+            else:
+                candidate_points = (candidate_points + osm_candidates)[:600]
+                for poly in sprint_data.get("oob_polygons", []):
+                    if len(poly) >= 3:
+                        forbidden_zones_polygons.append(poly)
             print(f"[generate] Sprint mode: {len(osm_candidates)} candidats OSM ajoutés")
         except Exception as e:
             print(f"[generate] Sprint OSM enrichment failed (non bloquant): {e}")
 
     forbidden_zones = [
         {"coordinates": polygon}
-        for polygon in forbidden_zones_polygons
+        for polygon in forbidden_zones_polygons + building_zones
         if isinstance(polygon, list) and len(polygon) >= 3
     ]
 
@@ -4064,13 +4073,20 @@ def _sprint_impl(task_id: str, body: dict) -> None:
         ocad_line_segments_sprint = []
 
     dialogue = []
-    oob_polygons = list(forbidden_zones)
+    # Zones et bâtiments du registre v2 : contours resserrés pour que leurs bords (coins de
+    # maison sur la rue) restent des emplacements de poste. Les bâtiments ne vont pas dans
+    # le masque raster, qui déborde de 5 m et condamnerait leurs coins.
+    _zones_from_registry = is_registry(body)
+    building_zones = shrink_rings(body.get("building_polygons") or []) if _zones_from_registry else []
+    oob_polygons = shrink_rings(forbidden_zones) if _zones_from_registry else list(forbidden_zones)
     route_analyzer = None  # construit après OSM si highway_ways disponibles
-    ocad_oob_fetched = False  # True si zones OOB récupérées depuis vecteurs OCAD
+    # True si les zones viennent des vecteurs de la carte : pas de bâtiments OSM en plus, ni
+    # de détection par couleur dans le HeatmapCache.
+    ocad_oob_fetched = _zones_from_registry
 
     # ── Étape 1a : Zones OOB depuis vecteurs OCAD (priorité sur bâtiments OSM) ─
     # Skippé si zones_source == "registry" : les zones viennent déjà du registre v2.
-    if map_id and body.get("zones_source") != "registry":
+    if map_id and not _zones_from_registry:
         try:
             from src.services.learning.ocad_pipeline import fetch_ocad_forbidden_zones as _fetch_fz
             _ocad_fz = _fetch_fz(map_id, timeout=10)
@@ -4099,7 +4115,7 @@ def _sprint_impl(task_id: str, body: dict) -> None:
             # Fusion OCAD + OSM : filtre OOB et déduplication
             from src.services.generation.candidate_merge import merge_candidates as _merge_cands
             candidate_points = _merge_cands(
-                candidate_points, osm_candidates, oob_polygons,
+                candidate_points, osm_candidates, oob_polygons + building_zones,
                 dedup_deg=0.00009, limit=800,
             )
 
@@ -4243,6 +4259,10 @@ def _sprint_impl(task_id: str, body: dict) -> None:
                 "role": "system", "step": 0,
                 "message": f"HeatmapCache indisponible (fallback ISOM) : {_hm_err}"
             })
+
+    # Le masque raster est fait : à partir d'ici, moteur et contrôleur refusent aussi
+    # l'intérieur des bâtiments.
+    oob_polygons = oob_polygons + building_zones
 
     # ── Étape 2 : Génération initiale ──────────────────────────────────────────
     # FFCORulesEngine : source de vérité unique pour les seuils IOF/FFCO

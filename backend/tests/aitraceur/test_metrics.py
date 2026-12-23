@@ -150,3 +150,20 @@ class TestBatiment:
 
     def test_forbidden_hits_zero(self) -> None:
         assert self.m.forbidden_hits == 0
+
+
+class TestBordDeBatiment:
+    """Un poste au coin ou contre le mur d'une maison n'est pas « dedans »."""
+
+    @pytest.mark.parametrize("point, hits", [
+        ((10, 10), 0), ((20, 20), 0), ((10, 20), 0), ((15, 10), 0),
+        ((10.1, 15), 0),   # retrait de 0,10 m du pont
+        ((10.3, 15), 1), ((15, 15), 1),
+    ])
+    def test_edge_is_not_inside(self, point, hits) -> None:
+        square = [(10, 10), (20, 10), (20, 20), (10, 20)]
+        pts = [(50, 50), point, (100, 100)]
+        m = course_metrics(pts, area_bbox=BBOX_LARGE, building=[square],
+                           forbidden=[square], cluster_radius_m=60)
+        assert m.building_hits == hits
+        assert m.forbidden_hits == hits

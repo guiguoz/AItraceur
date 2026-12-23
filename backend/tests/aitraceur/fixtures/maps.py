@@ -6,6 +6,9 @@ Réutilisées jusqu'en phase 6.
 
 from __future__ import annotations
 
+import hashlib
+import json
+
 from aitraceur.mapmodel.package import MAP_PACKAGE_SCHEMA
 
 
@@ -56,7 +59,10 @@ def _make_package(
         "source": {
             "format": "synthetic",
             "file_name": f"{standard.lower()}_test.json",
-            "sha256": "0" * 64,
+            # Une empreinte par carte : l'API range les paquets par empreinte.
+            "sha256": hashlib.sha256(
+                json.dumps([standard, scale, symbols, objects], sort_keys=True).encode()
+            ).hexdigest(),
             "parser": "fixtures/maps.py",
             "ocad_version": None,
         },
@@ -112,11 +118,10 @@ _ISSOM2007_SYMBOLS: dict[int, str] = {
     521001: "Mur infranchissable",
     522000: "Clôture franchissable",
     524000: "Clôture infranchissable",
-    526001: "Mur infranchissable",  # équivalent ISSprOM 515
     526002: "Auvent",
     526003: "Pilier",
     528001: "Zone interdite d'accès",
-    526000: "Bâtiment",
+    526001: "Bâtiment",
     529000: "Zone pavée",
     312000: "Fontaine",
     418000: "Arbre remarquable",
@@ -179,7 +184,7 @@ def village(standard: str = "ISSPROM2019", gap_m: float = 1.5) -> dict:
         PAVE = 529000
         LIBRE = 401000
         OLIVE = 528001
-        BATIMENT = 526000
+        BATIMENT = 526001
         AUVENT = 526002
         PILIER = 526003
         MUR_I = 521001

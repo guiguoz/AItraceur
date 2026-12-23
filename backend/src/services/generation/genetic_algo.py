@@ -14,6 +14,7 @@ from datetime import datetime
 import numpy as np
 
 from .geo_utils import m_per_deg_lng, offset_lnglat, M_PER_DEG_LAT
+from .registry_zones import ZoneIndex
 
 try:
     from ..learning.ocad_patch_scorer import OcadPatchScorer as _OcadPatchScorer
@@ -283,6 +284,7 @@ class GeneticAlgorithm:
         self.best_solution: Optional[Circuit] = None
         self.generation = 0
         self._death_penalty_logged = False  # throttle oob/cnn : 1 log par run GA
+        self._zone_index: Optional[tuple] = None  # (liste de zones, ZoneIndex)
         self._dp_counts: dict = {"oob_vector": 0, "cnn_low": 0, "raster_forbidden": 0}
         self._raster_logged_coords: set = set()  # coords uniques logguées (cap 10)
 
@@ -1750,7 +1752,10 @@ class GeneticAlgorithm:
           - Cercle : {x, y, radius}
           - Polygone WGS84 : {coordinates: [[lng, lat], ...]}
         """
-        for zone in forbidden_zones:
+        # Index refait seulement si la liste change (même objet pendant toute la génération).
+        if self._zone_index is None or self._zone_index[0] is not forbidden_zones:
+            self._zone_index = (forbidden_zones, ZoneIndex(forbidden_zones))
+        for zone in self._zone_index[1].near(x, y):
             if isinstance(zone, list):
                 # Format brut [[lng,lat],...] (OCAD pipeline)
                 if self._point_in_polygon(x, y, zone):

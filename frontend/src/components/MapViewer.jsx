@@ -2,6 +2,7 @@ import { useEffect, useRef, useMemo, useState } from 'react';
 import { MapContainer, TileLayer, ImageOverlay, Marker, Popup, useMap, useMapEvents, Polyline, Polygon } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import CourseOverlay from './v2/CourseOverlay';
 import LegOverlay from './v2/LegOverlay';
 import TerrainOverlay from './v2/TerrainOverlay';
 
@@ -186,6 +187,7 @@ export function MapViewer({
   inspectPoints = NO_POINTS,  // jambe inspectée : points cliqués, [lng, lat]
   inspectedLeg = null,  // jambe inspectée : itinéraires
   onInspectClick,
+  shownCourse = null,
 }) {
   // Polygon drawing — local intermediate state
   const [drawingVertices, setDrawingVertices] = useState([]);
@@ -287,6 +289,7 @@ export function MapViewer({
         <HighlightLayer geojson={highlightGeoJson} />
         <TerrainOverlay layers={terrainDisplay.layers} sites={terrainDisplay.sites} />
         <LegOverlay points={inspectPoints} leg={inspectedLeg} />
+        <CourseOverlay shown={shownCourse} />
 
         {/* OCAD map as georeferenced PNG — fond principal en mode OCAD */}
         {imageData && (

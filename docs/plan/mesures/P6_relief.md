@@ -57,10 +57,20 @@ L'erreur du GPS n'explique pas l'écart : avec 3 à 5 m d'erreur ajoutés à la 
 change de 3 % au plus (mesuré sur les trois premières courses). Au sprint, le profil de la montre, compté comme celui de l'IGN (bosses d'un mètre
 et plus), donne 48 m : le relief n'invente pas de montées.
 
-La longue distance est le championnat de France 2026 (Claudon), circuit H45. Le tableau de
-l'organisateur donne pour ce circuit 8,89 km, 290 m (confirmés par le traceur) et 17 postes. Par kilomètre : 33 m annoncés à vol d'oiseau, 36 m par l'IGN sur les 11,9 km
-courus, 14 m par la montre. Le total de l'IGN dépasse l'annonce de 47 %, en partie à cause des 3 km
-courus en plus : la porte des 15 % n'est pas passée, il faut l'itinéraire logique, donc la carte.
+### Circuit H45 du championnat de France de longue distance 2026 (Claudon)
+
+L'organisateur annonce 8,89 km et 290 m de montée. Les 17 postes, lus sur des captures d'écran du
+traceur, ont été calés sur sa trace GPS (échelle, rotation, position) : ils tombent à 24 m au plus de
+la trace, et le circuit mesure 8,81 km sous le trait.
+
+| De poste en poste | Longueur | Montée IGN |
+|---|---|---|
+| Tout droit | 8,8 km | 379 m |
+| Itinéraire logique : distance + 10 × montée la plus petite, sans la végétation | 9,2 km | **279 m** (−4 %) |
+| Trace du coureur | 11,8 km | 426 m |
+
+Avec d'autres réglages (lissage de 20 à 60 m, bosses de 1 à 5 m), l'itinéraire logique donne 248 à
+282 m, soit −3 à −14 %. La porte des 15 % est passée sur ce circuit ; elle en demande trois.
 
 Autre recoupement, sans montre : des trajets de 900 m tirés au hasard, montées et descentes comptées par
 l'IGN, contre les courbes de niveau franchies sur la carte (5 m chacune).
@@ -77,8 +87,8 @@ Aucun réglage n'a été changé.
 
 - Les itinéraires sont cherchés à plat, puis classés montées comprises : un détour qui évite une
   colline n'est vu que s'il est déjà parmi les itinéraires trouvés.
-- La porte « dénivelé » de la phase 10 (écart de moins de 15 % sur trois circuits connus) n'est pas
-  passée : voir la comparaison avec une montre, ci-dessus.
+- La porte « dénivelé » de la phase 10 (écart de moins de 15 % sur trois circuits connus) est passée
+  sur un circuit (Claudon) ; il en manque deux.
 - Dans une ville plate, les petites bosses pèsent lourd : 49 m de montée ajoutent 14 % au temps du sprint
   ci-dessus (34 m si l'on ne compte que les bosses de 3 m et plus). À revoir avec de vrais temps (V36).
 - Une descente ne fait ni gagner ni perdre de temps.

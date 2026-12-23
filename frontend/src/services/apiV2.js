@@ -131,3 +131,38 @@ export const downloadRelief = (mapId) => _post(`/api/v2/maps/${mapId}/relief/dow
 /** Itinéraires entre deux points [lng, lat], à l'allure d'une catégorie ({ format, category }). */
 export const inspectLeg = (mapId, [a, b], { format, category }) =>
   _post(`/api/v2/maps/${mapId}/leg`, { a: { lnglat: a }, b: { lnglat: b }, format, category });
+
+// ---------------------------------------------------------------------------
+// Nouveau générateur de circuits (étape 6.8)
+// ---------------------------------------------------------------------------
+
+/** Suit un calcul de circuit jusqu'au bout ; null si l'écran n'en a plus besoin. */
+async function _runCourseTask(mapId, path, body, { onProgress, isCurrent = () => true, waitMs = 700 } = {}) {
+  let task = await _post(`/api/v2/maps/${mapId}/${path}`, body);
+  while (task.status === "processing") {
+    if (!isCurrent()) return null;
+    onProgress?.(task);
+    await new Promise((resolve) => setTimeout(resolve, waitMs));
+    task = await _fetch(`/api/v2/maps/${mapId}/course-tasks/${task.task_id}`);
+  }
+  if (task.status === "error") throw new Error(task.error);
+  return isCurrent() ? task.result : null;
+}
+
+/** Propose des circuits : { catalog, target, courses, reason_fr }. */
+export const proposeCourses = (mapId, brief, options) => _runCourseTask(mapId, "courses", brief, options);
+
+/** Cherche les bonnes jambes seulement, pour le mode pas à pas : { catalog_id, … }. */
+export const buildCatalog = (mapId, brief, options) => _runCourseTask(mapId, "catalog", brief, options);
+
+/** Juge un circuit dessiné : { ok, controls, legs, violations, totals }. */
+export const checkCourse = (mapId, brief, controls, options) =>
+  _runCourseTask(mapId, "courses/check", { brief, controls }, options);
+
+/** Meilleures jambes au départ du dernier poste posé : { legs, to_finish }. */
+export const nextLegs = (mapId, catalogId, brief, placed) =>
+  _post(`/api/v2/maps/${mapId}/catalogs/${catalogId}/next-legs`, { brief, placed });
+
+/** « Un autre poste ici » : { courses }, où seul le poste `place` change. */
+export const alternativesAt = (mapId, catalogId, brief, siteIds, place) =>
+  _post(`/api/v2/maps/${mapId}/catalogs/${catalogId}/alternatives`, { brief, site_ids: siteIds, place });

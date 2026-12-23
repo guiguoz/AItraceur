@@ -18,6 +18,7 @@ import { buildGenerationParams, loadMapInputs, mapFields } from './services/gene
 import { buildMapPackage } from './services/mapPackage'
 import { documentUrl, uploadMapPackage, getLevels, getMapReading, getV1Inputs } from './services/apiV2'
 import MapReadingPanel from './components/v2/MapReadingPanel'
+import CoursePanel from './components/v2/CoursePanel'
 import LegInspector from './components/v2/LegInspector'
 import ReliefPanel from './components/v2/ReliefPanel'
 import TerrainLayersPanel from './components/v2/TerrainLayersPanel'
@@ -173,6 +174,7 @@ const tools = [
 ]
 
 const NO_INSPECTION = []
+const NO_PACES = []
 
 const STEPS = ['Carte', 'Circuit', 'Traçage', 'Export']
 
@@ -288,6 +290,8 @@ function App() {
   const [mapReading, setMapReading] = useState(null) // norme détectée et sens de chaque symbole
   const [terrainRevision, setTerrainRevision] = useState(0) // lecture ou observations changées
   const [terrainDisplay, setTerrainDisplay] = useState({ layers: [], sites: null })
+  const [engine, setEngine] = useState('v1')                // générateur : 'v1' (actuel) ou 'v2' (nouveau)
+  const [shownCourse, setShownCourse] = useState(null)      // circuit du nouveau générateur à dessiner
   const [inspectPoints, setInspectPoints] = useState([])    // jambe inspectée : points [lng, lat]
   const [inspectedLeg, setInspectedLeg] = useState(null)    // jambe inspectée : itinéraires
   const [ocadBounds, setOcadBounds] = useState(null) // { southWest:[lat,lng], northEast:[lat,lng] }
@@ -618,6 +622,16 @@ function App() {
       const filtered = c.controls.filter(ctrl => ctrl.id !== controlId)
       return { controls: filtered.map((ctrl, i) => ({ ...ctrl, order: i + 1 })) }
     })
+  }
+
+  /** Le circuit du nouveau générateur devient celui de l'éditeur. */
+  const handleAdoptCourse = (adopted) => {
+    setLegRoutesMap({})
+    setNavigationQuality([])
+    setNavSummary(null)
+    setShownCourse(null)
+    updateActiveCircuit({ controls: adopted, status: 'setup', aiSuggestions: [], suggestionIdx: 0 })
+    setActiveTool('view')
   }
 
   // ── Forbidden zones ──────────────────────────────────────────────────────────
@@ -1544,7 +1558,30 @@ function App() {
                       <span className="text-purple-400">✨</span> Actions IA
                     </h2>
 
-                    <button
+                    {mapIdV2 && mapReading?.detection.standard && (
+                      <div className="grid grid-cols-2 gap-1 mb-3 text-xs" role="tablist" aria-label="Générateur de circuits">
+                        {[['v1', 'Générateur actuel'], ['v2', 'Nouveau, à l’essai']].map(([id, label]) => (
+                          <button key={id} role="tab" aria-selected={engine === id} onClick={() => setEngine(id)}
+                            className={`py-1.5 rounded border ${engine === id ? 'bg-purple-600 border-purple-400 text-white' : 'border-gray-600 text-gray-300 hover:bg-gray-600'}`}>
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {engine === 'v2' && mapIdV2 && mapReading?.detection.standard && (
+                      <div className="mb-3">
+                        <CoursePanel
+                          mapId={mapIdV2}
+                          revision={`${terrainRevision}-${reliefRevision}`}
+                          circuit={activeCircuit}
+                          paces={categoryPaces?.[activeCircuit.format] ?? NO_PACES}
+                          onAdopt={handleAdoptCourse}
+                          onDisplay={setShownCourse}
+                        />
+                      </div>
+                    )}
+
+                    {(engine === 'v1' || !mapIdV2) && <button
                       onClick={handleAiGenerate}
                       disabled={isGenerating || activeCircuit.status === 'ai_suggesting'}
                       className="w-full mb-2 py-2.5 px-4 bg-purple-600 hover:bg-purple-500 text-white text-sm font-medium rounded-lg transition-colors flex items-center justify-center gap-2 shadow-lg shadow-purple-500/20 disabled:opacity-50 disabled:cursor-not-allowed"
@@ -1562,7 +1599,7 @@ function App() {
                           Générer avec l'IA
                         </>
                       )}
-                    </button>
+                    </button>}
 
                     {generationError && (
                       <p className="text-xs text-red-400 mt-1 mb-2">{generationError}</p>
@@ -1680,6 +1717,7 @@ function App() {
           inspectPoints={activeTool === 'inspect' ? inspectPoints : NO_INSPECTION}
           inspectedLeg={activeTool === 'inspect' ? inspectedLeg : null}
           onInspectClick={handleInspectClick}
+          shownCourse={shownCourse}
         />
       </main>
 

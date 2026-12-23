@@ -109,8 +109,8 @@ export function paramText({ kind, value, unit, null_fr }) {
 export const distanceText = ({ distance_km: [min, max] }) => `${number(min)} à ${number(max)} km`
 
 export const DISTANCE_KIND = {
-  effort: 'par l’itinéraire, 100 m de montée comptant pour 1 km ; dénivelé non pris en compte ici',
-  course: 'distance réelle de course, par l’itinéraire le plus court',
+  effort: 'longueur annoncée, mesurée sous le trait, 100 m de montée comptant pour 1 km',
+  course: 'longueur annoncée, mesurée sous le trait',
 }
 
 // ---------------------------------------------------------------------------

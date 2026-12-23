@@ -1,7 +1,7 @@
 """Tests des indicateurs course_metrics() — 6 cas chiffrés du plan §0.6."""
 import math
 import pytest
-from src.aitraceur.evalbench.metrics import course_metrics, CourseMetrics
+from src.aitraceur.evalbench.metrics import course_metrics, CourseMetrics, end_ratio
 
 BBOX_LARGE = (-1000.0, -1000.0, 1000.0, 1000.0)
 
@@ -167,3 +167,18 @@ class TestBordDeBatiment:
                            forbidden=[square], cluster_radius_m=60)
         assert m.building_hits == hits
         assert m.forbidden_hits == hits
+
+
+class TestFinTassée:
+    """`end_ratio` : le dernier quart du circuit est-il plus serré que le reste ?"""
+
+    def test_espacement_régulier(self) -> None:
+        assert end_ratio([(100.0 * i, 0.0) for i in range(12)]) == pytest.approx(1.0)
+
+    def test_fin_tassée(self) -> None:
+        points = [(100.0 * i, 0.0) for i in range(8)] + [(710.0, 0.0), (720.0, 0.0), (730.0, 0.0), (820.0, 0.0)]
+        # Postes : six écarts de 100 m, puis quatre de 10 m (le poste de 700 m a son voisin à 710 m).
+        assert end_ratio(points) == pytest.approx(10.0 / ((6 * 100 + 4 * 10) / 10))
+
+    def test_trop_peu_de_postes(self) -> None:
+        assert end_ratio([(0.0, 0.0), (100.0, 0.0), (200.0, 0.0), (300.0, 0.0)]) is None

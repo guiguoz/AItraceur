@@ -78,45 +78,41 @@ def trace(t_s: np.ndarray, cost: np.ndarray, grid: Grid, window: Window, dest_xy
     cell = window_cell(grid, window, dest_xy)
     if cell is None or not np.isfinite(t_s[cell]):
         return None
-    cells = trace_cells(t_s, cost, grid, window, cell)[::-1]
-    xy = cells_xy(grid, window, cells)
+    xy = cells_xy(grid, trace_cells(t_s, cost, grid, window, (cell[0] + window[0], cell[1] + window[2]))[::-1])
     return Route(xy, float(t_s[cell]), polyline_length(xy))
 
 
 def trace_cells(
     t_s: np.ndarray, cost: np.ndarray, grid: Grid, window: Window, cell: tuple[int, int],
 ) -> list[tuple[int, int]]:
-    """Cellules de `cell` jusqu'à l'origine du champ, comptées depuis le coin de la fenêtre."""
-    r0, _, c0, _ = window
-    n_rows, n_cols = t_s.shape
+    """Cellules de `cell` jusqu'à l'origine du champ. Rangs dans la grille entière."""
+    r0, r1, c0, c1 = window
     row, col = cell
-    here = float(t_s[row, col])
+    here = float(t_s[row - r0, col - c0])
     cells = [cell]
     while here > 0:
-        cost_here = float(cost[row + r0, col + c0])
+        cost_here = float(cost[row, col])
         best, best_total = None, math.inf
         for dr, dc, dist in _STEPS:
             r, c = row + dr, col + dc
-            if 0 <= r < n_rows and 0 <= c < n_cols:
-                t = float(t_s[r, c])
+            if r0 <= r < r1 and c0 <= c < c1:
+                t = float(t_s[r - r0, c - c0])
                 if t < here:      # toujours vers l'origine : l'arrondi ne peut pas faire tourner en rond
-                    total = t + (float(cost[r + r0, c + c0]) + cost_here) / 2 * dist * grid.res_m
+                    total = t + (float(cost[r, c]) + cost_here) / 2 * dist * grid.res_m
                     if total < best_total:
                         best, best_total = (r, c), total
         if best is None:
             raise ValueError("Champ de temps incohérent : aucun voisin plus proche de l'origine.")
         row, col = best
-        here = float(t_s[row, col])
+        here = float(t_s[row - r0, col - c0])
         cells.append(best)
     return cells
 
 
-def cells_xy(grid: Grid, window: Window, cells: list[tuple[int, int]]) -> np.ndarray:
+def cells_xy(grid: Grid, cells: list[tuple[int, int]]) -> np.ndarray:
+    """Centres des cellules, en mètres."""
     rc = np.asarray(cells, dtype=float)
-    return np.column_stack([
-        grid.x0 + (rc[:, 1] + window[2] + 0.5) * grid.res_m,
-        grid.y0 - (rc[:, 0] + window[0] + 0.5) * grid.res_m,
-    ])
+    return np.column_stack([grid.x0 + (rc[:, 1] + 0.5) * grid.res_m, grid.y0 - (rc[:, 0] + 0.5) * grid.res_m])
 
 
 def polyline_length(xy: np.ndarray) -> float:

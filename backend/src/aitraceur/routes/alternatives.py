@@ -29,7 +29,6 @@ from aitraceur.routes.timefield import (
     trace_cells,
     window_cell,
 )
-from aitraceur.terrain.grid import Grid
 
 _EIGHT = np.ones((3, 3), dtype=bool)
 _MAX_GATES = 10               # par ligne de niveau. source="implementation"
@@ -51,11 +50,11 @@ def route_alternatives(fa: TimeField, fb: TimeField, cost: np.ndarray, config: R
     if start is None or end is None or not np.isfinite(ta[end]):
         return RouteSet((), math.inf)
     if start == end:
-        xy = cells_xy(grid, window, [start])
+        xy = np.array([grid.center_of(start[0] + window[0], start[1] + window[2])])
         return RouteSet((Route(xy, 0.0, 0.0),), 0.0)
     best = float(ta[end])
 
-    raw = _raw_routes(ta, tb, cost, grid, window, _gates(ta, tb, best, grid.res_m, config), config)
+    raw = _raw_routes(fa, fb, cost, window, _gates(ta, tb, best, grid.res_m, config), config)
     kept: list[Route] = []
     for candidate in raw:
         # Tendre ne gagne jamais plus que l'erreur de la grille : les suivants arrivent trop tard.
@@ -68,21 +67,26 @@ def route_alternatives(fa: TimeField, fb: TimeField, cost: np.ndarray, config: R
 
 
 def _raw_routes(
-    ta: np.ndarray, tb: np.ndarray, cost: np.ndarray, grid: Grid, window: Window,
-    gates: list[tuple[int, int]], config: RouteConfig,
+    fa: TimeField, fb: TimeField, cost: np.ndarray, window: Window, gates: list[tuple[int, int]], config: RouteConfig,
 ) -> list[Route]:
     """Un tracé par point de passage, sur la grille, sans les doublons ; le plus rapide d'abord."""
-    routes: list[Route] = []
-    seen = np.zeros(ta.shape, dtype=bool)
-    for gate in gates:
-        if seen[gate]:
+    grid, routes = fa.grid, []
+    seen: set[tuple[int, int]] = set()
+    for row, col in gates:
+        gate = row + window[0], col + window[2]
+        if gate in seen:
             continue       # un itinéraire déjà tracé franchit chaque ligne de niveau
-        cells = trace_cells(ta, cost, grid, window, gate)[::-1] + trace_cells(tb, cost, grid, window, gate)[1:]
-        rows, cols = np.array(cells).T
-        seen[rows, cols] = True
-        xy = cells_xy(grid, window, cells)
-        routes.append(Route(xy, float(ta[gate] + tb[gate]), polyline_length(xy)))
+        # Chaque moitié peut sortir de la fenêtre commune : on la suit dans son propre champ.
+        to_a, to_b = (trace_cells(f.t_s, cost, grid, f.window, gate) for f in (fa, fb))
+        cells = to_a[::-1] + to_b[1:]
+        seen.update(cells)
+        xy = cells_xy(grid, cells)
+        routes.append(Route(xy, _time_at(fa, gate) + _time_at(fb, gate), polyline_length(xy)))
     return _distinct(routes, config)
+
+
+def _time_at(field: TimeField, cell: tuple[int, int]) -> float:
+    return float(field.t_s[cell[0] - field.window[0], cell[1] - field.window[2]])
 
 
 def _distinct(routes: list[Route], config: RouteConfig) -> list[Route]:

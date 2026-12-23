@@ -89,3 +89,15 @@ def test_no_route():
 def test_same_point():
     (only,) = routes(world_of(bois()), (100, 200), (100, 200), FOREST)
     assert (only.time_s, only.length_m) == (0, 0)
+
+
+def test_a_route_may_leave_the_common_window():
+    """Le départ est dans un cul-de-sac ouvert vers l'arrière, là où la fenêtre de l'arrivée ne va pas."""
+    walls = (((100, 0), (100, 150)), ((70, 40), (100, 40)), ((70, 80), (100, 80)))
+    world = world_of(place(width=300, height=200, walls=walls), PAVED)
+    a, b = (90, 60), (240, 60)
+    fa, fb = (time_field(world.cost, world.grid, p, radius_m=160) for p in (a, b))
+    assert world.grid.x0 + fb.window[2] * world.grid.res_m > 75
+    found = route_alternatives(fa, fb, world.cost, TOWN).routes
+    expected = math.dist(a, (70, 80)) + math.dist((70, 80), (100, 150)) + math.dist((100, 150), b)
+    assert found[0].length_m == pytest.approx(expected, rel=0.03)

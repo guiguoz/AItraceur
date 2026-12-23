@@ -6,7 +6,8 @@
     "GC":  { "file": "Guide de mise en place des circuits de couleur 2024.pdf", "title_fr": "Guide des circuits de couleur", "edition": "décembre 2024" },
     "TP":  { "file": "TRACAGE PRINCIPES.pdf", "title_fr": "Traçage – Principes", "edition": null },
     "TAP": { "file": "TRACAGE ASPECTS PRATIQUES.pdf", "title_fr": "Traçage – Aspects pratiques", "edition": null },
-    "RTS": { "url": "https://www.ffcorientation.fr/document/1783941185_6a54c8414c601/", "read_on": "2026-12-23", "title_fr": "Règles techniques et de sécurité", "edition": "décembre 2025" }
+    "RTS": { "url": "https://www.ffcorientation.fr/document/1783941185_6a54c8414c601/", "read_on": "2026-12-23", "title_fr": "Règles techniques et de sécurité", "edition": "décembre 2025" },
+    "RC":  { "url": "https://www.ffcorientation.fr/document/1783941184_6a54c840f284f/", "read_on": "2026-12-23", "title_fr": "Règlement des compétitions 2027", "edition": "décembre 2026" }
   },
 
   "citations": {
@@ -44,7 +45,10 @@
     "GC_LD":       { "doc": "GC", "page": 4, "quote": "Noir ou violet 8 - 12 km Orange 5 - 8 km Jaune 4 - 5 km Bleu 3 - 4 km Vert 2 - 3 km" },
     "GC_MD":       { "doc": "GC", "page": 5, "quote": "Noir ou violet 4 - 6 km Orange 3 - 4 km Jaune 2 - 4 km Bleu 2 - 3 km Vert 2 - 2,5 km" },
     "GC_SPRINT":   { "doc": "GC", "page": 5, "quote": "Orange 2,3 - 3,8 km Jaune 1,8 - 2,8 km Bleu 1 - 1,8 km" },
-    "RTS_AGES":    { "doc": "RTS", "page": 9, "table": true, "quote": "Durée maximum vainqueur : 10 ans et moins, vert/bleu si niveau bleu acquis, 30 minutes ; 11 et 12 ans, bleu/jaune si niveau jaune acquis, 40 minutes ; 13 et 14 ans, jaune/orange si niveau orange acquis, 60 minutes ; 15 et 16 ans, orange/violet si niveau violet acquis, 80 minutes ; 17 et 18 ans, orange/violet si niveau violet acquis, 120 minutes" }
+    "RTS_AGES":    { "doc": "RTS", "page": 9, "table": true, "quote": "Durée maximum vainqueur : 10 ans et moins, vert/bleu si niveau bleu acquis, 30 minutes ; 11 et 12 ans, bleu/jaune si niveau jaune acquis, 40 minutes ; 13 et 14 ans, jaune/orange si niveau orange acquis, 60 minutes ; 15 et 16 ans, orange/violet si niveau violet acquis, 80 minutes ; 17 et 18 ans, orange/violet si niveau violet acquis, 120 minutes" },
+    "RC_SPRINT":   { "doc": "RC", "page": 33, "table": true, "quote": "Article 2.3, sprint. Temps du vainqueur du circuit : 12-15’ pour toutes les catégories ; niveau 3 - Jaune pour D/H14, 4 - Orange de D/H16 à D/H85" },
+    "RC_MD":       { "doc": "RC", "page": 33, "table": true, "quote": "Article 3, moyenne distance. Temps du vainqueur du circuit : 35’ de D/H21 à D/H55 (noir) et de D/H60 à D/H85 (violet) ; 30’ en D/H18 et D/H20 (noir) ; 25’ en D/H16 (violet), D/H14 (jaune) et D/H12 (bleu) ; p. 34, D/H10 : 20’ (vert)" },
+    "RC_LD":       { "doc": "RC", "page": 34, "table": true, "quote": "Article 4, longue distance. Temps du vainqueur du circuit : 80’ en D/H21, 90’ si WRE ; 70’ en D/H20 et D/H35 ; 60’ en D/H18 ; 65’ en D/H40 et D/H45 ; 55’ en D/H50 et D/H55 (noir) ; 50’ de D/H60 à D/H85 et en D/H16 (violet) ; 40’ en D/H14 (jaune) ; 30’ en D/H12 (bleu) ; D/H10 : 20’ (vert)" }
   },
 
   "age_limits": {
@@ -57,6 +61,33 @@
       { "max_age": 16, "color": "orange", "color_if_acquired": "violet", "max_winner_time_min": 80 },
       { "max_age": 18, "color": "orange", "color_if_acquired": "violet", "max_winner_time_min": 120 }
     ]
+  },
+
+  "winner_times": {
+    "sprint": { "source": "RC_SPRINT", "rows": [
+      { "ages": [14], "min": [12, 15], "color": "jaune" },
+      { "ages": [16, 18, 20, 21, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85], "min": [12, 15], "color": "orange" }
+    ] },
+    "md": { "source": "RC_MD", "rows": [
+      { "ages": [10], "min": [20, 20], "color": "vert" },
+      { "ages": [12], "min": [25, 25], "color": "bleu" },
+      { "ages": [14], "min": [25, 25], "color": "jaune" },
+      { "ages": [16], "min": [25, 25], "color": "violet" },
+      { "ages": [18, 20], "min": [30, 30], "color": "noir" },
+      { "ages": [21, 35, 40, 45, 50, 55], "min": [35, 35], "color": "noir" },
+      { "ages": [60, 65, 70, 75, 80, 85], "min": [35, 35], "color": "violet" }
+    ] },
+    "ld": { "source": "RC_LD", "rows": [
+      { "ages": [10], "min": [20, 20], "color": "vert" },
+      { "ages": [12], "min": [30, 30], "color": "bleu" },
+      { "ages": [14], "min": [40, 40], "color": "jaune" },
+      { "ages": [16, 60, 65, 70, 75, 80, 85], "min": [50, 50], "color": "violet" },
+      { "ages": [18], "min": [60, 60], "color": "noir" },
+      { "ages": [20, 35], "min": [70, 70], "color": "noir" },
+      { "ages": [21], "min": [80, 80], "color": "noir" },
+      { "ages": [40, 45], "min": [65, 65], "color": "noir" },
+      { "ages": [50, 55], "min": [55, 55], "color": "noir" }
+    ] }
   },
 
   "params": {

@@ -50,6 +50,7 @@ def test_every_value_has_a_source():
         for key in ("emphasis_source", "distance_source", "leg_length_source"):
             sources[name, key] = f[key]
     sources["ages"] = RAW["age_limits"]["source"]
+    sources |= {f"temps {fmt}": table["source"] for fmt, table in RAW["winner_times"].items()}
     assert {k: s for k, s in sources.items()
             if s not in known and not re.fullmatch(r"traceur, \d{4}-\d{2}-\d{2}", s)} == {}
     unused = set(RAW["citations"]) - set(sources.values())
@@ -83,12 +84,13 @@ def test_quote_is_on_the_page(key):
     assert _plain(c["quote"]) in _page(RAW["documents"][c["doc"]]["file"], c["page"])
 
 
-def test_only_the_technical_rules_are_read_online():
-    """Un seul texte échappe au contrôle ci-dessus : il dit où et quand il a été lu."""
+def test_documents_read_online():
+    """Ces textes échappent au contrôle ci-dessus : ils disent où et quand ils ont été lus."""
     online = {k: d for k, d in RAW["documents"].items() if "file" not in d}
-    assert set(online) == {"RTS"}
-    assert online["RTS"]["url"].startswith("https://www.ffcorientation.fr/")
-    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", online["RTS"]["read_on"])
+    assert set(online) == {"RTS", "RC"}
+    for doc in online.values():
+        assert doc["url"].startswith("https://www.ffcorientation.fr/")
+        assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", doc["read_on"])
 
 
 # --- Valeurs témoins ---

@@ -16,11 +16,11 @@ import { TerrainAuditPanel } from './components/TerrainAuditPanel'
 import { buildSymbolInventory, resolveHighlightFeatures, OCAD_PARSER_VERSION } from './services/ocadInventory'
 import { buildGenerationParams, loadMapInputs, mapFields } from './services/generationParams'
 import { buildMapPackage } from './services/mapPackage'
-import { uploadMapPackage, getLevels, getMapReading, getV1Inputs } from './services/apiV2'
+import { documentUrl, uploadMapPackage, getLevels, getMapReading, getV1Inputs } from './services/apiV2'
 import MapReadingPanel from './components/v2/MapReadingPanel'
 import TerrainLayersPanel from './components/v2/TerrainLayersPanel'
 import LevelSheet from './components/v2/LevelSheet'
-import { ageWarning, circuitParams as levelParams, findLevel, upgradeCircuit } from './services/levels'
+import { ageWarning, circuitParams as levelParams, findLevel, upgradeCircuit, winnerTimeText } from './services/levels'
 
 function haversineDistance(p, q) {
   const R = 6371000
@@ -305,7 +305,8 @@ function App() {
   const [ageLimits, setAgeLimits] = useState(null)
   const [levelsError, setLevelsError] = useState(null)
   const [categories, setCategories] = useState(null) // distances par catégorie d'âge, à titre indicatif
-  const getCircuitParams = (circuit) => levelParams(circuit, levels, categories)
+  const [winnerTimes, setWinnerTimes] = useState(null) // temps du vainqueur par catégorie (règlement FFCO)
+  const getCircuitParams = (circuit) => levelParams(circuit, levels, categories, winnerTimes)
 
   // Derived active circuit
   const activeCircuit = circuits.find(c => c.id === activeCircuitId) ?? null
@@ -425,7 +426,7 @@ function App() {
   const loadLevels = () => {
     setLevelsError(null)
     return getLevels()
-      .then(data => { setLevels(data.levels); setAgeLimits(data.age_limits) })
+      .then(data => { setLevels(data.levels); setAgeLimits(data.age_limits); setWinnerTimes(data.winner_times) })
       .catch(err => setLevelsError(err.message))
   }
 
@@ -1357,10 +1358,16 @@ function App() {
                           <span className="text-gray-200 font-medium text-right">
                             {p.target_length_m >= 1000 ? `${(p.target_length_m / 1000).toFixed(1)} km` : `${p.target_length_m} m`}
                           </span>
-                          {p.indicative && (
+                          {p.winner && (
                             <>
-                              <span className="text-gray-500">Temps vainqueur</span>
-                              <span className="text-gray-200 font-medium text-right">~{p.winning_time_minutes} min</span>
+                              <span className="text-gray-500">Temps du vainqueur</span>
+                              <a
+                                href={documentUrl(p.winner.source.url)} target="_blank" rel="noreferrer"
+                                title={p.winner.source.ref_fr}
+                                className="text-gray-200 font-medium text-right underline decoration-dotted"
+                              >
+                                {winnerTimeText(p.winner, activeCircuit.color)}
+                              </a>
                             </>
                           )}
                           <span className="text-gray-500">Postes cibles</span>
@@ -1368,7 +1375,7 @@ function App() {
                         </div>
                         {p.indicative && (
                           <p className="mt-1 text-[11px] text-gray-400">
-                            Distance et temps de la catégorie {p.category} : à titre indicatif, source non vérifiée.
+                            Distance de la catégorie {p.category} : à titre indicatif, source non vérifiée. Le temps du vainqueur prime.
                           </p>
                         )}
                         {tooHard && <p role="alert" className="mt-1 text-[11px] text-amber-300">{tooHard}</p>}

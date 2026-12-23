@@ -39,6 +39,9 @@ async def test_all_levels(client):
     ages = r.json()["age_limits"]
     assert ages["rows"][0] == {"max_age": 10, "color": "vert", "color_if_acquired": "bleu", "max_winner_time_min": 30}
     assert ages["source"]["edition"] == "décembre 2025"
+    times = r.json()["winner_times"]["ld"]
+    assert times["rows"][-1] == {"age": 85, "minutes": [50, 50], "color": "violet"}
+    assert times["source"]["ref_fr"] == "Règlement des compétitions 2027, p. 34"
 
 
 @pytest.mark.asyncio

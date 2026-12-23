@@ -25,8 +25,6 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
 import numpy as np
 import shapely
-from pyproj import Transformer
-
 from aitraceur.mapmodel.package import load_map_package
 from aitraceur.routes.context import build_context
 from aitraceur.routes.leg import LegFacts, analyze_leg
@@ -34,6 +32,7 @@ from aitraceur.sites.extract import extract_sites
 from aitraceur.symbols.classify import read_map
 from aitraceur.terrain.layers import build_terrain
 from aitraceur.terrain.reach import compute_reachability, nearest_passable
+from pyproj import Transformer
 
 ROOT = Path(__file__).parents[2]
 REPORT = ROOT / "docs" / "plan" / "mesures" / "P5_validation_jambes.md"
@@ -194,9 +193,8 @@ _ROUTE_COLORS = ("red", "blue", "magenta", "darkcyan")
 
 
 def board(name: str, package_path: Path, ranks: list[int], size: int = 640) -> None:
-    from PIL import Image, ImageDraw
-
     from aitraceur.sites.lines import LineIndex
+    from PIL import Image, ImageDraw
 
     rows = json.loads((work_dir() / f"legs_{name}.json").read_text(encoding="utf-8"))
     pkg = load_map_package(package_path)

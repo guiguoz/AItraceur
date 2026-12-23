@@ -69,7 +69,7 @@ def spec_or_404(fmt: Format, color: Color) -> LevelSpec:
 
 @router.get("")
 def get_levels() -> dict:
-    """Tous les niveaux, du plus facile au plus difficile, et les limites d'âge."""
+    """Tous les niveaux, du plus facile au plus difficile, les limites d'âge et les temps du vainqueur."""
     levels = current_levels()
     return {
         "levels": [_spec_out(levels.specs[fmt, c]) for fmt in Format for c in ORDER if (fmt, c) in levels.specs],
@@ -83,6 +83,13 @@ def get_levels() -> dict:
                 for r in levels.age_limits
             ],
             "source": _citation_out(levels.age_citation),
+        },
+        "winner_times": {
+            fmt.value: {
+                "rows": [{"age": t.age, "minutes": list(t.minutes), "color": t.color.value} for t in times],
+                "source": _citation_out(times[0].citation),
+            }
+            for fmt, times in levels.winner_times.items()
         },
     }
 

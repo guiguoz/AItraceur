@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import LevelPicker from '../components/v2/LevelPicker'
 import LevelSheet from '../components/v2/LevelSheet'
-import { ageWarning, circuitName, circuitParams, paramText, upgradeCircuit } from '../services/levels'
+import { ageWarning, circuitName, circuitParams, paramText, upgradeCircuit, winnerTime, winnerTimeText } from '../services/levels'
 import { siteStyle, visibleSites } from '../services/siteDisplay'
 import { siteTooltip } from '../services/terrainLabels'
 
@@ -107,7 +107,7 @@ describe('circuits', () => {
   it('tire ses réglages du niveau', () => {
     expect(circuitParams({ format: 'md', color: 'bleu' }, LEVELS)).toEqual({
       technical_level: 'v1-bleu', category: 'Couleur-Bleu', target_length_m: 2500, target_controls: 10,
-      winning_time_minutes: 32, indicative: false,
+      winning_time_minutes: 32, winner: null, indicative: false,
     })
   })
 
@@ -115,6 +115,17 @@ describe('circuits', () => {
     const categories = { md: { H12: { min_m: 2000, max_m: 3200, target_controls: 9, winning_min: [20, 25] } } }
     const params = circuitParams({ format: 'md', color: 'bleu', sex: 'H', category: '12' }, LEVELS, categories)
     expect(params).toMatchObject({ technical_level: 'v1-bleu', category: 'H12', target_length_m: 2600, target_controls: 9, indicative: true })
+  })
+
+  it('prend le temps du vainqueur dans le règlement', () => {
+    const times = { md: { rows: [{ age: 12, minutes: [25, 25], color: 'bleu' }], source } }
+    const circuit = { format: 'md', color: 'bleu', sex: 'D', category: '12' }
+    expect(circuitParams(circuit, LEVELS, null, times)).toMatchObject({ winning_time_minutes: 25, winner: { source } })
+    expect(winnerTimeText(winnerTime(times, circuit), 'bleu')).toBe('25 min')
+    expect(winnerTimeText(winnerTime(times, circuit), 'vert')).toBe('25 min, sur un circuit bleu')
+    expect(winnerTimeText({ minutes: [12, 15], color: 'orange' }, 'orange')).toBe('12 à 15 min')
+    expect(winnerTime(times, { format: 'md', category: '14' })).toBeNull()
+    expect(winnerTime({ ld: { rows: [{ age: 21, minutes: [80, 80], color: 'noir' }], source } }, { format: 'ld', category: '21E' }).minutes).toEqual([80, 80])
   })
 
   it('attend que les niveaux soient chargés', () => {

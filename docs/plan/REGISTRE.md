@@ -133,7 +133,7 @@ ce plan.
 | V06 | Utilité du CNN pour classer des interpostes. | Gain de K8 avec et sans | Phase 9 |
 | V07 | Format des parcours dans un fichier `.ocd`. | Sonde sur un fichier réel du traceur | Phase 9 |
 | V08 | Unités et origine des coordonnées d'un fichier Purple Pen. | Sonde | Phase 9 |
-| V09 | Les dix « choix du plan » des niveaux (A2 §7). | **Résolu le 23 décembre 2026 → E77**, sauf les allures du sprint | Phase 5 |
+| V09 | Les dix « choix du plan » des niveaux (A2 §7). | **Résolu le 23 décembre 2026 → E77**, sauf les allures du sprint. Le règlement 2027 (p. 33) fait courir l'élite sprint sur un circuit orange : l'orange ne peut pas être 20 % plus lent que la référence. Proposition : orange 1, jaune 1,25, bleu 1,7 | Phase 5 |
 | V10 | Classement des lignes marquées d'un astérisque (A1 §3.1). | **Résolu le 23 décembre 2026 → E77** : falaises et ravines suivables en bleu | — |
 | V11 | Hypothèses H1 à H4 (`00_LISEZ-MOI.md`). | **Résolu le 14 novembre 2026 → E32** | — |
 | V12 | Durées sur le PC du traceur (K9). | `python tools/bench_routes.py <paquet.json>` ; mesuré ailleurs le 23 décembre 2026 (`P5_budget.md`) | Phase 6 |
@@ -143,7 +143,7 @@ ce plan.
 | V16 | Droit de diffuser les PDF FFCO et IOF de `docs/` dans un dépôt public et dans un installateur. | **Résolu le 14 novembre 2026 → E33** | — |
 | V17 | Import d'un IOF XML 3.0 exporté dans la version d'OCAD et dans Purple Pen du traceur. | Essai | Phase 11 |
 | V18 | Pertinence des vitesses de la norme sur les terrains du traceur. | Traces GPX | Phase 9 |
-| V19 | Disponibilité locale des huit cartes des jambes annotées. | **Résolu le 23 décembre 2026** : sept cartes lues sur le PC du traceur, toutes les jambes annotées mesurées. | — |
+| V19 | Disponibilité locale des huit cartes des jambes annotées. | **Résolu le 23 décembre 2026** : sept cartes lues sur le PC du traceur, toutes leurs jambes annotées mesurées. À Bayeux, la seule jambe étiquetée n'est pas dans l'export des jambes. | — |
 | V20 | Fidélité et vitesse d'un rendu de carte dans le navigateur. | Porte P1 | Phase 11 |
 | V21 | Livelox accorde-t-il l'accès à son API à AItraceur (application publique, libre) ? | Demande à info@livelox.com, si le traceur le souhaite | Dès la phase 6 (réponse attendue avant la phase 9) |
 | V22 | Conditions d'utilisation des sites RouteGadget des clubs et de Vikazimut pour la collecte qui a servi au CNN ; visibilité des quatre jeux de données Kaggle. | Lecture des conditions ; vérification sur Kaggle ; consigner | Phase 1 (étape 1.11) |

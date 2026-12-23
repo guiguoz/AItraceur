@@ -30,6 +30,7 @@ class AssembleConfig:
     reuse_cost: float = 0.3          # note retirée à un circuit qui reprend les postes d'un autre
     long_leg_cost: float = 2.0       # note retirée à un état dont les jambes sont trop longues en moyenne
     open_cost: float = 1.0           # note retirée par part manquante de postes sans ligne d'arrêt (violet)
+    line_crossing_cost: float = 0.02 # note retirée par croisement de deux traits
     max_candidates: int = 400
 
 
@@ -51,7 +52,8 @@ class _State:
     near: np.ndarray                 # nombre de postes déjà posés autour de chacun
     n_required: int
     n_changes: int
-    n_crossings: int
+    n_crossings: int                 # entre itinéraires, pour la règle
+    n_lines_crossed: int             # entre traits, tels qu'on les voit sur la carte
     cells: frozenset[int]
 
 
@@ -99,7 +101,7 @@ class Assembler:
         n = len(self.catalog.sites)
         blocked = self.book.too_close[START].copy()
         blocked[[START, FINISH, *self.avoided]] = True
-        beam = [_State((START,), (), 0.0, blocked, np.zeros(n, int), 0, 0, 0, frozenset())]
+        beam = [_State((START,), (), 0.0, blocked, np.zeros(n, int), 0, 0, 0, 0, frozenset())]
         found: dict[frozenset[int], tuple[float, tuple[int, ...]]] = {}
         limit = self.book.brief.n_controls[1] if self.book.brief.n_controls else n
         while beam and len(beam[0].stops) <= limit:
@@ -107,9 +109,10 @@ class Assembler:
             noted = sorted(((self._note(s, used), s.stops, s) for s in grown), key=lambda x: (-x[0], x[1]))
             for note, _, state in noted:
                 if (stops := self._finish(state)) is not None:
-                    key = frozenset(stops)
-                    if key not in found or found[key][0] < note:
-                        found[key] = note, stops
+                    key, home = frozenset(stops), self.catalog.to_finish[stops[-2]]
+                    total = note - self.config.line_crossing_cost * sum(self.book.lines_cross(leg, home) for leg in state.legs)
+                    if key not in found or found[key][0] < total:
+                        found[key] = total, stops
             beam = self._keep(noted)
         return sorted(found.values(), key=lambda x: (-x[0], x[1]))[:self.config.max_candidates]
 
@@ -119,7 +122,7 @@ class Assembler:
         extra = sum(leg.route_m for leg in state.legs) / len(state.legs) / self.max_mean_leg_m - 1
         if extra > 0:
             note -= self.config.long_leg_cost * extra
-        note -= self.config.open_cost * self._late(state)
+        note -= self.config.open_cost * self._late(state) + self.config.line_crossing_cost * state.n_lines_crossed
         if used:
             note -= self.config.reuse_cost * sum(used[i] > 0 for i in state.stops[1:]) / (len(state.stops) - 1)
         return note
@@ -185,6 +188,7 @@ class Assembler:
             crossed += book.crossings(old, leg)
             if crossed > book.max_crossings:
                 return None
+        lines = state.n_lines_crossed + sum(book.lines_cross(old, leg) for old in state.legs[:-1])
         near = state.near + book.neighbours[b]
         blocked = state.blocked | book.too_close[b] | (near >= book.max_cluster)
         blocked[b] = True
@@ -195,7 +199,7 @@ class Assembler:
                 blocked |= book.neighbours[old]
         return _State(
             (*state.stops, b), (*state.legs, leg), state.cost + cost, blocked, near,
-            state.n_required + (b == due), changes, crossed, state.cells | {int(book.cell[b])},
+            state.n_required + (b == due), changes, crossed, lines, state.cells | {int(book.cell[b])},
         )
 
     def _finish(self, state: _State) -> tuple[int, ...] | None:

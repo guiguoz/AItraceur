@@ -1,12 +1,19 @@
 """Catalogue des jambes conformes d'une carte (étape 6.3)."""
 
 import math
+import os
+import subprocess
+import sys
+import tempfile
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
+import aitraceur
 from aitraceur.courses.check import check_course
 from aitraceur.courses.model import CourseBrief
+from aitraceur.legs import catalog as catalog_module
 from aitraceur.legs.catalog import (
     FINISH,
     FOREST,
@@ -189,3 +196,40 @@ def test_a_proposed_leg_is_measured_the_same_when_checked(yellow):
         leg = found.legs[1]
         assert leg.ok
         assert replace(leg.leg, a=a, b=b) == catalog.legs[a, b]
+
+
+def test_workers_stop_with_their_parent():
+    """Un processus tué net ne laisse pas ses calculs tourner derrière lui."""
+    code = (
+        "import multiprocessing as mp, os, sys, time\n"
+        "from aitraceur.legs import catalog\n"
+        "def work(queue):\n"
+        "    catalog._follow_parent()\n"
+        "    queue.put(os.getpid())\n"
+        "    time.sleep(60)\n"
+        "if __name__ == '__main__':\n"
+        "    ctx = mp.get_context('spawn')\n"
+        "    queue = ctx.Queue()\n"
+        "    ctx.Process(target=work, args=(queue,)).start()\n"
+        "    print(queue.get(), flush=True)\n"
+        "    os._exit(0)\n"
+    )
+    with tempfile.TemporaryDirectory() as folder:
+        script = Path(folder) / "parent.py"
+        script.write_text(code, encoding="utf-8")
+        env = os.environ | {"PYTHONPATH": str(Path(aitraceur.__file__).parents[1])}
+        # La sortie n'est rendue que lorsque le dernier processus qui la tient s'est arrêté.
+        done = subprocess.run([sys.executable, str(script)], env=env, capture_output=True, text=True, timeout=40, check=False)
+    assert done.stdout.strip().isdigit(), done.stderr
+
+
+def test_leftover_fields_are_swept(tmp_path, monkeypatch):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    old, recent, other = (tmp_path / name for name in ("aitraceur_catalogue_a", "aitraceur_catalogue_b", "autre"))
+    for folder in (old, recent, other):
+        folder.mkdir()
+        (folder / "champ.npy").write_bytes(b"x")
+    for folder in (old, other):
+        os.utime(folder, (0, 0))
+    catalog_module._sweep()
+    assert not old.exists() and recent.exists() and other.exists()

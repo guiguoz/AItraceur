@@ -13,14 +13,17 @@ _MAX_PASSES = 3
 
 
 def polish(course: Course, book: Rulebook) -> Course:
-    """Remplace un poste à la fois tant que la note monte et que toutes les règles tiennent. Un
-    circuit qui enfreint déjà une règle est rendu tel quel : ce n'est pas un travail de finition."""
+    """Remplace un poste à la fois tant que la note monte, que toutes les règles tiennent et que les
+    traits ne se croisent pas davantage. Un circuit qui enfreint déjà une règle est rendu tel quel : ce
+    n'est pas un travail de finition."""
     if book.violations(course.stops):
         return course
     for _ in range(_MAX_PASSES):
         before = course
         for place in range(1, len(course.stops) - 1):
-            if (better := next(_replacements(course, place, book), None)) and better.score > course.score + 1e-9:
+            crossed = book.n_lines_crossed(course.legs)
+            better = next((c for c in _replacements(course, place, book) if book.n_lines_crossed(c.legs) <= crossed), None)
+            if better and better.score > course.score + 1e-9:
                 course = better
         if course is before:
             break

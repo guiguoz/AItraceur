@@ -8,7 +8,7 @@ import math
 import os
 from collections import OrderedDict
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
@@ -57,15 +57,55 @@ class LegContext:
     def grid(self) -> Grid:
         return self.features.grid
 
-    def connected(self, cost_key: str, a_xy: XY, b_xy: XY) -> bool:
-        """Peut-on aller de l'un à l'autre ? Évite de chercher sur toute la carte un chemin qui
-        n'existe pas."""
+    def zones(self, cost_key: str) -> np.ndarray:
+        """Numéro de la zone d'un seul tenant de chaque cellule, 0 si l'on n'y passe pas."""
         if cost_key not in self._zones:
             # Mêmes huit directions que le champ de temps.
             self._zones[cost_key], _ = ndimage.label(np.isfinite(self.cost[cost_key]), np.ones((3, 3)))
-        zones = self._zones[cost_key]
+        return self._zones[cost_key]
+
+    def connected(self, cost_key: str, a_xy: XY, b_xy: XY) -> bool:
+        """Peut-on aller de l'un à l'autre ? Évite de chercher sur toute la carte un chemin qui
+        n'existe pas."""
+        zones = self.zones(cost_key)
         zone_a, zone_b = (zones[self.grid.cell_of(*p)] for p in (a_xy, b_xy))
         return bool(zone_a == zone_b and zone_a > 0)
+
+
+@dataclass(frozen=True)
+class SharedContext:
+    """Contexte à envoyer à d'autres processus : les grandes grilles sont dans des fichiers que tous
+    lisent, au lieu d'une copie chacun (plus d'un Go sur une grande carte de ville)."""
+
+    light: LegContext             # sans les grilles
+    folder: Path
+    keys: tuple[str, ...]
+
+    @classmethod
+    def save(cls, ctx: LegContext, folder: Path) -> SharedContext:
+        folder.mkdir(parents=True, exist_ok=True)
+        for n, key in enumerate(ctx.cost):
+            np.save(folder / f"cost_{n}.npy", ctx.cost[key])
+            np.save(folder / f"zones_{n}.npy", ctx.zones(key))
+        np.save(folder / "speed_class.npy", ctx.features.speed_class)
+        np.save(folder / "in_open.npy", ctx.features.in_open)
+        nothing = np.empty((0, 0))
+        light = replace(
+            ctx, cost={}, _zones={}, features=replace(ctx.features, speed_class=nothing, in_open=nothing),
+            fields=replace(ctx.fields, cost={}, _ram=OrderedDict()),
+        )
+        return cls(light, folder, tuple(ctx.cost))
+
+    def load(self) -> LegContext:
+        def read(name: str) -> np.ndarray:
+            return np.load(self.folder / f"{name}.npy", mmap_mode="r")
+
+        cost = {key: read(f"cost_{n}") for n, key in enumerate(self.keys)}
+        return replace(
+            self.light, cost=cost, _zones={key: read(f"zones_{n}") for n, key in enumerate(self.keys)},
+            features=replace(self.light.features, speed_class=read("speed_class"), in_open=read("in_open")),
+            fields=replace(self.light.fields, cost=cost, _ram=OrderedDict()),
+        )
 
 
 def guided_key(classes: Collection[str]) -> str:
@@ -175,6 +215,8 @@ class FieldStore:
             self.n_computed += 1
             if path is not None:
                 self._save(path, found.t_s)
+                if self.mmap:          # le fichier remplace le tableau : la mémoire reste libre
+                    found = TimeField(self.grid, origin, window, np.load(path, mmap_mode="r"))
         self._ram[key] = found
         while len(self._ram) > 1 and sum(f.t_s.nbytes for f in self._ram.values()) > self.ram_mb * 1e6:
             self._ram.popitem(last=False)

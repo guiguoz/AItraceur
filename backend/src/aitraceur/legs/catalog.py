@@ -6,10 +6,14 @@ toutes les directions et de toutes les longueurs."""
 
 from __future__ import annotations
 
+import logging
 import math
 import multiprocessing
 import os
+import shutil
 import tempfile
+import threading
+import time
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -24,11 +28,19 @@ from aitraceur.levels.ffco import LevelSpec, course_rules
 from aitraceur.levels.formats import Format
 from aitraceur.levels.sites_filter import site_verdict
 from aitraceur.relief.slope import effort_m
-from aitraceur.routes.context import PHYSICAL, FieldStore, LegContext, guided_key
+from aitraceur.routes.context import (
+    PHYSICAL,
+    FieldStore,
+    LegContext,
+    SharedContext,
+    guided_key,
+)
 from aitraceur.routes.leg import LegFacts, analyze_both_ways
 from aitraceur.routes.timefield import XY
 from aitraceur.sites.lines import LineIndex
 from aitraceur.sites.model import Site
+
+log = logging.getLogger(__name__)
 
 START, FINISH = 0, 1
 """Rang du départ et de l'arrivée dans `LegCatalog.sites`."""
@@ -50,7 +62,7 @@ class CatalogConfig:
     field_margin: float = 1.25      # rayon des champs de temps ÷ jambe la plus longue ; au-delà, trop grand détour
     reach_share: float = 0.6        # départ → poste → arrivée : au plus cette part de la longueur du circuit
     finish_candidates: int = 40     # postes les plus proches de l'arrivée, seuls derniers postes possibles
-    workers: int | None = None      # None : tous les cœurs sauf un ; 0 : sans processus à part
+    workers: int | None = None      # None : tous les cœurs sauf un, six au plus ; 0 : sans processus à part
 
 
 TOWN = CatalogConfig(max_sites=140, max_leg_share=0.10, max_detour=2.0, reach_share=0.35)
@@ -154,7 +166,8 @@ def build_catalog(
     pairs, last = _pairs(kept, len(fixed), bounds, config, rng), _last_legs(kept, bounds[1], config)
 
     legs, refused, to_finish = {}, Counter(), {}
-    with tempfile.TemporaryDirectory(prefix="aitraceur_") as folder:
+    _sweep()
+    with tempfile.TemporaryDirectory(prefix=_TEMP_PREFIX) as folder:
         # Les champs de temps, plusieurs Go en ville, passent par le disque le temps du calcul.
         fields = FieldStore(ctx.grid, ctx.cost, Path(folder), ram_mb=2000, disk_mb=math.inf, mmap=True)
         job = _Job(replace(ctx, fields=fields), lines, spec, kept, radius_m, config.max_detour)
@@ -259,7 +272,7 @@ def near_runs(
 
 @dataclass
 class _Job:
-    ctx: LegContext
+    ctx: LegContext | None        # None : lu dans `SharedContext` par chaque processus
     lines: LineIndex
     spec: LevelSpec
     sites: tuple[Site, ...]
@@ -282,12 +295,43 @@ def _adopt(job: _Job) -> None:
     _job = job
 
 
+def _follow_parent() -> None:
+    """Ce processus s'arrête avec celui qui l'a lancé. Sinon, fermer l'application pendant une
+    recherche laisserait tourner des processus de plus d'un Go."""
+    parent = multiprocessing.parent_process()
+
+    def follow() -> None:
+        parent.join()
+        os._exit(1)
+
+    threading.Thread(target=follow, daemon=True).start()
+
+
+def _start_worker(job: _Job, shared: SharedContext) -> None:
+    _follow_parent()
+    _adopt(replace(job, ctx=shared.load()))
+
+
+_TEMP_PREFIX = "aitraceur_catalogue_"
+_STALE_S = 24 * 3600
+
+
+def _sweep() -> None:
+    """Efface les champs de temps, plusieurs Go, d'une recherche interrompue depuis plus d'un jour."""
+    for folder in Path(tempfile.gettempdir()).glob(f"{_TEMP_PREFIX}*"):
+        try:
+            if time.time() - folder.stat().st_mtime > _STALE_S:
+                shutil.rmtree(folder)
+        except OSError as exc:         # encore ouvert ailleurs : au prochain passage
+            log.warning("Dossier temporaire %s non effacé : %s", folder, exc)
+
+
 def _run(job: _Job, pairs, last, config: CatalogConfig, progress):
     """D'abord un champ de temps par poste, puis les jambes, par lots."""
     jobs = [*pairs, *((i, FINISH) for i in last)]
     used = sorted({i for pair in jobs for i in pair})
     batches = [jobs[k:k + _BATCH] for k in range(0, len(jobs), _BATCH)]
-    workers = max(1, (os.cpu_count() or 2) - 1) if config.workers is None else config.workers
+    workers = min(6, max(1, (os.cpu_count() or 2) - 1)) if config.workers is None else config.workers
     done, total = 0, _FIELD_WEIGHT * len(used) + len(jobs)
 
     def tell(n: int) -> None:
@@ -307,7 +351,9 @@ def _run(job: _Job, pairs, last, config: CatalogConfig, progress):
         return
     # « spawn » partout : c'est le seul mode de Windows, et il est sûr dans un serveur à fils.
     context = multiprocessing.get_context("spawn")
-    with ProcessPoolExecutor(workers, mp_context=context, initializer=_adopt, initargs=(job,)) as pool:
+    shared = SharedContext.save(job.ctx, job.ctx.fields.folder / "carte")
+    given = replace(job, ctx=None), shared
+    with ProcessPoolExecutor(workers, mp_context=context, initializer=_start_worker, initargs=given) as pool:
         for _ in pool.map(_prepare, used):
             tell(_FIELD_WEIGHT)
         waiting = {pool.submit(_analyze, batch): batch for batch in batches}

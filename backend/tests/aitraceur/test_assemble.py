@@ -45,9 +45,15 @@ def test_finds_the_best_course():
     every = [(START, *order, FINISH) for n in (3, 4, 5) for order in permutations(range(2, 8), n)]
     allowed = [stops for stops in every if not book.violations(stops)]
     assert len(allowed) > 5
-    best = max(book.course(stops).score for stops in allowed)
+
+    def value(course):                       # un croisement de traits se paie pendant la recherche
+        return course.score - DEFAULT_ASSEMBLE.line_crossing_cost * book.n_lines_crossed(course.legs)
+
+    best = max(value(book.course(stops)) for stops in allowed)
     found = assemble(cat, ask).courses
-    assert found[0].score == pytest.approx(best)
+    assert value(found[0]) == pytest.approx(best)
+    free = assemble(cat, ask, replace(DEFAULT_ASSEMBLE, line_crossing_cost=0.0)).courses
+    assert free[0].score == pytest.approx(max(book.course(stops).score for stops in allowed))
 
 
 @pytest.mark.parametrize("seed", range(4))

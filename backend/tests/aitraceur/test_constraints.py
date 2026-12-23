@@ -182,3 +182,12 @@ def test_every_refusal_gives_its_source():
     found = book.violations([START, 2, 3, 4, 5, FINISH])
     assert len({v.rule for v in found}) >= 4
     assert all(v.source_fr and v.detail_fr.endswith(".") for v in found)
+
+
+def test_lines_drawn_on_the_map_cross():
+    points = [(0, 0), (0, 50), (100, 100), (100, 0), (0, 100), (300, 300)]
+    book = Rulebook(catalog(points), CourseBrief(Color.JAUNE, Format.MD))
+    legs = [book.leg(START, 2), book.leg(2, 3), book.leg(3, 4), book.leg(4, 5)]
+    assert book.lines_cross(legs[0], legs[2])
+    assert not book.lines_cross(legs[0], legs[1])          # elles se suivent
+    assert book.n_lines_crossed(legs[:3]) == 1

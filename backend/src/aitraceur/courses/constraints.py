@@ -126,6 +126,16 @@ class Rulebook:
         east, north = (self.xy[None] - self.xy[:, None]).transpose(2, 0, 1)
         return np.degrees(np.arctan2(east, north)) % 360
 
+    def lines_cross(self, one: LegEntry, two: LegEntry) -> bool:
+        """Les traits de ces deux jambes se coupent-ils sur la carte ? Permis, mais à éviter à intérêt égal."""
+        if {one.a, one.b} & {two.a, two.b}:
+            return False
+        a, b, c, d = (self.xy[i].tolist() for i in (one.a, one.b, two.a, two.b))
+        return _side(a, b, c) != _side(a, b, d) and _side(c, d, a) != _side(c, d, b)
+
+    def n_lines_crossed(self, legs: Sequence[LegEntry]) -> int:
+        return sum(self.lines_cross(one, two) for k, one in enumerate(legs) for two in legs[k + 2:])
+
     def crossings(self, one: LegEntry, two: LegEntry) -> int:
         """Combien de fois deux itinéraires passent d'un côté à l'autre l'un de l'autre."""
         key = ((one.a, one.b), (two.a, two.b))
@@ -326,6 +336,10 @@ class Rulebook:
 def angle(a_deg: float, b_deg: float) -> float:
     gap = abs(a_deg - b_deg) % 360
     return min(gap, 360 - gap)
+
+
+def _side(a: Sequence[float], b: Sequence[float], p: Sequence[float]) -> bool:
+    return (b[0] - a[0]) * (p[1] - a[1]) > (b[1] - a[1]) * (p[0] - a[0])
 
 
 def _name(place: int) -> str:

@@ -48,6 +48,7 @@
     "RTS_AGES":    { "doc": "RTS", "page": 9, "table": true, "quote": "Durée maximum vainqueur : 10 ans et moins, vert/bleu si niveau bleu acquis, 30 minutes ; 11 et 12 ans, bleu/jaune si niveau jaune acquis, 40 minutes ; 13 et 14 ans, jaune/orange si niveau orange acquis, 60 minutes ; 15 et 16 ans, orange/violet si niveau violet acquis, 80 minutes ; 17 et 18 ans, orange/violet si niveau violet acquis, 120 minutes" },
     "RC_SPRINT":   { "doc": "RC", "page": 33, "table": true, "quote": "Article 2.3, sprint. Temps du vainqueur du circuit : 12-15’ pour toutes les catégories ; niveau 3 - Jaune pour D/H14, 4 - Orange de D/H16 à D/H85" },
     "RC_MD":       { "doc": "RC", "page": 33, "table": true, "quote": "Article 3, moyenne distance. Temps du vainqueur du circuit : 35’ de D/H21 à D/H55 (noir) et de D/H60 à D/H85 (violet) ; 30’ en D/H18 et D/H20 (noir) ; 25’ en D/H16 (violet), D/H14 (jaune) et D/H12 (bleu) ; p. 34, D/H10 : 20’ (vert)" },
+    "RC_CLIMB":    { "doc": "RC", "page": 21, "quote": "La somme des dénivelées positives sur un parcours ne devrait pas dépasser 4% de la longueur du parcours par les itinéraires les plus logiques, quelle que soit la discipline" },
     "RC_LD":       { "doc": "RC", "page": 34, "table": true, "quote": "Article 4, longue distance. Temps du vainqueur du circuit : 80’ en D/H21, 90’ si WRE ; 70’ en D/H20 et D/H35 ; 60’ en D/H18 ; 65’ en D/H40 et D/H45 ; 55’ en D/H50 et D/H55 (noir) ; 50’ de D/H60 à D/H85 et en D/H16 (violet) ; 40’ en D/H14 (jaune) ; 30’ en D/H12 (bleu) ; D/H10 : 20’ (vert)" }
   },
 
@@ -62,6 +63,8 @@
       { "max_age": 18, "color": "orange", "color_if_acquired": "violet", "max_winner_time_min": 120 }
     ]
   },
+
+  "climb_limit": { "source": "RC_CLIMB", "max_share": 0.04 },
 
   "winner_times": {
     "sprint": { "source": "RC_SPRINT", "rows": [

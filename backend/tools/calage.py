@@ -46,8 +46,6 @@ QUESTIONS = (
              ("turn_angle_deg",), (BLEU, JAUNE, ORANGE), Format.SPRINT),
     Question("Quels terrains peut-on faire traverser à chaque couleur ?",
              ("speed_classes_allowed",), (VERT, BLEU, JAUNE, ORANGE, VIOLET, NOIR)),
-    Question("Allure de chaque couleur par rapport au noir (temps multiplié par).",
-             ("pace_factor",), (VERT, BLEU, JAUNE, ORANGE, VIOLET, NOIR)),
     Question("Falaises et ravines (classe L3) : un circuit bleu peut-il les suivre ?",
              ("handrail_classes",), (BLEU,)),
     Question("Part des postes violets sans ligne d'arrêt.", ("catching_absent_min_share",), (VIOLET,)),

@@ -66,16 +66,16 @@ def analyze_leg(a_xy: XY, b_xy: XY, ctx: LegContext, *, guided: Collection[str] 
     cfg = ctx.features.config
     straight = math.dist(a_xy, b_xy)
     found, from_b = _alternatives(PHYSICAL, a_xy, b_xy, ctx, ctx.routes)
-    routes = tuple(route_facts(r, ctx.features) for r in found.routes)
+    routes = _facts(found, ctx)
     guided_best: dict[str, RouteFacts | None] = {}
     guided_ratio: dict[str, float | None] = {}
     for key in guided:
         variants = RouteSet((), math.inf)
         if all(np.isfinite(ctx.cost[key][ctx.grid.cell_of(*p)]) for p in (a_xy, b_xy)):
             variants, _ = _alternatives(key, a_xy, b_xy, ctx, replace(ctx.routes, eps=cfg.guided_eps))
-        times = [r.time_s for r in variants.routes]
-        guided_best[key] = route_facts(variants.routes[0], ctx.features) if times else None
-        guided_ratio[key] = times[1] / times[0] if len(times) > 1 else None
+        kept = _facts(variants, ctx)
+        guided_best[key] = kept[0] if kept else None
+        guided_ratio[key] = kept[1].time_s / kept[0].time_s if len(kept) > 1 else None
 
     best = routes[0] if routes else None
     times = [r.time_s for r in routes]
@@ -94,6 +94,11 @@ def analyze_leg(a_xy: XY, b_xy: XY, ctx: LegContext, *, guided: Collection[str] 
         barrier_at_control=ctx.sprint and from_b is not None and _barrier(b_xy, from_b, ctx),
         multi_level=tuple(len(r.xy) > 1 and ctx.multi_level.intersects(LineString(r.xy)) for r in routes),
     )
+
+
+def _facts(found: RouteSet, ctx: LegContext) -> tuple[RouteFacts, ...]:
+    """Mesures des itinéraires, du plus rapide au plus lent une fois les montées comptées."""
+    return tuple(sorted((route_facts(r, ctx.features) for r in found.routes), key=lambda r: r.time_s))
 
 
 def _alternatives(key: str, a_xy: XY, b_xy: XY, ctx: LegContext, config) -> tuple[RouteSet, TimeField | None]:

@@ -1,1 +1,1 @@
-"""Modèle numérique de terrain LiDAR IGN. Phase 10."""
+"""Relief : altitudes de l'IGN, montées des itinéraires. Éléments de relief en phase 10."""

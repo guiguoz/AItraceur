@@ -132,6 +132,14 @@ class WinnerTime:
 
 
 @dataclass(frozen=True)
+class ClimbLimit:
+    """Une recommandation (« ne devrait pas ») : un dépassement s'affiche, il n'interdit rien."""
+
+    max_share: float             # montées ÷ longueur par l'itinéraire
+    citation: Citation
+
+
+@dataclass(frozen=True)
 class Levels:
     version: int
     citations: Mapping[str, Citation]
@@ -139,6 +147,7 @@ class Levels:
     age_limits: tuple[AgeLimit, ...]
     age_citation: Citation
     winner_times: Mapping[Format, tuple[WinnerTime, ...]]
+    climb_limit: ClimbLimit
 
     def spec(self, color: Color, fmt: Format) -> LevelSpec:
         color, fmt = Color(color), Format(fmt)
@@ -220,6 +229,7 @@ def load_levels(path: Path | None = None, overrides: Mapping[str, Mapping] | Non
             ))
             for fmt, table in raw["winner_times"].items()
         },
+        climb_limit=ClimbLimit(raw["climb_limit"]["max_share"], citations[raw["climb_limit"]["source"]]),
     )
 
 

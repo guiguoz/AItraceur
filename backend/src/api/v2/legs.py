@@ -63,7 +63,8 @@ def get_prepare(map_id: str, task_id: str) -> dict:
 
 @router.post("/leg")
 def post_leg(map_id: str, body: LegBody) -> dict:
-    """Itinéraires entre deux points, du plus rapide au plus lent. Aucun avis sur leur intérêt."""
+    """Itinéraires entre deux points, du plus rapide au plus lent. Montées comprises si le relief est là. Aucun avis
+    sur leur intérêt."""
     _assert_exists(map_id)
     pace = category_pace(body.format, body.category)
     if pace is None:
@@ -124,6 +125,7 @@ def _leg_out(facts: LegFacts, prepared: PreparedMap, pace: float) -> dict:
                 "time_s": round(r.time_s * pace, 1),
                 "gap": round(r.time_s / best_s - 1, 4) if best_s else 0.0,
                 "length_m": round(r.length_m, 1),
+                "climb_m": None if r.climb_m is None else round(r.climb_m, 1),
                 "line_share": round(r.on_line_m(_CLEAR_LINES) / r.length_m, 3) if r.length_m else 0.0,
                 "max_offline_m": round(max((o.length_m for o in r.offline_runs(_CLEAR_LINES, open_counts=True)), default=0.0), 1),
                 "n_turns": r.n_turns,

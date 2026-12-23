@@ -15,6 +15,7 @@ import shapely
 from scipy import ndimage
 
 from aitraceur.mapmodel.package import MapPackage
+from aitraceur.relief.dtm import Dtm
 from aitraceur.routes.config import (
     DEFAULT_COST,
     CostConfig,
@@ -75,6 +76,7 @@ def build_context(
     pkg: MapPackage, reading: MapReading, terrain: Terrain, sites: Sequence[Site], *,
     guided: Mapping[str, bool] | None = None,
     cost_config: CostConfig = DEFAULT_COST,
+    dtm: Dtm | None = None,
     cache_dir: Path | None = None,
     cache_key: str = "",
 ) -> LegContext:
@@ -116,6 +118,7 @@ def build_context(
             site_obviousness=np.array([s.obviousness for s in valid], dtype=int),
             site_label=tuple(s.label_fr for s in valid),
             corridor_m=corridor, config=feature_config(standard),
+            dtm=dtm, cost=cost_config,
         ),
         multi_level=terrain.flagged_geom.get("multi_niveaux", shapely.MultiPolygon()),
         fields=FieldStore(terrain.grid, cost, None if cache_dir is None else cache_dir / digest),

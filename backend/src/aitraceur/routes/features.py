@@ -12,7 +12,9 @@ import numpy as np
 import shapely
 from shapely.geometry import LineString
 
-from aitraceur.routes.config import FeatureConfig
+from aitraceur.relief.dtm import Dtm
+from aitraceur.relief.slope import climb_m, climb_time_s
+from aitraceur.routes.config import DEFAULT_COST, CostConfig, FeatureConfig
 from aitraceur.routes.segments import LineSegments, undirected_angle
 from aitraceur.routes.timefield import Route, resample
 
@@ -38,7 +40,9 @@ class Support:
 @dataclass(frozen=True)
 class RouteFacts:
     xy: np.ndarray                  # l'itinéraire tendu, (n, 2)
-    time_s: float                   # à l'allure de référence
+    flat_time_s: float              # à l'allure de référence, sans les montées
+    climb_m: float | None           # somme des montées ; None si le relief n'est pas connu
+    climb_time_s: float
     length_m: float
     sample_xy: np.ndarray           # points à distance égale
     s_m: np.ndarray                 # leur abscisse
@@ -54,6 +58,11 @@ class RouteFacts:
     approach_bearing_deg: float
     follow_angle_deg: float
     line_gap_m: float
+
+    @property
+    def time_s(self) -> float:
+        """À l'allure de référence, montées comprises."""
+        return self.flat_time_s + self.climb_time_s
 
     @property
     def _share_m(self) -> np.ndarray:
@@ -128,6 +137,8 @@ class RouteContext:
     site_label: tuple[str, ...]
     corridor_m: float
     config: FeatureConfig
+    dtm: Dtm | None = None
+    cost: CostConfig = DEFAULT_COST
 
 
 def route_facts(route: Route, ctx: RouteContext) -> RouteFacts:
@@ -143,11 +154,13 @@ def route_facts(route: Route, ctx: RouteContext) -> RouteFacts:
     else:
         followed = np.full(len(xy), -1)
         n_turns, crossings, collecting, exit_deg, approach_deg = 0, {}, 0, 0.0, 0.0
+    climb = climb_m(route.xy, ctx.dtm) if ctx.dtm is not None else None
     on = followed >= 0
     r = np.clip(((ctx.grid.y0 - xy[:, 1]) / ctx.grid.res_m).astype(int), 0, ctx.grid.n_rows - 1)
     c = np.clip(((xy[:, 0] - ctx.grid.x0) / ctx.grid.res_m).astype(int), 0, ctx.grid.n_cols - 1)
     return RouteFacts(
-        xy=route.xy, time_s=route.time_s, length_m=route.length_m, sample_xy=xy, s_m=s_m,
+        xy=route.xy, flat_time_s=route.time_s, climb_m=climb, climb_time_s=climb_time_s(climb or 0.0, ctx.cost),
+        length_m=route.length_m, sample_xy=xy, s_m=s_m,
         line_class=_pick(segments.line_class, followed, on, 0).astype(np.uint8),
         line_id=_pick(segments.line_id, followed, on, -1).astype(np.int32),
         line_family=tuple(segments.lines[k].family if k >= 0 else "" for k in followed.tolist()),

@@ -165,5 +165,6 @@ def test_step_by_step():
 def test_course_totals():
     cat = scattered(28, 6, side=1500)
     course = assemble(cat, brief(3.0, 4.0)).courses[0]
-    assert course.length_m == pytest.approx(sum(leg.route_m for leg in course.legs))
+    assert course.run_m == pytest.approx(sum(leg.route_m for leg in course.legs))
+    assert course.length_m == pytest.approx(sum(leg.straight_m for leg in course.legs))
     assert [(leg.a, leg.b) for leg in course.legs] == list(pairwise(course.stops))

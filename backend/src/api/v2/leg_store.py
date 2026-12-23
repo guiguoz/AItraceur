@@ -15,6 +15,8 @@ from dataclasses import dataclass, field
 from aitraceur.relief.placement import contours, usable_dtm
 from aitraceur.routes.context import LegContext, build_context
 from aitraceur.terrain.layers import Terrain
+from pyproj import Transformer
+
 from api.v2 import storage, terrain_store
 from api.v2.reading import read_stored_map
 from api.v2.terrain_store import MapNotReady, TerrainData
@@ -30,6 +32,10 @@ class PreparedMap:
     terrain: Terrain
     ctx: LegContext
     lock: threading.Lock = field(default_factory=threading.Lock)   # les champs gardés ne se partagent pas
+
+    def to_map(self, lnglat) -> tuple[float, float]:
+        """Longitude et latitude → mètres sur la carte."""
+        return Transformer.from_crs("EPSG:4326", f"EPSG:{self.data.epsg}", always_xy=True).transform(*lnglat)
 
 
 _current: PreparedMap | None = None

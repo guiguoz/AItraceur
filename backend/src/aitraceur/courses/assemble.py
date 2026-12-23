@@ -80,7 +80,7 @@ class Assembler:
         self.to_go = self._to_go()
         self.reached = 0.0
         few = book.brief.n_controls
-        self.max_mean_leg_m = book.target.max_route_m / (few[0] + 1) if few else book.spec.mean_leg_m[1]
+        self.max_mean_leg_m = book.target.max_length_m / (few[0] + 1) if few else book.spec.mean_leg_m[1]
         self.avoided = {i for i, s in enumerate(self.catalog.sites) if s.id in set(book.brief.avoid_ids)}
 
     def _to_go(self) -> list[np.ndarray]:

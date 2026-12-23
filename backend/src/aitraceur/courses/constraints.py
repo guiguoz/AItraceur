@@ -224,12 +224,12 @@ class Rulebook:
             refuse(REQUIRED, "Les postes imposés doivent être tous présents, dans l'ordre demandé.", "demande du traceur")
         return found
 
-    def count_range(self, length_m: float) -> tuple[int, int]:
-        """Nombre de postes attendu pour un circuit de cette longueur, si le traceur ne l'a pas dit."""
+    def count_range(self, run_m: float) -> tuple[int, int]:
+        """Nombre de postes attendu pour un circuit où l'on court cette distance, si le traceur ne l'a pas dit."""
         if self.brief.n_controls:
             return self.brief.n_controls
         low, high = self.spec.mean_leg_m
-        return max(1, math.ceil(length_m / high) - 1), max(1, math.floor(length_m / low) - 1)
+        return max(1, math.ceil(run_m / high) - 1), max(1, math.floor(run_m / low) - 1)
 
     def too_long(self, time_s: float) -> bool:
         """Au-delà de la durée maximale des jeunes. Avec une catégorie, son temps du vainqueur suffit."""
@@ -290,20 +290,20 @@ class Rulebook:
         """Le circuit, sa note et ses avertissements. Toutes ses jambes doivent exister."""
         legs = tuple(self.leg(a, b) for a, b in pairwise(stops))
         parts = self.parts(legs[:-1])
-        length = sum(leg.route_m for leg in legs)
+        run = sum(leg.route_m for leg in legs)
         climb = None if any(leg.climb_m is None for leg in legs) else sum(leg.climb_m for leg in legs)
         limit = self.levels.climb_limit
         warnings = [*self.catalog.warnings, *self.target.warnings]
         if climb is None:
             warnings.append("Relief inconnu : les montées ne sont pas comptées.")
-        elif climb > limit.max_share * length:
+        elif climb > limit.max_share * run:
             warnings.append(
-                f"{climb:.0f} m de montée, soit {100 * climb / length:.1f} % de la longueur : ".replace(".", ",")
+                f"{climb:.0f} m de montée, soit {100 * climb / run:.1f} % de la distance à courir : ".replace(".", ",")
                 + f"{limit.max_share:.0%} au plus sont recommandés ({limit.citation.ref_fr})."
             )
         return Course(
             stops=tuple(stops), site_ids=tuple(self.catalog.sites[i].id for i in stops), legs=legs,
-            length_m=length, climb_m=climb, time_s=sum(leg.time_s for leg in legs) * self.target.factor,
+            length_m=sum(leg.straight_m for leg in legs), run_m=run, climb_m=climb, time_s=sum(leg.time_s for leg in legs) * self.target.factor,
             score=self.total(parts), parts=MappingProxyType(parts), warnings=tuple(warnings),
         )
 

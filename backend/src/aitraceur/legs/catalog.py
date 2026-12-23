@@ -55,7 +55,7 @@ class CatalogConfig:
     workers: int | None = None      # None : tous les cœurs sauf un ; 0 : sans processus à part
 
 
-TOWN = CatalogConfig(max_sites=140, max_leg_share=0.10)
+TOWN = CatalogConfig(max_sites=140, max_leg_share=0.10, max_detour=2.0, reach_share=0.35)
 FOREST = CatalogConfig()
 
 
@@ -152,7 +152,7 @@ def build_catalog(
             legs.update(found.legs)
             refused.update(found.refused)
             to_finish.update(found.to_finish)
-        near = _near_runs(kept, course_rules(spec.fmt).min_run_m.value, job)
+        near = near_runs(kept, spec, job.ctx, job.radius_m)
         fields.release()
     return LegCatalog(
         spec=spec, sites=kept, legs=dict(sorted(legs.items())), to_finish=dict(sorted(to_finish.items())),
@@ -225,7 +225,11 @@ def _last_legs(sites: Sequence[Site], max_leg_m: float, config: CatalogConfig) -
     return [i for dist, i in near[:config.finish_candidates] if 0 < dist <= max_leg_m]
 
 
-def _near_runs(sites: Sequence[Site], min_run_m: float | None, job: _Job) -> dict[tuple[int, int], float]:
+def near_runs(
+    sites: Sequence[Site], spec: LevelSpec, ctx: LegContext, radius_m: float | None = None,
+) -> dict[tuple[int, int], float]:
+    """En ville, distance à courir entre les emplacements trop proches à vol d'oiseau."""
+    min_run_m = course_rules(spec.fmt).min_run_m.value
     if min_run_m is None:
         return {}
     ranks = [i for i in range(len(sites)) if i != FINISH]
@@ -233,8 +237,8 @@ def _near_runs(sites: Sequence[Site], min_run_m: float | None, job: _Job) -> dic
     for n, i in enumerate(ranks):
         for j in ranks[n + 1:]:
             a, b = sites[i].stand_xy, sites[j].stand_xy
-            if math.dist(a, b) < min_run_m:
-                there, _ = analyze_both_ways(a, b, job.ctx, radius_m=job.radius_m)
+            if 0 < math.dist(a, b) < min_run_m:
+                there, _ = analyze_both_ways(a, b, ctx, radius_m=radius_m)
                 found[i, j] = there.routes[0].length_m if there.routes else math.inf
     return found
 
@@ -321,7 +325,7 @@ def _analyze(batch: list[tuple[int, int]]) -> _Found:
         there, back = analyze_both_ways(a.stand_xy, b.stand_xy, job.ctx, guided=guided, radius_m=job.radius_m)
         if j == FINISH:
             if there.routes:
-                found.to_finish[i] = _entry(i, j, there, job.spec, 0.0, ())
+                found.to_finish[i] = leg_entry(i, j, there, job.spec, 0.0, ())
             continue
         ways = [(i, j, there)] if i == START else [(i, j, there), (j, i, back)]
         for m, n, leg in ways:
@@ -332,11 +336,11 @@ def _analyze(batch: list[tuple[int, int]]) -> _Found:
                 found.refused[NO_ACCESS] += 1
             else:
                 interest = leg_interest(leg, job.sites[n], job.spec, eps)
-                found.legs[m, n] = _entry(m, n, leg, job.spec, interest.score, interest.reasons_fr)
+                found.legs[m, n] = leg_entry(m, n, leg, job.spec, interest.score, interest.reasons_fr)
     return found
 
 
-def _entry(a: int, b: int, leg: LegFacts, spec: LevelSpec, interest: float, reasons: tuple[str, ...]) -> LegEntry:
+def leg_entry(a: int, b: int, leg: LegFacts, spec: LevelSpec, interest: float, reasons: tuple[str, ...]) -> LegEntry:
     route = reference_facts(leg, spec)
     classes = spec.get("handrail_classes") if spec.fmt is not Format.SPRINT else ("L1",)
     limit = (spec.get("catching_max_m") if spec.fmt is not Format.SPRINT else None) or math.inf

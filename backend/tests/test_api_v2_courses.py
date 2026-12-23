@@ -1,0 +1,133 @@
+"""Tests API v2 — circuits (étape 6.8)."""
+
+import asyncio
+
+import pytest
+
+from aitraceur.legs import catalog as catalog_module
+from api.v2 import course_store, leg_store
+from tests.aitraceur.fixtures.maps import bois
+from tests.aitraceur.test_layers import add_object
+from tests.test_api_v2_terrain import _lnglat, _upload
+from tests.test_api_v2_v1bridge import _georeferenced
+
+START, FINISH = (300, 100), (300, 200)
+SHORT = {
+    "color": "jaune", "format": "md", "distance_km": [0.8, 1.6], "n_controls": [3, 8],
+    "max_cluster": 3, "max_crossings": 3,
+}
+
+
+def _brief(**changes):
+    ends = {"start": {"lnglat": _lnglat(*START)}, "finish": {"lnglat": _lnglat(*FINISH)}}
+    return ends | SHORT | changes
+
+
+@pytest.fixture(autouse=True)
+def alone(tmp_path, monkeypatch):
+    """Données à part, et pas de processus supplémentaires : la carte d'essai est minuscule."""
+    monkeypatch.setenv("AITRACEUR_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(leg_store, "_current", None)
+    monkeypatch.setattr(course_store, "_context", None)
+    course_store._catalogs.clear()
+    monkeypatch.setattr(catalog_module, "FOREST", catalog_module.CatalogConfig(workers=0))
+
+
+@pytest.fixture
+async def map_id(client):
+    pkg = bois()
+    add_object(pkg, 505000, "L", "Chemin", [[400, 0], [400, 400]])
+    add_object(pkg, 505000, "L", "Chemin", [[0, 390], [600, 390]])
+    return await _upload(client, _georeferenced(pkg))
+
+
+async def _run(client, map_id, path, body, status="done"):
+    r = await client.post(f"/api/v2/maps/{map_id}/{path}", json=body)
+    assert r.status_code == 200, r.text
+    task = r.json()
+    for _ in range(600):
+        task = (await client.get(f"/api/v2/maps/{map_id}/course-tasks/{task['task_id']}")).json()
+        if task["status"] != "processing":
+            break
+        await asyncio.sleep(0.05)
+    assert task["status"] == status, task["error"]
+    return task
+
+
+@pytest.mark.asyncio
+async def test_catalogue_then_courses(client, map_id):
+    catalog = (await _run(client, map_id, "catalog", _brief()))["result"]
+    assert catalog["conform"] > 0
+    assert catalog["examined"] == catalog["conform"] + sum(r["n"] for r in catalog["refused"])
+    assert all(r["label_fr"] and r["label_fr"] != r["rule"] for r in catalog["refused"])
+
+    result = (await _run(client, map_id, "courses", _brief()))["result"]
+    assert result["catalog"]["catalog_id"] == catalog["catalog_id"]     # pas recalculé
+    assert result["target"]["text_fr"] == "0,8 km à 1,6 km"
+    course = result["courses"][0]
+    assert course["controls"][0]["site_id"] == "depart" and course["controls"][-1]["site_id"] == "arrivee"
+    assert len(course["legs"]) == len(course["controls"]) - 1 == course["n_controls"] + 1
+    assert course["length_m"] <= course["run_m"]
+    for leg, before, after in zip(course["legs"], course["controls"], course["controls"][1:], strict=False):
+        assert leg["to"]["site_id"] == after["site_id"]
+        assert leg["route"][0] == pytest.approx(before["lnglat"], abs=2e-4)
+
+
+@pytest.mark.asyncio
+async def test_a_proposed_course_passes_the_check(client, map_id):
+    course = (await _run(client, map_id, "courses", _brief()))["result"]["courses"][0]
+    drawn = [{"site_id": c["site_id"]} for c in course["controls"][1:-1]]
+    checked = (await _run(client, map_id, "courses/check", {"brief": _brief(), "controls": drawn}))["result"]
+    assert checked["ok"], checked
+    assert checked["totals"]["length_m"] == pytest.approx(course["length_m"], abs=2)
+    assert checked["totals"]["time_s"] == pytest.approx(course["time_s"], rel=0.02)
+
+
+@pytest.mark.asyncio
+async def test_drawn_course_with_a_bad_leg(client, map_id):
+    """Une jambe vers un rocher en forêt lente, sans ligne d'arrêt : signalée avec sa règle."""
+    body = {
+        "brief": _brief(start={"lnglat": _lnglat(20, 380)}),
+        "controls": [{"lnglat": _lnglat(150, 300)}, {"lnglat": _lnglat(300, 200)}, {"lnglat": _lnglat(340, 320)}],
+    }
+    result = (await _run(client, map_id, "courses/check", body))["result"]
+    assert not result["ok"]
+    first, second, third, last = result["legs"]
+    assert not first["ok"] and first["problems_fr"] and first["route"]
+    assert "Le poste n'est sur aucun élément reconnu de la carte." not in second["problems_fr"]
+    assert "Le poste n'est sur aucun élément reconnu de la carte." in third["problems_fr"]
+    assert last["ok"]
+    assert result["controls"][1]["label_fr"] != "aucun élément"
+    assert all(v["source_fr"] for v in result["violations"])
+
+
+@pytest.mark.asyncio
+async def test_step_by_step_and_another_control_here(client, map_id):
+    result = (await _run(client, map_id, "courses", _brief()))["result"]
+    base = f"/api/v2/maps/{map_id}/catalogs/{result['catalog']['catalog_id']}"
+    first = (await client.post(f"{base}/next-legs", json={"brief": _brief()})).json()
+    assert 0 < len(first["legs"]) <= 8 and first["to_finish"] is None
+    chosen = first["legs"][0]["to"]["site_id"]
+    after = (await client.post(f"{base}/next-legs", json={"brief": _brief(), "placed": [chosen]})).json()
+    assert chosen not in [leg["to"]["site_id"] for leg in after["legs"]]
+
+    ids = [c["site_id"] for c in result["courses"][0]["controls"]]
+    r = await client.post(f"{base}/alternatives", json={"brief": _brief(), "site_ids": ids, "place": 1})
+    assert r.status_code == 200, r.text
+    for other in r.json()["courses"]:
+        assert [c["site_id"] for c in other["controls"]][2:] == ids[2:]
+
+
+@pytest.mark.asyncio
+async def test_clear_errors(client, map_id):
+    url = f"/api/v2/maps/{map_id}"
+    assert (await client.post(f"{url}/courses", json=_brief(color="vert", format="sprint"))).status_code == 404
+    assert (await client.post(f"{url}/courses", json=_brief(minutes=[20, 10]))).status_code == 422
+    assert (await client.post("/api/v2/maps/inconnue/courses", json=_brief())).status_code == 404
+    assert (await client.get(f"{url}/course-tasks/inconnu")).status_code == 404
+    gone = await client.post(f"{url}/catalogs/inconnu/next-legs", json={"brief": _brief()})
+    assert gone.status_code == 409 and "relancez" in gone.json()["detail"]
+    lake = await _run(client, map_id, "courses", _brief(start={"lnglat": _lnglat(490, 100)}), status="error")
+    assert lake["error"] == "Départ : point non franchissable."
+    unknown = await _run(client, map_id, "courses", _brief(required=["rien"]), status="error")
+    assert "rien" in unknown["error"]

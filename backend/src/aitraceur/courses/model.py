@@ -9,6 +9,7 @@ from aitraceur.legs.catalog import LegEntry
 from aitraceur.levels.ffco import Color, Levels, LevelSpec, winner_time
 from aitraceur.levels.formats import Format
 from aitraceur.levels.pace import category_pace
+from aitraceur.relief.slope import effort_m
 from aitraceur.routes.config import CostConfig
 
 TIME_TOLERANCE = 0.10
@@ -40,19 +41,23 @@ class CourseBrief:
 class Target:
     """La grandeur qui fixe la longueur du circuit, et sa fourchette."""
 
-    kind: str                    # « temps » (s), « effort » ou « course » (m)
+    kind: str                    # « temps » (s), « effort » (m, 100 m de montée = 1 km) ou « course » (m)
     low: float
     high: float
-    max_route_m: float           # longueur au-delà de laquelle le circuit dépasse sûrement la fourchette
+    max_length_m: float          # longueur au-delà de laquelle le circuit dépasse sûrement la fourchette
     factor: float                # temps de la catégorie ÷ temps de référence
     source_fr: str
     warnings: tuple[str, ...] = ()
 
     @property
     def cost(self) -> Callable[[LegEntry], float]:
+        """Ce qu'une jambe ajoute au total. Les distances du Guide sont celles que l'on annonce, « sous
+        le trait » (traceur, 23 décembre 2026), pas celles que l'on court."""
         if self.kind == "temps":
             return lambda leg: leg.time_s * self.factor
-        return (lambda leg: leg.effort_m) if self.kind == "effort" else (lambda leg: leg.route_m)
+        if self.kind == "effort":
+            return lambda leg: effort_m(leg.straight_m, leg.climb_m or 0.0)
+        return lambda leg: leg.straight_m
 
     def show(self, value: float) -> str:
         return f"{value / 60:.0f} min" if self.kind == "temps" else f"{value / 1000:.1f} km".replace(".", ",")
@@ -86,7 +91,8 @@ class Course:
     stops: tuple[int, ...]               # rangs dans le catalogue : départ, postes, arrivée
     site_ids: tuple[str, ...]
     legs: tuple[LegEntry, ...]           # la dernière, balisée, mène à l'arrivée
-    length_m: float                      # par les itinéraires, arrivée comprise
+    length_m: float                      # annoncée, « sous le trait », arrivée comprise
+    run_m: float                         # à courir, par les itinéraires
     climb_m: float | None                # None si le relief n'est pas connu partout
     time_s: float                        # à l'allure de la catégorie, ou de référence sans catégorie
     score: float

@@ -103,6 +103,18 @@ def test_length_and_number_of_controls():
     assert "Guide des circuits de couleur" in found[c.LENGTH].source_fr
 
 
+def test_the_guide_distance_is_the_announced_one():
+    """Un détour allonge la course, pas la longueur annoncée ; une montée compte dix fois."""
+    detour = {(0, 2): [(0, -400), (400, -400)]}
+    stops = [START, 2, 3, 4, FINISH]
+    cat = catalog(SQUARE, routes=detour)
+    course = Rulebook(cat, CourseBrief(Color.JAUNE, Format.MD)).course(stops)
+    assert (course.length_m, course.run_m) == (1550, 2350)
+    assert c.LENGTH not in broken(cat, stops, distance_km=(1.5, 1.6))
+    hilly = catalog(SQUARE, changes={(2, 3): {"climb_m": 50.0}})
+    assert c.LENGTH not in broken(hilly, stops, distance_km=(2.0, 2.1))
+
+
 def test_winner_time_prevails_over_the_distance():
     """16 km à 4 min/km en D21 : 84 min ; H21 : 64 min. Le règlement demande 80 min en longue distance."""
     far = [(0, 0), (0, 500), (4000, 0), (4000, 4000), (0, 4000)]

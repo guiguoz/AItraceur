@@ -9,7 +9,6 @@ import numpy as np
 import shapely
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
-from pyproj import Transformer
 from shapely.geometry import LineString, Point
 from shapely.ops import substring
 
@@ -73,7 +72,7 @@ def post_leg(map_id: str, body: LegBody) -> dict:
         prepared = leg_store.prepared_map(map_id)
     except MapNotReady as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    a, b = (_place(p, prepared, name) for p, name in ((body.a, "Départ"), (body.b, "Arrivée")))
+    a, b = (place_of(p, prepared, name) for p, name in ((body.a, "Départ"), (body.b, "Arrivée")))
     if a == b:
         raise HTTPException(status_code=422, detail="Les deux points sont au même endroit.")
     with prepared.lock:
@@ -90,7 +89,7 @@ def _assert_exists(map_id: str) -> None:
         raise HTTPException(status_code=404, detail=f"Carte inconnue : {map_id!r}")
 
 
-def _place(point: LegPoint, prepared: PreparedMap, name: str) -> tuple[float, float]:
+def place_of(point: LegPoint, prepared: PreparedMap, name: str) -> tuple[float, float]:
     """Place du coureur, en mètres, au centre d'une cellule franchissable."""
     if (point.site_id is None) == (point.lnglat is None):
         raise HTTPException(status_code=422, detail=f"{name} : donnez un emplacement ou des coordonnées.")
@@ -101,7 +100,7 @@ def _place(point: LegPoint, prepared: PreparedMap, name: str) -> tuple[float, fl
             raise HTTPException(status_code=404, detail=f"{name} : emplacement inconnu.")
         xy = site.stand_xy or site.xy
     else:
-        xy = Transformer.from_crs("EPSG:4326", f"EPSG:{data.epsg}", always_xy=True).transform(*point.lnglat)
+        xy = prepared.to_map(point.lnglat)
         # Hors du dessin, le point serait ramené au hasard d'un côté ou de l'autre d'une clôture.
         if not np.isfinite(xy).all() or not data.geoms["mapped"].intersects(Point(xy)):
             raise HTTPException(status_code=422, detail=f"{name} : point hors de la carte.")

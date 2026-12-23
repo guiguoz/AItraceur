@@ -26,6 +26,11 @@ export const levelsOf = (levels, format) => levels.filter((l) => l.format === fo
 export const findLevel = (levels, format, color) =>
   levels.find((l) => l.format === format && l.color === color) ?? null
 
+/** Sans circuit : le niveau le plus difficile de la carte, dont l'allure sert de référence. */
+export const defaultLevel = (standard) => (
+  /^ISSP?R?OM/.test(standard) ? { format: 'sprint', color: 'orange' } : { format: 'md', color: 'noir' }
+)
+
 /** « Bleu MD », « Bleu MD H12 » */
 export function circuitName({ format, color, sex, category }) {
   const short = FORMATS.find((f) => f.id === format)?.short ?? format
@@ -113,24 +118,41 @@ export function upgradeCircuit(circuit, ageLimits) {
   return { ...rest, format, color: ORDER[rank] }
 }
 
+/** Temps du vainqueur au championnat de France : { minutes: [min, max], color, source } ; null sans texte. */
+export function winnerTime(winnerTimes, { format, category }) {
+  const table = category ? winnerTimes?.[format] : null
+  const row = table?.rows.find((r) => r.age === parseInt(category, 10))
+  return row ? { ...row, source: table.source } : null
+}
+
+/** « 25 min », « 12 à 15 min », et la couleur du règlement si le circuit en a une autre. */
+export function winnerTimeText({ minutes: [min, max], color }, circuitColor) {
+  const text = min === max ? `${min} min` : `${min} à ${max} min`
+  return color === circuitColor ? text : `${text}, sur un circuit ${COLORS[color].label.toLowerCase()}`
+}
+
 const middle = ([min, max]) => (min + max) / 2
 
 /**
  * Réglages de génération d'un circuit ; null tant que les niveaux ne sont pas chargés.
- * Avec une catégorie d'âge, longueur, temps et nombre de postes viennent du tableau des
- * catégories (`categories`), dont la source n'est pas vérifiée : `indicative` le signale.
+ * Avec une catégorie d'âge, longueur et nombre de postes viennent du tableau des catégories
+ * (`categories`), dont la source n'est pas vérifiée : `indicative` le signale. Le temps du
+ * vainqueur vient du règlement des compétitions s'il en donne un pour cette catégorie.
  */
-export function circuitParams(circuit, levels, categories = null) {
+export function circuitParams(circuit, levels, categories = null, winnerTimes = null) {
   const level = levels && findLevel(levels, circuit.format, circuit.color)
   if (!level) return null
   const name = circuit.category ? `${circuit.sex}${circuit.category}` : null
   const row = name ? categories?.[circuit.format]?.[name] : null
+  const winner = winnerTime(winnerTimes, circuit)
   return {
     technical_level: level.v1_technical_level,
     category: name ?? `Couleur-${COLORS[circuit.color].label}`,
     target_length_m: Math.round((row ? middle([row.min_m, row.max_m]) : middle(level.distance_km) * 1000) / 50) * 50,
     target_controls: row?.target_controls ?? level.v1_target_controls,
-    winning_time_minutes: row ? Math.round(middle(row.winning_min)) : level.v1_winning_time_minutes,
+    winning_time_minutes: winner ? Math.round(middle(winner.minutes))
+      : row ? Math.round(middle(row.winning_min)) : level.v1_winning_time_minutes,
+    winner,
     indicative: Boolean(row),
   }
 }

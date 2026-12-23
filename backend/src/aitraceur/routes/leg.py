@@ -1,0 +1,125 @@
+"""Analyse d'une jambe : les itinéraires entre deux postes et ce qu'ils demandent (étape 5.4)."""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Collection, Mapping
+from dataclasses import dataclass, replace
+
+import numpy as np
+from shapely.geometry import LineString
+
+from aitraceur.routes.alternatives import RouteSet, route_alternatives
+from aitraceur.routes.context import PHYSICAL, LegContext, radius_for, wider
+from aitraceur.routes.features import (
+    RouteFacts,
+    Support,
+    attack_point,
+    catching_line,
+    route_facts,
+)
+from aitraceur.routes.timefield import XY, TimeField, window_cell
+
+LINE_CLASSES = ("L1", "L2", "L3")
+
+
+@dataclass(frozen=True)
+class LegFacts:
+    """Temps en secondes à l'allure de référence : à multiplier par celle du niveau."""
+
+    a_xy: XY
+    b_xy: XY
+    straight_m: float
+    routes: tuple[RouteFacts, ...]             # du plus rapide au plus lent ; vide si B est inatteignable
+    n_choices: int                             # itinéraires à moins de `choice_eps` du plus rapide
+    spread: float | None                       # retard du 2e sur le 1er, en part ; None s'il est seul
+    detour: float | None                       # longueur du plus rapide ÷ vol d'oiseau
+    guided: Mapping[str, RouteFacts | None]    # meilleur itinéraire sans quitter ces lignes
+    guided_alt_ratio: Mapping[str, float | None]   # temps de la 2e variante conduite ÷ 1re
+    attack: Mapping[int, Support | None]       # par évidence maximale de l'élément d'attaque
+    catching: Mapping[str, Support | None]     # par classe de ligne
+    barrier_at_control: bool                   # ville : infranchissable collé au poste, qui commande l'approche
+    flags: tuple[str, ...]
+
+    @property
+    def attack_dist_m(self) -> dict[int, float | None]:
+        return {k: s and s.dist_m for k, s in self.attack.items()}
+
+    @property
+    def catching_dist_m(self) -> dict[str, float | None]:
+        return {k: s and s.dist_m for k, s in self.catching.items()}
+
+    def line_share(self, classes: Collection[str]) -> float | None:
+        """Part de la jambe que l'on peut courir le long d'une ligne sans vraiment perdre de temps :
+        la plus grande parmi les `n_choices` itinéraires. Le plus rapide seul coupe souvent à travers
+        bois pour quelques secondes, ce qu'un coureur ne fait pas (étape 5.6)."""
+        shares = [r.on_line_m(classes) / r.length_m for r in self.routes[:self.n_choices] if r.length_m > 0]
+        return max(shares, default=None)
+
+
+def analyze_leg(a_xy: XY, b_xy: XY, ctx: LegContext, *, guided: Collection[str] = ()) -> LegFacts:
+    """Jambe entre deux places de coureur (`Site.stand_xy`). `guided` : classes de lignes à essayer."""
+    cfg = ctx.features.config
+    straight = math.dist(a_xy, b_xy)
+    found, from_b = _alternatives(PHYSICAL, a_xy, b_xy, ctx, ctx.routes)
+    routes = tuple(route_facts(r, ctx.features) for r in found.routes)
+    guided_best: dict[str, RouteFacts | None] = {}
+    guided_ratio: dict[str, float | None] = {}
+    for key in guided:
+        variants = RouteSet((), math.inf)
+        if all(np.isfinite(ctx.cost[key][ctx.grid.cell_of(*p)]) for p in (a_xy, b_xy)):
+            variants, _ = _alternatives(key, a_xy, b_xy, ctx, replace(ctx.routes, eps=cfg.guided_eps))
+        times = [r.time_s for r in variants.routes]
+        guided_best[key] = route_facts(variants.routes[0], ctx.features) if times else None
+        guided_ratio[key] = times[1] / times[0] if len(times) > 1 else None
+
+    best = routes[0] if routes else None
+    times = [r.time_s for r in routes]
+    crosses = any(
+        len(r.xy) > 1 and ctx.multi_level.intersects(LineString(r.xy)) for r in routes
+    ) if not ctx.multi_level.is_empty else False
+    return LegFacts(
+        a_xy=a_xy, b_xy=b_xy, straight_m=straight, routes=routes,
+        n_choices=sum(t <= (1 + ctx.routes.choice_eps) * times[0] for t in times),
+        spread=(times[1] - times[0]) / times[0] if len(times) > 1 else None,
+        detour=best.length_m / straight if best and straight > 0 else None,
+        guided=guided_best, guided_alt_ratio=guided_ratio,
+        attack={k: attack_point(best, k, ctx.features) if best else None for k in cfg.attack_obviousness},
+        catching={
+            cls: catching_line(b_xy, best.approach_bearing_deg, int(cls[1:]), ctx.features)
+            if best and best.length_m > 0 else None
+            for cls in LINE_CLASSES
+        },
+        barrier_at_control=ctx.sprint and from_b is not None and _barrier(b_xy, from_b, ctx),
+        flags=("multi_niveaux",) if crosses else (),
+    )
+
+
+def _alternatives(key: str, a_xy: XY, b_xy: XY, ctx: LegContext, config) -> tuple[RouteSet, TimeField | None]:
+    """Itinéraires dans une fenêtre autour de la jambe, agrandie tant qu'il n'y en a aucun, et le
+    champ de temps de B."""
+    if not ctx.connected(key, a_xy, b_xy):
+        return RouteSet((), math.inf), None
+    radius = radius_for(math.dist(a_xy, b_xy))
+    while True:
+        fa, fb = (ctx.fields.get(key, p, radius) for p in (a_xy, b_xy))
+        found = route_alternatives(fa, fb, ctx.cost[key], config)
+        if found.routes or math.isinf(radius):
+            return found, fb
+        radius = wider(radius)
+
+
+def _barrier(b_xy: XY, from_b: TimeField, ctx: LegContext) -> bool:
+    """Le poste touche un infranchissable dont l'autre côté, tout proche, est loin à la course."""
+    cfg, grid = ctx.features.config, ctx.grid
+    row, col = window_cell(grid, from_b.window, b_xy)
+    reach = math.ceil(cfg.barrier_other_side_m / grid.res_m)
+    r0, c0 = max(0, row - reach), max(0, col - reach)
+    t = from_b.t_s[r0:row + reach + 1, c0:col + reach + 1]
+    rows, cols = np.ogrid[r0:r0 + t.shape[0], c0:c0 + t.shape[1]]
+    dist = np.hypot(rows - row, cols - col) * grid.res_m
+    cost = ctx.cost[PHYSICAL][from_b.window[0] + r0:, from_b.window[2] + c0:][:t.shape[0], :t.shape[1]]
+    touches = (np.isinf(cost) & (dist <= cfg.barrier_near_m)).any()
+    # Un jardin fermé (temps infini) n'est l'autre côté de rien : on n'y arrive jamais.
+    far = np.isfinite(t) & (t > cfg.barrier_time_s) & (dist <= cfg.barrier_other_side_m)
+    return bool(touches and far.any())

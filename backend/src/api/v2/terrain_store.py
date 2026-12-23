@@ -22,7 +22,7 @@ from aitraceur.sites.extract import extract_sites
 from aitraceur.sites.lines import LineIndex
 from aitraceur.sites.model import Site
 from aitraceur.symbols.classify import MapReading
-from aitraceur.terrain.layers import build_terrain
+from aitraceur.terrain.layers import Terrain, build_terrain
 from aitraceur.terrain.reach import compute_reachability, inaccessible_geom
 from pyproj import Transformer
 from shapely.geometry import MultiPolygon, Polygon
@@ -66,7 +66,7 @@ def terrain_data(map_id: str) -> TerrainData:
     with _locks_guard:
         lock = _locks.setdefault(map_id, threading.Lock())
     with lock:   # l'interface demande plusieurs calques à la fois : un seul calcul
-        path = storage.map_dir(map_id) / f"terrain_{_key(map_id)}.json.gz"
+        path = storage.map_dir(map_id) / f"terrain_{state_key(map_id)}.json.gz"
         if path.exists():
             return _read(path)
         data = _compute(map_id)
@@ -78,7 +78,7 @@ def terrain_data(map_id: str) -> TerrainData:
 
 def line_index(map_id: str) -> LineIndex:
     """Lignes à suivre de la carte. Gardées en mémoire : les relire prend quelques secondes."""
-    return _line_index(map_id, _key(map_id))
+    return _line_index(map_id, state_key(map_id))
 
 
 @lru_cache(maxsize=2)
@@ -91,12 +91,18 @@ def _line_index(map_id: str, key: str) -> LineIndex:
 # Calcul
 # ---------------------------------------------------------------------------
 
+def choices(map_id: str) -> dict:
+    """Choix du traceur qui changent le terrain : arguments de `usable_terrain`."""
+    return {
+        "course_ring": storage.load_json(map_id, COURSE_AREA),
+        "flag_decisions": storage.load_json(map_id, FLAG_DECISIONS, {}),
+    }
+
+
 def _compute(map_id: str) -> TerrainData:
     pkg, reading, _ = read_stored_map(map_id)
     return compute(
-        pkg, reading,
-        course_ring=storage.load_json(map_id, COURSE_AREA),
-        flag_decisions=storage.load_json(map_id, FLAG_DECISIONS, {}),
+        pkg, reading, **choices(map_id),
         observations=storage.load_json(map_id, OBSERVATIONS, []),
     )
 
@@ -110,21 +116,7 @@ def compute(
     observations: Iterable[Mapping] = (),
 ) -> TerrainData:
     """Terrain et sites d'une carte lue. `course_ring` : zone de course, [[lng, lat], …]."""
-    if not pkg.georef.georeferenced or pkg.georef.epsg is None:
-        raise MapNotReady("La carte n'est pas géoréférencée : impossible de la placer sur le terrain.")
-    if reading.detection.standard is None:
-        raise MapNotReady("La norme de la carte n'est pas reconnue : choisissez-la dans « Lecture de la carte ».")
-    try:
-        terrain = build_terrain(
-            pkg, reading,
-            course_area=_course_area(course_ring, pkg.georef.epsg),
-            flag_decisions=flag_decisions,
-            allow_unresolved=True,   # un symbole en attente est signalé dans les avertissements
-        )
-    except ValueError as exc:
-        raise MapNotReady(str(exc)) from exc
-    if not terrain.passable.any():
-        raise MapNotReady("Aucun terrain franchissable sur cette carte.")
+    terrain = usable_terrain(pkg, reading, course_ring=course_ring, flag_decisions=flag_decisions)
     reach = compute_reachability(terrain)
     sites = extract_sites(pkg, reading, terrain, reach, observations=observations)
     closed = inaccessible_geom(terrain, reach)
@@ -157,6 +149,28 @@ def compute(
     return TerrainData(pkg.georef.epsg, summary, tuple(sites), geoms)
 
 
+def usable_terrain(
+    pkg: MapPackage, reading: MapReading, *, course_ring: list | None, flag_decisions: Mapping[str, str] | None,
+) -> Terrain:
+    """Terrain de la carte, ou `MapNotReady` avec ce qui manque."""
+    if not pkg.georef.georeferenced or pkg.georef.epsg is None:
+        raise MapNotReady("La carte n'est pas géoréférencée : impossible de la placer sur le terrain.")
+    if reading.detection.standard is None:
+        raise MapNotReady("La norme de la carte n'est pas reconnue : choisissez-la dans « Lecture de la carte ».")
+    try:
+        terrain = build_terrain(
+            pkg, reading,
+            course_area=_course_area(course_ring, pkg.georef.epsg),
+            flag_decisions=flag_decisions,
+            allow_unresolved=True,   # un symbole en attente est signalé dans les avertissements
+        )
+    except ValueError as exc:
+        raise MapNotReady(str(exc)) from exc
+    if not terrain.passable.any():
+        raise MapNotReady("Aucun terrain franchissable sur cette carte.")
+    return terrain
+
+
 def _course_area(ring: list | None, epsg: int) -> Polygon | None:
     if not ring:
         return None
@@ -180,7 +194,8 @@ def _code_version() -> str:
 _CODE_VERSION = _code_version()
 
 
-def _key(map_id: str) -> str:
+def state_key(map_id: str) -> str:
+    """Empreinte de tout ce qui peut changer le terrain de la carte."""
     d = storage.map_dir(map_id)
     digest = hashlib.sha256(_CODE_VERSION.encode())
     for name in ("map_package.json.gz", "forced_standard.txt", COURSE_AREA, FLAG_DECISIONS):

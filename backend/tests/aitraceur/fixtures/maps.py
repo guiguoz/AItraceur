@@ -346,3 +346,39 @@ def bois_t() -> dict:
         symbols=symbols,
         objects=objects,
     )
+
+
+# ---------------------------------------------------------------------------
+# croix() — deux chemins dans une végétation lente (phase 5)
+# ---------------------------------------------------------------------------
+
+def croix() -> dict:
+    """600 m × 400 m au 1:10 000, ISOM 2017-2. Tout est lent hors des deux chemins, qui se
+    croisent en (300, 200) : l'itinéraire le plus rapide suit les chemins."""
+    names = {408000: ("A", "Végétation, marche"), 505000: ("L", "Chemin")}
+    objects = [
+        {"oi": 1, "s": 408000, "k": "A", "c": [_rect(0, 0, 600, 400)]},
+        {"oi": 2, "s": 505000, "k": "L", "c": [[0, 200], [600, 200]]},   # CHEMIN_EO
+        {"oi": 3, "s": 505000, "k": "L", "c": [[300, 0], [300, 400]]},   # CHEMIN_NS
+    ]
+    symbols = [_make_sym(num, *names[num], sum(o["s"] == num for o in objects)) for num in sorted(names)]
+    return _make_package(standard="ISOM2017_2", scale=10000, symbols=symbols, objects=objects)
+
+
+# ---------------------------------------------------------------------------
+# place() — un ou plusieurs bâtiments sur une place pavée (phase 5)
+# ---------------------------------------------------------------------------
+
+def place(*buildings: tuple[float, float, float, float], width: float = 120, height: float = 80,
+          walls: tuple = ()) -> dict:
+    """Place pavée au 1:4 000, ISSprOM 2019. `buildings` : rectangles (xmin, ymin, xmax, ymax) ;
+    `walls` : murs infranchissables, listes de points."""
+    names = {501000: "A", 515000: "L", 521000: "A"}
+    objects = [{"oi": 1, "s": 501000, "k": "A", "c": [_rect(0, 0, width, height)]}]
+    objects += [{"oi": 10 + i, "s": 521000, "k": "A", "c": [_rect(*b)]} for i, b in enumerate(buildings)]
+    objects += [{"oi": 50 + i, "s": 515000, "k": "L", "c": [list(p) for p in w]} for i, w in enumerate(walls)]
+    used = sorted({o["s"] for o in objects})
+    symbols = [
+        _make_sym(num, names[num], _ISSPROM2019_SYMBOLS[num], sum(o["s"] == num for o in objects)) for num in used
+    ]
+    return _make_package(standard="ISSPROM2019", scale=4000, symbols=symbols, objects=objects)

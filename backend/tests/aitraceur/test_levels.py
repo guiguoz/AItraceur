@@ -2,7 +2,16 @@
 
 import pytest
 
-from aitraceur.levels.ffco import ORDER, Color, check_value, level_spec, load_levels, max_color_for_age, param_key
+from aitraceur.levels.ffco import (
+    ORDER,
+    Color,
+    check_value,
+    level_spec,
+    load_levels,
+    max_color_for_age,
+    param_key,
+    winner_time,
+)
 from aitraceur.levels.formats import Format
 from aitraceur.levels.sites_filter import site_verdict
 from aitraceur.mapmodel.package import load_map_package
@@ -70,6 +79,28 @@ def test_violet_needs_the_minimum_age():
 
 
 # --- Réponses du traceur ---
+
+@pytest.mark.parametrize("fmt, age, minutes, color", [
+    # Règlement des compétitions 2027, p. 33 et 34
+    ("sprint", 14, (12, 15), "jaune"), ("sprint", 45, (12, 15), "orange"),
+    ("md", 21, (35, 35), "noir"), ("md", 18, (30, 30), "noir"), ("md", 16, (25, 25), "violet"), ("md", 70, (35, 35), "violet"),
+    ("ld", 21, (80, 80), "noir"), ("ld", 35, (70, 70), "noir"), ("ld", 45, (65, 65), "noir"), ("ld", 55, (55, 55), "noir"),
+    ("ld", 16, (50, 50), "violet"), ("ld", 12, (30, 30), "bleu"), ("ld", 10, (20, 20), "vert"),
+])
+def test_winner_time(fmt, age, minutes, color):
+    found = winner_time(load_levels(), fmt, age)
+    assert (found.minutes, found.color) == (minutes, color)
+    assert found.citation.doc.edition == "décembre 2026"
+
+
+def test_winner_time_unknown_or_too_long_for_the_young():
+    levels = load_levels()
+    assert winner_time(levels, "sprint", 12) is None    # pas de D/H12 au championnat de sprint
+    for times in levels.winner_times.values():
+        for t in times:
+            limit = levels.age_limit(t.age)
+            assert limit is None or t.minutes[1] <= limit.max_winner_time_min
+
 
 def test_answer_replaces_a_plan_value_in_both_forest_formats():
     answer = {param_key(MD, BLEU, "site_max_dist_to_line_m"): {"value": 20, "source": "traceur, 2026-12-23"}}

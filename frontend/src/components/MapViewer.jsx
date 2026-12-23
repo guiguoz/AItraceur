@@ -2,6 +2,7 @@ import { useEffect, useRef, useMemo, useState } from 'react';
 import { MapContainer, TileLayer, ImageOverlay, Marker, Popup, useMap, useMapEvents, Polyline, Polygon } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import LegOverlay from './v2/LegOverlay';
 import TerrainOverlay from './v2/TerrainOverlay';
 
 // IOF/ISOM course overlay color (magenta-purple)
@@ -67,12 +68,14 @@ const createSuggestionIcon = (type) => {
 };
 
 // Dispatch map clicks between control placement and forbidden zone drawing
-function MapEvents({ onControlClick, onForbiddenClick, activeTool }) {
+function MapEvents({ onControlClick, onForbiddenClick, onInspectClick, activeTool }) {
   useMapEvents({
     click(e) {
       if (activeTool === 'view') return;
       if (activeTool === 'forbidden') {
         onForbiddenClick?.(e.latlng);
+      } else if (activeTool === 'inspect') {
+        onInspectClick?.(e.latlng);
       } else {
         onControlClick?.(e.latlng);
       }
@@ -159,6 +162,8 @@ const ROUTE_STYLES = [
   { color: '#ef4444', weight: 3, opacity: 0.6, dashArray: '5 5' },
 ];
 
+const NO_POINTS = [];
+const NO_HANDLERS = {};
 const NO_TERRAIN = { layers: [], sites: null };
 
 export function MapViewer({
@@ -178,6 +183,9 @@ export function MapViewer({
   backgroundControls = [],  // mode compétition — postes des autres circuits
   highlightGeoJson = null,  // FeatureCollection WGS84 à surbrillance (diagnostic OCAD)
   terrainDisplay = NO_TERRAIN,  // calques et emplacements choisis dans TerrainLayersPanel
+  inspectPoints = NO_POINTS,  // jambe inspectée : points cliqués, [lng, lat]
+  inspectedLeg = null,  // jambe inspectée : itinéraires
+  onInspectClick,
 }) {
   // Polygon drawing — local intermediate state
   const [drawingVertices, setDrawingVertices] = useState([]);
@@ -261,6 +269,7 @@ export function MapViewer({
         <MapEvents
           onControlClick={onMapClick}
           onForbiddenClick={handleForbiddenClick}
+          onInspectClick={onInspectClick}
           activeTool={activeTool}
         />
 
@@ -277,6 +286,7 @@ export function MapViewer({
         <PanToSuggestion suggestion={currentSuggestion} />
         <HighlightLayer geojson={highlightGeoJson} />
         <TerrainOverlay layers={terrainDisplay.layers} sites={terrainDisplay.sites} />
+        <LegOverlay points={inspectPoints} leg={inspectedLeg} />
 
         {/* OCAD map as georeferenced PNG — fond principal en mode OCAD */}
         {imageData && (
@@ -379,14 +389,16 @@ export function MapViewer({
             key={control.id}
             position={[control.lat, control.lng]}
             icon={createControlIcon(control.type, control.order)}
+            // Pendant une inspection, un poste cliqué est un bout de la jambe.
+            eventHandlers={activeTool === 'inspect' ? { click: () => onInspectClick?.(control) } : NO_HANDLERS}
           >
-            <Popup>
+            {activeTool !== 'inspect' && <Popup>
               <div className="text-sm">
                 <strong>
                   {control.type === 'start' ? 'Départ' : control.type === 'finish' ? 'Arrivée' : `Poste #${control.order - 1}`}
                 </strong>
               </div>
-            </Popup>
+            </Popup>}
           </Marker>
         ))}
 

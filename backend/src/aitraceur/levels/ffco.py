@@ -120,12 +120,25 @@ class AgeLimit:
 
 
 @dataclass(frozen=True)
+class WinnerTime:
+    """Temps du vainqueur au championnat de France, et couleur du circuit, pour un âge.
+    Les mêmes pour les dames et les hommes ; repris par les Nationales et les championnats de
+    ligue (règlement des compétitions 2027, art. 7)."""
+
+    age: int
+    minutes: tuple[float, float]
+    color: Color
+    citation: Citation
+
+
+@dataclass(frozen=True)
 class Levels:
     version: int
     citations: Mapping[str, Citation]
     specs: Mapping[tuple[Format, Color], LevelSpec]
     age_limits: tuple[AgeLimit, ...]
     age_citation: Citation
+    winner_times: Mapping[Format, tuple[WinnerTime, ...]]
 
     def spec(self, color: Color, fmt: Format) -> LevelSpec:
         color, fmt = Color(color), Format(fmt)
@@ -138,6 +151,11 @@ class Levels:
     def age_limit(self, age: int) -> AgeLimit | None:
         """Limite des jeunes ; `None` à partir de 19 ans."""
         return next((row for row in self.age_limits if age <= row.max_age), None)
+
+
+def winner_time(levels: Levels, fmt: Format, age: int) -> WinnerTime | None:
+    """Temps du vainqueur de cette catégorie ; `None` si le règlement n'en donne pas."""
+    return next((t for t in levels.winner_times[Format(fmt)] if t.age == age), None)
 
 
 def param_key(fmt: Format, color: Color, name: str) -> str:
@@ -195,6 +213,13 @@ def load_levels(path: Path | None = None, overrides: Mapping[str, Mapping] | Non
             for r in ages["rows"]
         ),
         age_citation=citations[ages["source"]],
+        winner_times={
+            Format(fmt): tuple(sorted(
+                (WinnerTime(age, tuple(row["min"]), Color(row["color"]), citations[table["source"]])
+                 for row in table["rows"] for age in row["ages"]), key=lambda t: t.age,
+            ))
+            for fmt, table in raw["winner_times"].items()
+        },
     )
 
 

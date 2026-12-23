@@ -43,6 +43,16 @@ def test_follows_the_paths_through_the_crossing(cross):
     assert distance_to(r, (300, 200)) < 4
 
 
+@pytest.mark.parametrize("scale", [4000, 7500, 10000, 15000])
+def test_time_does_not_depend_on_the_scale_of_the_map(scale):
+    """Même terrain, même distance réelle : même temps, quelle que soit l'échelle imprimée."""
+    pkg = croix()
+    pkg["georef"] = pkg["georef"] | {"scale": scale}
+    r = route(world_of(pkg, standard="ISOM2017_2"), (50, 200), (300, 350))
+    assert r.length_m == pytest.approx(400, rel=0.02)
+    assert r.time_s == pytest.approx(400 * 0.24 / 1.10, rel=0.03)
+
+
 def test_straight_along_a_path(forest):
     r = route(forest, (100, 200), (500, 200))
     assert (r.length_m, r.time_s) == (pytest.approx(400, rel=0.02), pytest.approx(400 * ON_PATH, rel=0.03))

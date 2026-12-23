@@ -132,8 +132,10 @@ def test_two_ways_around_a_block(block):
 
 
 def test_unreachable_leg():
-    facts = leg(context_of(village(gap_m=0)), (100, 75), (40, 30))
+    ctx = context_of(village(gap_m=0))
+    facts = leg(ctx, (100, 75), (40, 30))
     assert facts.routes == () and facts.n_choices == 0 and facts.detour is None and facts.spread is None
+    assert ctx.fields.n_computed == 0     # pas de recherche sur toute la carte pour rien
 
 
 def test_crossing_a_stream_is_counted():

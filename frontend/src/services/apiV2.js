@@ -103,3 +103,25 @@ export const decideFlag = (mapId, flag, decision) => _put(`/api/v2/maps/${mapId}
 
 /** Remplace les observations de terrain de la carte. `exported` vient d'exportToJson(). */
 export const putObservations = (mapId, exported) => _put(`/api/v2/maps/${mapId}/observations`, exported);
+
+function _post(path, body) {
+  return _fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body ?? {}),
+  });
+}
+
+/** Prépare la carte pour l'inspecteur de jambe ; se termine quand elle est prête. */
+export async function prepareLegs(mapId, isCurrent = () => true, waitMs = 500) {
+  let task = await _post(`/api/v2/maps/${mapId}/prepare`);
+  while (task.status === "processing" && isCurrent()) {
+    await new Promise((resolve) => setTimeout(resolve, waitMs));
+    task = await _fetch(`/api/v2/maps/${mapId}/prepare/${task.task_id}`);
+  }
+  if (task.status === "error") throw new Error(task.error);
+}
+
+/** Itinéraires entre deux points [lng, lat], à l'allure d'un niveau ({ format, color }). */
+export const inspectLeg = (mapId, [a, b], { format, color }) =>
+  _post(`/api/v2/maps/${mapId}/leg`, { a: { lnglat: a }, b: { lnglat: b }, format, color });

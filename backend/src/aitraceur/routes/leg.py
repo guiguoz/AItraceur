@@ -13,8 +13,9 @@ from aitraceur.routes.alternatives import RouteSet, route_alternatives
 from aitraceur.routes.context import PHYSICAL, LegContext, radius_for, wider
 from aitraceur.routes.features import (
     RouteFacts,
-    attack_distance,
-    catching_distance,
+    Support,
+    attack_point,
+    catching_line,
     route_facts,
 )
 from aitraceur.routes.timefield import XY, TimeField, window_cell
@@ -35,10 +36,18 @@ class LegFacts:
     detour: float | None                       # longueur du plus rapide ÷ vol d'oiseau
     guided: Mapping[str, RouteFacts | None]    # meilleur itinéraire sans quitter ces lignes
     guided_alt_ratio: Mapping[str, float | None]   # temps de la 2e variante conduite ÷ 1re
-    attack_dist_m: Mapping[int, float | None]  # par évidence maximale de l'élément d'attaque
-    catching_dist_m: Mapping[str, float | None]
+    attack: Mapping[int, Support | None]       # par évidence maximale de l'élément d'attaque
+    catching: Mapping[str, Support | None]     # par classe de ligne
     barrier_at_control: bool                   # ville : infranchissable collé au poste, qui commande l'approche
     flags: tuple[str, ...]
+
+    @property
+    def attack_dist_m(self) -> dict[int, float | None]:
+        return {k: s and s.dist_m for k, s in self.attack.items()}
+
+    @property
+    def catching_dist_m(self) -> dict[str, float | None]:
+        return {k: s and s.dist_m for k, s in self.catching.items()}
 
     def line_share(self, classes: Collection[str]) -> float | None:
         """Part de la jambe que l'on peut courir le long d'une ligne sans vraiment perdre de temps :
@@ -52,14 +61,14 @@ def analyze_leg(a_xy: XY, b_xy: XY, ctx: LegContext, *, guided: Collection[str] 
     """Jambe entre deux places de coureur (`Site.stand_xy`). `guided` : classes de lignes à essayer."""
     cfg = ctx.features.config
     straight = math.dist(a_xy, b_xy)
-    found, _, from_b = _alternatives(PHYSICAL, a_xy, b_xy, ctx, ctx.routes)
+    found, from_b = _alternatives(PHYSICAL, a_xy, b_xy, ctx, ctx.routes)
     routes = tuple(route_facts(r, ctx.features) for r in found.routes)
     guided_best: dict[str, RouteFacts | None] = {}
     guided_ratio: dict[str, float | None] = {}
     for key in guided:
         variants = RouteSet((), math.inf)
         if all(np.isfinite(ctx.cost[key][ctx.grid.cell_of(*p)]) for p in (a_xy, b_xy)):
-            variants, _, _ = _alternatives(key, a_xy, b_xy, ctx, replace(ctx.routes, eps=cfg.guided_eps))
+            variants, _ = _alternatives(key, a_xy, b_xy, ctx, replace(ctx.routes, eps=cfg.guided_eps))
         times = [r.time_s for r in variants.routes]
         guided_best[key] = route_facts(variants.routes[0], ctx.features) if times else None
         guided_ratio[key] = times[1] / times[0] if len(times) > 1 else None
@@ -75,9 +84,9 @@ def analyze_leg(a_xy: XY, b_xy: XY, ctx: LegContext, *, guided: Collection[str] 
         spread=(times[1] - times[0]) / times[0] if len(times) > 1 else None,
         detour=best.length_m / straight if best and straight > 0 else None,
         guided=guided_best, guided_alt_ratio=guided_ratio,
-        attack_dist_m={k: attack_distance(best, k, ctx.features) if best else None for k in cfg.attack_obviousness},
-        catching_dist_m={
-            cls: catching_distance(b_xy, best.approach_bearing_deg, int(cls[1:]), ctx.features)
+        attack={k: attack_point(best, k, ctx.features) if best else None for k in cfg.attack_obviousness},
+        catching={
+            cls: catching_line(b_xy, best.approach_bearing_deg, int(cls[1:]), ctx.features)
             if best and best.length_m > 0 else None
             for cls in LINE_CLASSES
         },
@@ -86,14 +95,17 @@ def analyze_leg(a_xy: XY, b_xy: XY, ctx: LegContext, *, guided: Collection[str] 
     )
 
 
-def _alternatives(key: str, a_xy: XY, b_xy: XY, ctx: LegContext, config) -> tuple[RouteSet, TimeField, TimeField]:
-    """Itinéraires dans une fenêtre autour de la jambe, agrandie tant qu'il n'y en a aucun."""
+def _alternatives(key: str, a_xy: XY, b_xy: XY, ctx: LegContext, config) -> tuple[RouteSet, TimeField | None]:
+    """Itinéraires dans une fenêtre autour de la jambe, agrandie tant qu'il n'y en a aucun, et le
+    champ de temps de B."""
+    if not ctx.connected(key, a_xy, b_xy):
+        return RouteSet((), math.inf), None
     radius = radius_for(math.dist(a_xy, b_xy))
     while True:
         fa, fb = (ctx.fields.get(key, p, radius) for p in (a_xy, b_xy))
         found = route_alternatives(fa, fb, ctx.cost[key], config)
         if found.routes or math.isinf(radius):
-            return found, fa, fb
+            return found, fb
         radius = wider(radius)
 
 

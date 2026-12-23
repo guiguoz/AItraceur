@@ -18,9 +18,10 @@ import { buildGenerationParams, loadMapInputs, mapFields } from './services/gene
 import { buildMapPackage } from './services/mapPackage'
 import { documentUrl, uploadMapPackage, getLevels, getMapReading, getV1Inputs } from './services/apiV2'
 import MapReadingPanel from './components/v2/MapReadingPanel'
+import LegInspector from './components/v2/LegInspector'
 import TerrainLayersPanel from './components/v2/TerrainLayersPanel'
 import LevelSheet from './components/v2/LevelSheet'
-import { ageWarning, circuitParams as levelParams, findLevel, upgradeCircuit, winnerTimeText } from './services/levels'
+import { ageWarning, circuitParams as levelParams, defaultLevel, findLevel, upgradeCircuit, winnerTimeText } from './services/levels'
 
 function haversineDistance(p, q) {
   const R = 6371000
@@ -170,6 +171,8 @@ const tools = [
   { id: 'forbidden', icon: '🛑', label: 'Zone Interdite' },
 ]
 
+const NO_INSPECTION = []
+
 const STEPS = ['Carte', 'Circuit', 'Traçage', 'Export']
 
 /**
@@ -284,6 +287,8 @@ function App() {
   const [mapReading, setMapReading] = useState(null) // norme détectée et sens de chaque symbole
   const [terrainRevision, setTerrainRevision] = useState(0) // lecture ou observations changées
   const [terrainDisplay, setTerrainDisplay] = useState({ layers: [], sites: null })
+  const [inspectPoints, setInspectPoints] = useState([])    // jambe inspectée : points [lng, lat]
+  const [inspectedLeg, setInspectedLeg] = useState(null)    // jambe inspectée : itinéraires
   const [ocadBounds, setOcadBounds] = useState(null) // { southWest:[lat,lng], northEast:[lat,lng] }
   const [ocadScale, setOcadScale] = useState(null)   // échelle OCAD (ex: 4000 pour 1:4000)
 
@@ -584,6 +589,23 @@ function App() {
     })
     if (activeTool === 'start') setActiveTool('control')
   }
+
+  // ── Inspecteur de jambe ──────────────────────────────────────────────────────
+
+  /** Départ, arrivée, puis un troisième clic commence une autre jambe. */
+  const handleInspectClick = ({ lng, lat }) =>
+    setInspectPoints(prev => (prev.length === 1 ? [...prev, [lng, lat]] : [[lng, lat]]))
+
+  const handleInspectActive = (active) => {
+    setActiveTool(active ? 'inspect' : 'view')
+    setInspectPoints([])
+  }
+
+  // Autre carte, ou carte fermée : l'inspection en cours n'a plus de sens.
+  useEffect(() => {
+    setActiveTool(tool => (tool === 'inspect' ? 'view' : tool))
+    setInspectPoints([])
+  }, [mapIdV2])
 
   const handleDeleteControl = (controlId) => {
     setLegRoutesMap({})
@@ -1249,6 +1271,22 @@ function App() {
                 </div>
               )}
 
+              {/* Inspecteur de jambe (5.7) — itinéraires et repères entre deux points */}
+              {mapIdV2 && mapReading?.detection.standard && (
+                <div className="bg-gray-700/50 p-4 rounded-xl border border-gray-700">
+                  <h2 className="text-sm font-semibold text-gray-200 mb-3">Itinéraires entre deux postes</h2>
+                  <LegInspector
+                    mapId={mapIdV2}
+                    revision={terrainRevision}
+                    level={activeLevel ?? defaultLevel(mapReading.detection.standard)}
+                    active={activeTool === 'inspect'}
+                    points={inspectPoints}
+                    onActiveChange={handleInspectActive}
+                    onLeg={setInspectedLeg}
+                  />
+                </div>
+              )}
+
               {/* OCAD Diagnostic Panel (14a) — inventaire factuel symboles */}
               {ocadData && (
                 <OcadDiagPanel
@@ -1607,7 +1645,7 @@ function App() {
               <>
                 <div className="w-px h-4 bg-gray-600" />
                 <div className="text-sm text-gray-400">
-                  Mode: <span className="text-blue-400">{tools.find(t => t.id === activeTool)?.label}</span>
+                  Mode: <span className="text-blue-400">{tools.find(t => t.id === activeTool)?.label ?? 'Inspecter une jambe'}</span>
                 </div>
                 <div className="w-px h-4 bg-gray-600" />
                 <div className="text-sm text-gray-400">{controls.length} point(s)</div>
@@ -1633,6 +1671,9 @@ function App() {
           backgroundControls={competitionMode ? getAllExistingControls() : []}
           highlightGeoJson={highlightGeoJson}
           terrainDisplay={terrainDisplay}
+          inspectPoints={activeTool === 'inspect' ? inspectPoints : NO_INSPECTION}
+          inspectedLeg={activeTool === 'inspect' ? inspectedLeg : null}
+          onInspectClick={handleInspectClick}
         />
       </main>
 

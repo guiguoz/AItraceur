@@ -12,6 +12,7 @@ from pathlib import Path
 
 import numpy as np
 import shapely
+from scipy import ndimage
 
 from aitraceur.mapmodel.package import MapPackage
 from aitraceur.routes.config import (
@@ -48,10 +49,21 @@ class LegContext:
     features: RouteContext
     multi_level: shapely.Geometry
     fields: FieldStore
+    _zones: dict[str, np.ndarray] = field(default_factory=dict)
 
     @property
     def grid(self) -> Grid:
         return self.features.grid
+
+    def connected(self, cost_key: str, a_xy: XY, b_xy: XY) -> bool:
+        """Peut-on aller de l'un à l'autre ? Évite de chercher sur toute la carte un chemin qui
+        n'existe pas."""
+        if cost_key not in self._zones:
+            # Mêmes huit directions que le champ de temps.
+            self._zones[cost_key], _ = ndimage.label(np.isfinite(self.cost[cost_key]), np.ones((3, 3)))
+        zones = self._zones[cost_key]
+        zone_a, zone_b = (zones[self.grid.cell_of(*p)] for p in (a_xy, b_xy))
+        return bool(zone_a == zone_b and zone_a > 0)
 
 
 def guided_key(classes: Collection[str]) -> str:
@@ -102,6 +114,7 @@ def build_context(
             slow_families=tuple(family for _, family in slow),
             site_xy=np.array([s.xy for s in valid], dtype=float).reshape(-1, 2),
             site_obviousness=np.array([s.obviousness for s in valid], dtype=int),
+            site_label=tuple(s.label_fr for s in valid),
             corridor_m=corridor, config=feature_config(standard),
         ),
         multi_level=terrain.flagged_geom.get("multi_niveaux", shapely.MultiPolygon()),

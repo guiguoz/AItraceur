@@ -28,6 +28,14 @@ class OfflineRun:
 
 
 @dataclass(frozen=True)
+class Support:
+    """Élément qui aide à trouver le poste : point d'attaque ou ligne d'arrêt."""
+
+    dist_m: float
+    label_fr: str
+
+
+@dataclass(frozen=True)
 class RouteFacts:
     xy: np.ndarray                  # l'itinéraire tendu, (n, 2)
     time_s: float                   # à l'allure de référence
@@ -113,6 +121,7 @@ class RouteContext:
     slow_families: tuple[str, ...]
     site_xy: np.ndarray                 # sites valables
     site_obviousness: np.ndarray
+    site_label: tuple[str, ...]
     corridor_m: float
     config: FeatureConfig
 
@@ -145,22 +154,24 @@ def route_facts(route: Route, ctx: RouteContext) -> RouteFacts:
     )
 
 
-def attack_distance(facts: RouteFacts, max_obviousness: int, ctx: RouteContext) -> float | None:
-    """Distance, le long de l'itinéraire, du dernier élément évident au poste. Les jonctions et les
-    croisements de lignes sont des sites : ils comptent. 0 si le poste lui-même est évident."""
+def attack_point(facts: RouteFacts, max_obviousness: int, ctx: RouteContext) -> Support | None:
+    """Dernier élément évident avant le poste, et sa distance le long de l'itinéraire. Les jonctions
+    et les croisements de lignes sont des sites : ils comptent. À 0 m si le poste est évident."""
     if facts.length_m <= 0:
         return None
-    easy = ctx.site_xy[ctx.site_obviousness <= max_obviousness]
     line = LineString(facts.xy)
-    near = shapely.dwithin(line, shapely.points(easy), ctx.config.attack_near_m)
-    if not near.any():
+    easy = np.flatnonzero(ctx.site_obviousness <= max_obviousness)
+    easy = easy[shapely.dwithin(line, shapely.points(ctx.site_xy[easy]), ctx.config.attack_near_m)]
+    if not len(easy):
         return None
-    left_m = facts.length_m - float(shapely.line_locate_point(line, shapely.points(easy[near])).max())
-    return left_m if left_m <= ctx.config.attack_search_m else None
+    at_m = shapely.line_locate_point(line, shapely.points(ctx.site_xy[easy]))
+    last = int(np.argmax(at_m))
+    left_m = facts.length_m - float(at_m[last])
+    return Support(left_m, ctx.site_label[easy[last]]) if left_m <= ctx.config.attack_search_m else None
 
 
-def catching_distance(b_xy: XY, approach_deg: float, line_class: int, ctx: RouteContext) -> float | None:
-    """Distance de la première ligne en travers derrière le poste, dans l'axe d'arrivée."""
+def catching_line(b_xy: XY, approach_deg: float, line_class: int, ctx: RouteContext) -> Support | None:
+    """Première ligne en travers derrière le poste, dans l'axe d'arrivée."""
     config, seg = ctx.config, ctx.segments
     axis = math.radians(90 - approach_deg)       # cap (nord, sens horaire) → angle (est, trigonométrique)
     half = math.radians(config.catch_half_angle_deg)
@@ -181,8 +192,8 @@ def catching_distance(b_xy: XY, approach_deg: float, line_class: int, ctx: Route
         mine = ids == k
         dist = float(dists[mine].min())
         width = 2 * dist * math.tan(half)
-        if lengths[mine].sum() >= config.catch_min_share * width and (best is None or dist < best):
-            best = dist
+        if lengths[mine].sum() >= config.catch_min_share * width and (best is None or dist < best.dist_m):
+            best = Support(dist, seg.lines[seg.owner[hits[mine][0]]].label_fr)
     return best
 
 

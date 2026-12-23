@@ -10,6 +10,7 @@ Arborescence :
     course_area.json               # zone de course dessinée, anneau [[lng, lat], …]
     flag_decisions.json            # cultures, voies ferrées, routes : « libre » ou « interdit »
     terrain_<clé>.json.gz          # terrain et sites calculés, voir terrain_store.py
+    fields/<clé>/                  # champs de temps des jambes, voir leg_store.py
   {DATA_DIR}/symbol_library.json   # corrections réutilisables, clé "nom|type"
   {DATA_DIR}/levels_overrides.json # réponses du traceur sur les niveaux, clé levels.param_key
 """

@@ -26,6 +26,11 @@ export const levelsOf = (levels, format) => levels.filter((l) => l.format === fo
 export const findLevel = (levels, format, color) =>
   levels.find((l) => l.format === format && l.color === color) ?? null
 
+/** Sans circuit : le niveau le plus difficile de la carte, dont l'allure sert de référence. */
+export const defaultLevel = (standard) => (
+  /^ISSP?R?OM/.test(standard) ? { format: 'sprint', color: 'orange' } : { format: 'md', color: 'noir' }
+)
+
 /** « Bleu MD », « Bleu MD H12 » */
 export function circuitName({ format, color, sex, category }) {
   const short = FORMATS.find((f) => f.id === format)?.short ?? format

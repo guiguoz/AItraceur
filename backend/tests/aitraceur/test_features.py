@@ -94,6 +94,17 @@ def test_open_land_can_guide(forest):
     assert not any(run.all_open for run in runs)
 
 
+def test_line_share_looks_at_every_choice():
+    """Le chemin fait un détour qui coûte à peine plus que la ligne droite en forêt : on peut le suivre."""
+    pkg = bois()
+    pkg["objects"] = [o for o in pkg["objects"] if o["s"] == 405000]
+    add_object(pkg, 505000, "L", "Chemin", [[100, 100], [150, 190], [450, 190], [500, 100]])
+    facts = leg(context_of(pkg, FOREST_MAP), (100, 100), (500, 100))
+    straight, by_path = facts.routes
+    assert facts.n_choices == 2 and straight.on_line_m({"L1"}) < 0.1 * straight.length_m
+    assert facts.line_share({"L1"}) == pytest.approx(by_path.on_line_m({"L1"}) / by_path.length_m) and facts.line_share({"L1"}) > 0.8
+
+
 # --- Ligne d'arrêt ---
 
 def test_catching_line(cross):

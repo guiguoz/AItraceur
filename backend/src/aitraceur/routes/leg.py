@@ -40,6 +40,13 @@ class LegFacts:
     barrier_at_control: bool                   # ville : infranchissable collé au poste, qui commande l'approche
     flags: tuple[str, ...]
 
+    def line_share(self, classes: Collection[str]) -> float | None:
+        """Part de la jambe que l'on peut courir le long d'une ligne sans vraiment perdre de temps :
+        la plus grande parmi les `n_choices` itinéraires. Le plus rapide seul coupe souvent à travers
+        bois pour quelques secondes, ce qu'un coureur ne fait pas (étape 5.6)."""
+        shares = [r.on_line_m(classes) / r.length_m for r in self.routes[:self.n_choices] if r.length_m > 0]
+        return max(shares, default=None)
+
 
 def analyze_leg(a_xy: XY, b_xy: XY, ctx: LegContext, *, guided: Collection[str] = ()) -> LegFacts:
     """Jambe entre deux places de coureur (`Site.stand_xy`). `guided` : classes de lignes à essayer."""

@@ -5,7 +5,8 @@
  * visibles dans OcadDiagPanel. Les observations sont stockées en localStorage,
  * liées à l'empreinte de la carte, exportables/importables en JSON.
  *
- * N'alimente PAS les candidats postes, ne modifie PAS le fichier OCAD.
+ * Un élément absent ou inaccessible n'est plus proposé comme emplacement de poste (étape 3.7).
+ * Ne modifie PAS le fichier OCAD.
  */
 
 import { useState, useEffect } from 'react'
@@ -15,6 +16,7 @@ import {
   OBSERVATION_STATUS, STATUS_LABELS, STATUS_COLORS,
 } from '../services/terrainAudit'
 import { OCAD_PARSER_VERSION } from '../services/ocadInventory'
+import { putObservations } from '../services/apiV2'
 
 const STATUS_OPTIONS = Object.entries(STATUS_LABELS)
 
@@ -24,13 +26,16 @@ const STATUS_OPTIONS = Object.entries(STATUS_LABELS)
  *   selectedFeatureIndex: number|null,
  *   selectedOcadObjectId: number|null,
  *   selectedSymNum: number|null,
+ *   mapId: string|null,        carte dans le registre v2 ; null tant qu'elle n'est pas lue
+ *   onSaved: () => void,       observations reçues par le serveur
  * }} props
  */
-export function TerrainAuditPanel({ fingerprint, selectedFeatureIndex, selectedOcadObjectId, selectedSymNum }) {
+export function TerrainAuditPanel({ fingerprint, selectedFeatureIndex, selectedOcadObjectId, selectedSymNum, mapId = null, onSaved }) {
   const [open, setOpen] = useState(false)
   const [observations, setObservations] = useState([])
   const [showForm, setShowForm] = useState(false)
   const [importError, setImportError] = useState(null)
+  const [sendError, setSendError] = useState(null)
   const [form, setForm] = useState({
     status: OBSERVATION_STATUS.TO_VERIFY,
     note: '',
@@ -50,6 +55,24 @@ export function TerrainAuditPanel({ fingerprint, selectedFeatureIndex, selectedO
     setImportError(null)
   }, [fingerprint])
 
+  // Le navigateur garde la copie de travail ; le serveur en a besoin pour choisir les postes.
+  const send = async (list) => {
+    setSendError(null)
+    if (!mapId) return
+    try {
+      await putObservations(mapId, exportToJson(fingerprint, list))
+      onSaved?.()
+    } catch (err) {
+      setSendError(`Observations gardées ici, mais pas prises en compte pour les circuits : ${err.message}`)
+    }
+  }
+
+  // Observations notées avant que la carte ne soit lue, ou lors d'une séance précédente
+  useEffect(() => {
+    const saved = loadObservations(fingerprint)
+    if (mapId && saved.length > 0) send(saved)
+  }, [mapId, fingerprint])   // eslint-disable-line react-hooks/exhaustive-deps
+
   // Pré-remplit le formulaire avec la feature sélectionnée dans OcadDiagPanel
   useEffect(() => {
     if (!showForm) return
@@ -67,6 +90,7 @@ export function TerrainAuditPanel({ fingerprint, selectedFeatureIndex, selectedO
     if (!fingerprint) return
     const updated = addObservation(fingerprint, form)
     setObservations(updated)
+    send(updated)
     setShowForm(false)
     setForm({
       status: OBSERVATION_STATUS.TO_VERIFY,
@@ -80,11 +104,13 @@ export function TerrainAuditPanel({ fingerprint, selectedFeatureIndex, selectedO
   const handleStatusChange = (id, status) => {
     const updated = updateObservation(fingerprint, id, { status })
     setObservations(updated)
+    send(updated)
   }
 
   const handleRemove = (id) => {
     const updated = removeObservation(fingerprint, id)
     setObservations(updated)
+    send(updated)
   }
 
   const handleGetGps = () => {
@@ -122,6 +148,7 @@ export function TerrainAuditPanel({ fingerprint, selectedFeatureIndex, selectedO
         const imported = importFromJson(json, fingerprint)
         _saveObservations(fingerprint, imported)
         setObservations(imported)
+        send(imported)
         setImportError(null)
       } catch (err) {
         setImportError(err.message)
@@ -177,6 +204,10 @@ export function TerrainAuditPanel({ fingerprint, selectedFeatureIndex, selectedO
             <div className="p-2 bg-red-900/40 border border-red-700/40 rounded text-red-300 whitespace-pre-wrap">
               {importError}
             </div>
+          )}
+
+          {sendError && (
+            <div className="p-2 bg-amber-900/40 border border-amber-700/40 rounded text-amber-200">{sendError}</div>
           )}
 
           {/* Formulaire d'ajout */}

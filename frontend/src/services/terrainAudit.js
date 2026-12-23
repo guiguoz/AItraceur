@@ -5,8 +5,8 @@
  * Elles référencent des features par featureIndex (index dans objectsGeoJson) et symNum,
  * mais ne déplacent jamais la géométrie OCAD et ne modifient pas le fichier source.
  *
- * Persistance : localStorage uniquement.
- * Pas de compte, pas de sync cloud, pas de base de données.
+ * Copie de travail : localStorage. TerrainAuditPanel l'envoie au serveur local, qui retire les
+ * éléments absents ou inaccessibles des emplacements de poste. Pas de compte, pas de cloud.
  */
 
 const STORAGE_PREFIX = 'aitraceur_terrain_obs_'

@@ -69,3 +69,26 @@ export async function overrideSymbol(mapId, symNum, role, remember = false) {
     body: JSON.stringify({ role, remember }),
   });
 }
+
+function _put(path, body) {
+  return _fetch(path, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+/** Résumé du terrain : surfaces, avertissements, passages étroits, choix du traceur. */
+export const getTerrain = (mapId) => _fetch(`/api/v2/maps/${mapId}/terrain`);
+
+/** Calque GeoJSON : forbidden, impassable, inaccessible, mapped ou flagged. */
+export const getTerrainLayer = (mapId, layer) => _fetch(`/api/v2/maps/${mapId}/terrain/layers/${layer}`);
+
+/** Emplacements de poste, y compris les refusés et leur motif. */
+export const getSites = (mapId) => _fetch(`/api/v2/maps/${mapId}/sites?rejected=1`);
+
+/** Tranche un cas (« voie_ferree », « circulation », « saisonnier ») : "libre", "interdit" ou null. */
+export const decideFlag = (mapId, flag, decision) => _put(`/api/v2/maps/${mapId}/flags/${flag}`, { decision });
+
+/** Remplace les observations de terrain de la carte. `exported` vient d'exportToJson(). */
+export const putObservations = (mapId, exported) => _put(`/api/v2/maps/${mapId}/observations`, exported);

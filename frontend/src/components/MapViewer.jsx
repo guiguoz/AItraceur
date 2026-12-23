@@ -2,6 +2,7 @@ import { useEffect, useRef, useMemo, useState } from 'react';
 import { MapContainer, TileLayer, ImageOverlay, Marker, Popup, useMap, useMapEvents, Polyline, Polygon } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import TerrainOverlay from './v2/TerrainOverlay';
 
 // IOF/ISOM course overlay color (magenta-purple)
 const IOF_COLOR = '#9b2cae';
@@ -158,6 +159,8 @@ const ROUTE_STYLES = [
   { color: '#ef4444', weight: 3, opacity: 0.6, dashArray: '5 5' },
 ];
 
+const NO_TERRAIN = { layers: [], sites: null };
+
 export function MapViewer({
   ocadData = null,
   onMapClick,
@@ -174,6 +177,7 @@ export function MapViewer({
   ocadMode = false,  // true → masque OSM, affiche uniquement PNG OCAD
   backgroundControls = [],  // mode compétition — postes des autres circuits
   highlightGeoJson = null,  // FeatureCollection WGS84 à surbrillance (diagnostic OCAD)
+  terrainDisplay = NO_TERRAIN,  // calques et emplacements choisis dans TerrainLayersPanel
 }) {
   // Polygon drawing — local intermediate state
   const [drawingVertices, setDrawingVertices] = useState([]);
@@ -272,6 +276,7 @@ export function MapViewer({
         <FitBounds bounds={imageData ? imageData.bounds : finalBounds} />
         <PanToSuggestion suggestion={currentSuggestion} />
         <HighlightLayer geojson={highlightGeoJson} />
+        <TerrainOverlay layers={terrainDisplay.layers} sites={terrainDisplay.sites} />
 
         {/* OCAD map as georeferenced PNG — fond principal en mode OCAD */}
         {imageData && (

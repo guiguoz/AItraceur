@@ -228,3 +228,73 @@ def test_technical_symbol_ignored():
     r = reading.readings.get(650000)
     assert r is not None
     assert r.status == "ignore"
+
+
+@pytest.mark.parametrize("standard, major, kind, name, status", [
+    ("ISSPROM2019", 701, "P", "Départ", "ignore"),
+    ("ISSPROM2019", 703, "P", "Poste", "ignore"),
+    ("ISOM2000", 706, "P", "Arrivée", "ignore"),
+    ("ISOM2017_2", 2, "P", "TITRE", "ignore"),
+    ("ISOM2017_2", 3, "L", "Contour  Bleu FFCO", "ignore"),
+    ("ISSPROM2019", 709, "A", "Zone hors limites", "norme"),
+    ("ISSOM2007", 707, "L", "Limite infranchissable", "norme"),
+    ("ISSPROM2019", 707, "A", "Zone interdite club", "nom"),
+    ("ISSPROM2019", 850, "A", "Dalle zébrée", "inconnu"),
+])
+def test_course_symbols_ignored_unless_they_change_terrain(standard, major, kind, name, status):
+    """Départ, postes, arrivée ne sont pas « à confirmer » ; une interdiction, si."""
+    from aitraceur.symbols.classify import _classify_symbol, _load_hints, _load_semantics
+    sym = MapSymbol(sym_num=major * 1000, code=f"{major}.0", major=major, minor=0, name=name,
+                    kinds=frozenset({kind}), line_width_mm=None, n_objects=3)
+    r = _classify_symbol(sym, standard, _load_semantics(standard), _load_hints(), {})
+    assert r.status == status, r.note
+    if status in ("norme", "nom"):
+        assert r.semantics.passability.value == "interdit"
+
+
+def _classify(standard, major, kind, name, width=None):
+    from aitraceur.symbols.classify import _classify_symbol, _load_hints, _load_semantics
+    sym = MapSymbol(sym_num=major * 1000, code=f"{major}.0", major=major, minor=0, name=name,
+                    kinds=frozenset({kind}), line_width_mm=width, n_objects=3)
+    return _classify_symbol(sym, standard, _load_semantics(standard), _load_hints(), {})
+
+
+@pytest.mark.parametrize("standard, major, kind, name", [
+    ("ISOM2017_2", 201, "L", "Falaise infranchissable"),
+    ("ISOM2017_2", 301, "A", "Etendue d'eau infranchissable (S"),
+    ("ISOM2017_2", 310, "A", "Marais peu visible"),
+    ("ISOM2017_2", 416, "L", "Limite franche de végétation"),
+    ("ISOM2017_2", 508, "L", "Trace étroite ou Layon"),
+    ("ISOM2017_2", 101, "P", "Tiret de pente (courbe de niveau"),
+    ("ISSPROM2019", 213, "A", "Terrain sablonneux découvert"),
+    ("ISSPROM2019", 301, "L", "Etendue d'eau infranchissable (R"),
+    ("ISSPROM2019", 520, "L", "Zone interdite d'accès, Contour"),
+])
+def test_official_names_are_not_conflicts(standard, major, kind, name):
+    """Noms relevés sur les cartes du traceur : rien à lui demander."""
+    r = _classify(standard, major, kind, name)
+    assert r.status == "norme", r.note
+
+
+def test_railway_named_forbidden_is_a_conflict():
+    r = _classify("ISSPROM2019", 509, "L", "Voie de chemin de fer, Zone inte")
+    assert r.status == "conflit"
+    assert r.semantics.passability.value == "interdit"
+
+
+@pytest.mark.parametrize("standard, major, width, site", [
+    ("ISSPROM2019", 501, 0.62, "jonction"), ("ISSPROM2019", 501, 0.12, None),
+    ("ISOM2017_2", 501, 0.30, "jonction"), ("ISOM2017_2", 501, 0.14, None),
+    ("ISSOM2007", 529, 0.31, "jonction"), ("ISSOM2007", 529, 0.06, None),
+    ("ISOM2000", 529, 0.31, "jonction"), ("ISOM2000", 529, 0.06, None),
+])
+def test_paved_path_or_edge_by_line_width(standard, major, width, site):
+    """Annexe A1 §2.5 : chemin pavé à partir de 0,30 mm, simple bord sinon."""
+    sem = _classify(standard, major, "L", "essai", width).semantics
+    assert (sem.family, sem.site) == ("chemin", site)
+
+
+def test_line_width_does_not_touch_other_meanings_of_501_and_529():
+    assert _classify("ISSPROM2019", 529, "L", "Conduite", 0.5).semantics.family == "ouvrage"
+    motorway = _classify("ISOM2000", 501, "L", "Autoroute", 0.9).semantics
+    assert motorway.label_fr != "chemin pavé"

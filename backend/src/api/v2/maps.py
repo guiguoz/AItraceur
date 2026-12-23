@@ -7,9 +7,9 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, UploadFile
 from pydantic import BaseModel
 
-from api.v2 import storage
 from aitraceur.mapmodel.package import load_map_package, MAP_PACKAGE_SCHEMA
-from aitraceur.symbols.classify import read_map
+from api.v2 import storage
+from api.v2.reading import library_key, read_stored_map
 
 router = APIRouter(prefix="/api/v2/maps", tags=["maps-v2"])
 
@@ -36,6 +36,7 @@ class SymbolReadingOut(BaseModel):
     line: str | None
     site: str | None
     status: str
+    role: str | None  # modèle choisi par le traceur, ici ou sur une autre carte
     note: str
 
 
@@ -89,10 +90,10 @@ async def upload_map(package: UploadFile) -> UploadResponse:
 
     map_id = sha256[:16]
     created = not storage.package_exists(map_id)
-    if created:
-        storage.save_package(map_id, pkg_dict)
-
     pkg = load_map_package(pkg_dict)
+    # Même fichier renvoyé : le paquet est remplacé, car le lecteur a pu s'améliorer depuis.
+    # Les corrections du traceur sont rangées à part et restent.
+    storage.save_package(map_id, pkg_dict)
     return UploadResponse(map_id=map_id, created=created, n_objects=len(pkg.objects))
 
 
@@ -100,14 +101,7 @@ async def upload_map(package: UploadFile) -> UploadResponse:
 async def get_reading(map_id: str) -> MapReadingOut:
     """Retourne la lecture de la carte (détection + symboles classés)."""
     _assert_exists(map_id)
-    pkg_dict = storage.load_package(map_id)
-    pkg = load_map_package(pkg_dict)
-
-    forced = storage.load_forced_standard(map_id)
-    overrides_raw = storage.load_overrides(map_id)
-    overrides = {int(k): v for k, v in overrides_raw.items()}
-
-    reading = read_map(pkg, forced_standard=forced, overrides=overrides)
+    _, reading, overrides = read_stored_map(map_id)
 
     det = reading.detection
     detection_out = StandardDetectionOut(
@@ -133,6 +127,7 @@ async def get_reading(map_id: str) -> MapReadingOut:
             line=sem.line.value if sem and sem.line else None,
             site=sem.site if sem else None,
             status=r.status,
+            role=overrides.get(sym_num),
             note=r.note,
         ))
 
@@ -162,10 +157,15 @@ async def override_symbol(
 ) -> SymbolOverrideResponse:
     """Corrige le rôle d'un symbole."""
     _assert_exists(map_id)
+    sym = load_map_package(storage.load_package(map_id)).symbols.get(sym_num)
+    if sym is None:
+        raise HTTPException(status_code=404, detail=f"Symbole absent de la carte : {sym_num}")
     overrides = storage.load_overrides(map_id)
 
     if body.role is None:
-        overrides.pop(str(sym_num), None)
+        # null, et non une clé absente : une correction retenue d'une autre carte
+        # reviendrait sinon aussitôt.
+        overrides[str(sym_num)] = None
         status = "supprime"
     else:
         from aitraceur.symbols.overrides import get_role_model
@@ -176,15 +176,13 @@ async def override_symbol(
 
     storage.save_overrides(map_id, overrides)
 
-    if body.remember and body.role is not None:
-        pkg_dict = storage.load_package(map_id)
-        pkg = load_map_package(pkg_dict)
-        sym = pkg.symbols.get(sym_num)
-        if sym:
-            library = storage.load_symbol_library()
-            key = f"{sym.name}|{','.join(sorted(sym.kinds))}"
-            library[key] = body.role
-            storage.save_symbol_library(library)
+    if body.remember and sym.name.strip():
+        library = storage.load_symbol_library()
+        if body.role is None:
+            library.pop(library_key(sym), None)
+        else:
+            library[library_key(sym)] = body.role
+        storage.save_symbol_library(library)
 
     return SymbolOverrideResponse(sym_num=sym_num, status=status, role=body.role)
 

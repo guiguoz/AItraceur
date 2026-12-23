@@ -15,15 +15,14 @@ from pathlib import Path
 from aitraceur.mapmodel.package import MapPackage, MapSymbol
 from aitraceur.symbols.detect import StandardDetection, detect_standard
 from aitraceur.symbols.overrides import get_role_model
-from aitraceur.symbols.roles import SymbolSemantics
+from aitraceur.symbols.roles import LineClass, Passability, SpeedClass, SymbolSemantics
 
 _SEMANTICS_DIR = Path(__file__).parent / "semantics"
 _HINTS_FILE = Path(__file__).parent / "name_hints.json"
 
-# Symboles de surimpression à effet (hors 600-699 ignorés en bloc)
-_OVERPRINT_EFFECT = {708, 709, 710, 711, 714}
-
-# Numéro principal 501 : chemin pavé si line_width_mm ≥ 0,30
+# Annexe A1 §2.5 : sous ces numéros, une ligne est un chemin pavé si elle est large d'au
+# moins 0,30 mm, un simple bord de zone pavée sinon.
+_PAVED_LINE_MAJOR = {"ISOM2017_2": 501, "ISSPROM2019": 501, "ISOM2000": 529, "ISSOM2007": 529}
 _PAVED_LINE_WIDTH_MM = 0.30
 
 
@@ -114,11 +113,15 @@ def _classify_symbol(
             note=f"rôle choisi par le traceur : {role_name}",
         )
 
-    # 2. ignore — mise en page (600-699) ; les 700+ sont des surimpression/symboles clubs
-    if 600 <= sym.major <= 699 and sym.major not in _OVERPRINT_EFFECT:
+    # 2. ignore — titre, cartouche (sous 100), mise en page (600-699) et parcours (700-799),
+    # sauf les surimpressions
+    # qui changent le terrain (elles sont dans la table de la norme, annexe A1 §2.7) et
+    # les symboles de club dont le nom dit quelque chose (« zone interdite »).
+    # Les numéros ≥ 800 sont des symboles de club : à confirmer.
+    if (sym.major < 100 or 600 <= sym.major <= 799) and not _has_effect(sym, semantics_table, hints):
         return SymbolReading(
             symbol=sym, semantics=None, status="ignore",
-            note=f"symbole technique (numéro principal {sym.major} ≥ 600)"
+            note=f"symbole de mise en page ou de parcours (numéro principal {sym.major})"
         )
     if sym.n_objects == 0:
         return SymbolReading(
@@ -128,26 +131,24 @@ def _classify_symbol(
 
     # 3 & 4. norme / herite
     if semantics_table:
-        result = _lookup_semantics(sym, semantics_table)
+        result = _lookup_semantics(sym, semantics_table, standard)
         if result is not None:
             sem, status, note = result
-            # Vérification conflit (§5 — nom ↔ autre famille)
-            hint_role = _apply_hints(sym.name, hints, auto_only=False)
-            if hint_role and not hint_role.startswith("flag:") and sem is not None:
-                hint_sem = get_role_model(hint_role)
-                if hint_sem and hint_sem.family != sem.family:
-                    # Appliquer la sémantique la plus restrictive
-                    restrictive = _more_restrictive(sem, hint_sem)
-                    return SymbolReading(
-                        symbol=sym,
-                        semantics=restrictive,
-                        status="conflit",
-                        note=(
-                            f"norme donne famille '{sem.family}' mais le nom "
-                            f"suggère '{hint_sem.family}' — sémantique la plus "
-                            f"restrictive appliquée"
-                        ),
-                    )
+            # Conflit : le nom ferme un passage que la norme laisse ouvert. Une simple
+            # différence de famille n'en est pas un : les noms officiels (« Falaise
+            # infranchissable », « Marais peu visible ») en déclenchaient sur chaque carte.
+            hint_role = _apply_hints(sym.name, hints, auto_only=True)
+            hint_sem = get_role_model(hint_role) if hint_role and not hint_role.startswith("flag:") else None
+            if sem is not None and hint_sem is not None and _disagree(sem, hint_sem):
+                return SymbolReading(
+                    symbol=sym,
+                    semantics=_more_restrictive(sem, hint_sem),
+                    status="conflit",
+                    note=(
+                        f"la norme dit « {sem.passability.value} » mais le nom suggère "
+                        f"« {hint_role} » : le plus restrictif est appliqué"
+                    ),
+                )
             return SymbolReading(symbol=sym, semantics=sem, status=status, note=note)
 
     # 5. nom
@@ -167,9 +168,18 @@ def _classify_symbol(
     return SymbolReading(symbol=sym, semantics=None, status="inconnu", note="")
 
 
+def _has_effect(sym: MapSymbol, semantics_table: dict[str, dict], hints: list[dict]) -> bool:
+    """Vrai si un symbole 600-799 décrit le terrain, d'après la norme ou d'après son nom."""
+    if any(k.split("/")[0].split(".")[0] == str(sym.major) for k in semantics_table):
+        return True
+    role = _apply_hints(sym.name, hints, auto_only=True)
+    return role is not None and not role.startswith("flag:")
+
+
 def _lookup_semantics(
     sym: MapSymbol,
     semantics_table: dict[str, dict],
+    standard: str | None,
 ) -> tuple[SymbolSemantics | None, str, str] | None:
     """Cherche la sémantique dans la table de la norme (étapes 3 et 4).
 
@@ -181,7 +191,7 @@ def _lookup_semantics(
         precise_key = f"{sym.code}/{kind}"
         if precise_key in semantics_table:
             sem = _dict_to_semantics(semantics_table[precise_key])
-            sem = _apply_width_refinement(sym, sem)
+            sem = _apply_width_refinement(sym, sem, kind, standard)
             return sem, "norme", f"entrée {precise_key!r} dans la table {semantics_table.get('_standard', '')}"
 
     # Numéro principal (ex. "521/A")
@@ -189,7 +199,7 @@ def _lookup_semantics(
         major_key = f"{sym.major}/{kind}"
         if major_key in semantics_table:
             sem = _dict_to_semantics(semantics_table[major_key])
-            sem = _apply_width_refinement(sym, sem)
+            sem = _apply_width_refinement(sym, sem, kind, standard)
             return sem, "norme", f"entrée {major_key!r} dans la table"
 
     # Le numéro principal existe mais pas avec ce type → "herite"
@@ -205,21 +215,23 @@ def _lookup_semantics(
     return None
 
 
-def _apply_width_refinement(sym: MapSymbol, sem: SymbolSemantics) -> SymbolSemantics:
-    """Affine la sémantique d'un symbole de ligne 501 selon sa largeur de trait."""
-    if sym.major != 501:
+def _apply_width_refinement(
+    sym: MapSymbol, sem: SymbolSemantics, kind: str, standard: str | None,
+) -> SymbolSemantics:
+    """Sépare les chemins pavés des bords de zone pavée, d'après la largeur du trait."""
+    if (kind != "L" or sym.line_width_mm is None
+            or sym.major != _PAVED_LINE_MAJOR.get(standard)):
         return sem
-    if sym.line_width_mm is not None and sym.line_width_mm < _PAVED_LINE_WIDTH_MM:
-        # Bord de zone pavée : libre, sans effet propre
-        from aitraceur.symbols.roles import Passability
+    if sym.line_width_mm < _PAVED_LINE_WIDTH_MM:
         return SymbolSemantics(
-            family="chemin",
-            passability=Passability.FREE,
-            speed=sem.speed,
-            label_fr="bord de zone pavée",
-            source=sem.source,
+            family="chemin", passability=Passability.FREE,
+            label_fr="bord de zone pavée", source=sem.source,
         )
-    return sem
+    return SymbolSemantics(
+        family="chemin", passability=Passability.FREE, speed=SpeedClass.V1,
+        line=LineClass.L1, site="jonction", obviousness=2,
+        label_fr="chemin pavé", source=sem.source,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -260,6 +272,19 @@ _PASSABILITY_ORDER = {
 }
 
 
+def _disagree(norm: SymbolSemantics, name: SymbolSemantics) -> bool:
+    """Vrai si le nom (« interdit », « infranchissable ») ferme plus que la norme.
+
+    Sauf si la norme en parle déjà : le trait qui borde un lac ou une zone interdite porte
+    leur nom, sans être lui-même un obstacle.
+    """
+    if any(word in norm.label_fr for word in ("interdit", "infranchissable")):
+        return False
+    if name.passability is Passability.FORBIDDEN:
+        return norm.passability is not Passability.FORBIDDEN
+    return norm.passability not in (Passability.FORBIDDEN, Passability.IMPASSABLE)
+
+
 def _more_restrictive(a: SymbolSemantics, b: SymbolSemantics) -> SymbolSemantics:
     ord_a = _PASSABILITY_ORDER.get(a.passability.value, 4)
     ord_b = _PASSABILITY_ORDER.get(b.passability.value, 4)
@@ -288,7 +313,6 @@ def _load_semantics(standard: str) -> dict[str, dict]:
 
 
 def _dict_to_semantics(d: dict) -> SymbolSemantics:
-    from aitraceur.symbols.roles import Passability, SpeedClass, LineClass
     return SymbolSemantics(
         family=d.get("family", ""),
         passability=Passability(d.get("passability", "libre")),

@@ -43,6 +43,7 @@ export function filterSymbols(symbols, showOnlyPending) {
 export default function MapReadingPanel({ mapId, reading, onReadingChanged, onSelectSymbol }) {
   const [showOnlyPending, setShowOnlyPending] = useState(false);
   const [showStandardPicker, setShowStandardPicker] = useState(false);
+  const [remember, setRemember] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
@@ -71,7 +72,7 @@ export default function MapReadingPanel({ mapId, reading, onReadingChanged, onSe
     setLoading(true);
     setError(null);
     try {
-      await overrideSymbol(mapId, symNum, role || null, false);
+      await overrideSymbol(mapId, symNum, role || null, remember);
       await onReadingChanged?.();
     } catch (e) {
       setError(`La correction n'a pas été enregistrée : ${e.message}`);
@@ -158,6 +159,15 @@ export default function MapReadingPanel({ mapId, reading, onReadingChanged, onSe
         />
         Afficher uniquement les symboles à confirmer
       </label>
+      <label style={{ fontSize: "0.85em", display: "block", marginBottom: 6 }}>
+        <input
+          type="checkbox"
+          checked={remember}
+          onChange={(e) => setRemember(e.target.checked)}
+          style={{ marginRight: 4 }}
+        />
+        Retenir mes corrections pour mes autres cartes
+      </label>
 
       {/* Tableau des symboles */}
       <div style={{ maxHeight: 360, overflow: "auto" }}>
@@ -190,10 +200,10 @@ export default function MapReadingPanel({ mapId, reading, onReadingChanged, onSe
                 <td style={{ ...TD, textAlign: "right" }}>{sym.n_objects}</td>
                 <td style={TD}>{role}</td>
                 <td style={{ ...TD, color: st.color, fontWeight: "bold" }}>{st.label}</td>
-                <td style={TD}>
+                <td style={TD} onClick={(e) => e.stopPropagation()}>
                   {sym.status !== "ignore" && (
                     <select
-                      value={sym.status === "corrige" ? (sym.family ?? "") : ""}
+                      value={sym.role ?? ""}
                       onChange={(e) => handleOverride(sym.sym_num, e.target.value || null)}
                       disabled={loading}
                       style={{ fontSize: "0.9em", maxWidth: 130 }}

@@ -17,6 +17,17 @@ function round(v, n = 2) {
   return Math.round(v * f) / f;
 }
 
+/**
+ * Largeur dessinée d'un symbole de ligne, en millimètres de carte (null si ce n'en est pas un).
+ * Un chemin dessiné par deux bords et un remplissage a souvent un trait principal nul : sa
+ * largeur est alors celle du remplissage.
+ */
+function lineWidth(sym) {
+  if (sym.lineWidth == null) return null;
+  const fill = sym.doubleLine?.dblMode ? sym.doubleLine.dblWidth ?? 0 : 0;
+  return round(Math.max(sym.lineWidth, fill) / 100, 4);
+}
+
 /** Arrondit récursivement toutes les coordonnées d'un tableau imbriqué. */
 function roundCoords(coords, n = 2) {
   if (typeof coords[0] === "number") {
@@ -67,7 +78,7 @@ export function buildMapPackage({ ocadFile, objectsGeoJson, fileName, sha256, pa
     const major = Math.floor(symNum / 1000);
     const minor = symNum % 1000;
     const code = minor === 0 ? `${major}.0` : `${major}.${minor}`;
-    const lineWidthMm = sym.lineWidth != null ? round(sym.lineWidth / 100, 4) : null;
+    const lineWidthMm = lineWidth(sym);
     symMap.set(symNum, {
       sym_num: symNum,
       code,

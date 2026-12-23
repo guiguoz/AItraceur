@@ -44,13 +44,13 @@ def package_exists(map_id: str) -> bool:
     return (map_dir(map_id) / "map_package.json.gz").exists()
 
 
-def save_overrides(map_id: str, overrides: dict[str, str]) -> None:
+def save_overrides(map_id: str, overrides: dict[str, str | None]) -> None:
     d = map_dir(map_id)
     d.mkdir(parents=True, exist_ok=True)
     (d / "symbol_overrides.json").write_text(json.dumps(overrides), encoding="utf-8")
 
 
-def load_overrides(map_id: str) -> dict[str, str]:
+def load_overrides(map_id: str) -> dict[str, str | None]:
     p = map_dir(map_id) / "symbol_overrides.json"
     if not p.exists():
         return {}

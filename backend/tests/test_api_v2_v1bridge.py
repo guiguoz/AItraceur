@@ -355,7 +355,16 @@ async def test_v1inputs_bois_sites(client, tmp_path, monkeypatch):
 async def test_v1inputs_bois_t_junction(client, tmp_path, monkeypatch):
     """CHEMIN_T se termine au milieu de CHEMIN_EO, en (100, 200)."""
     monkeypatch.setenv("AITRACEUR_DATA_DIR", str(tmp_path))
-    body = await _inputs(client, _bois_t_geo(), "forest")
+    map_id = await _upload(client, _bois_t_geo())
+    url = f"/api/v2/maps/{map_id}"
+
+    # Deux symboles ne suffisent pas à reconnaître la norme : le traceur doit la choisir.
+    r = await client.get(f"{url}/v1-inputs?mode=forest")
+    assert r.status_code == 422
+    assert "Lecture de la carte" in r.json()["detail"]
+
+    await client.put(f"{url}/standard", json={"standard": "ISOM2017_2"})
+    body = (await client.get(f"{url}/v1-inputs?mode=forest")).json()
     assert _sites(body, 401) == {(100, 200)}
 
 
@@ -461,3 +470,22 @@ def test_every_path_of_every_standard_has_a_v1_code():
         for key, sem in _load_semantics(standard).items():
             if key.endswith("/L") and sem.get("family") == "chemin" and sem.get("line"):
                 assert ("chemin", sem["label_fr"]) in _LINE_CODE_BY_LABEL, (standard, key)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name, forbidden", [
+    ("Propriété privée", True),   # prudence : interdit sans attendre
+    ("Sentier du club", False),   # attend la confirmation du traceur
+])
+async def test_symbol_known_only_by_name(client, tmp_path, monkeypatch, name, forbidden):
+    monkeypatch.setenv("AITRACEUR_DATA_DIR", str(tmp_path))
+    pkg = json.loads(_village_geo())
+    kind, coords = ("A", [[[150, 20], [170, 20], [170, 40], [150, 40], [150, 20]]]) if forbidden \
+        else ("L", [[150, 20], [170, 40]])
+    pkg["symbols"].append({**pkg["symbols"][0], "sym_num": 850000, "code": "850.0", "major": 850,
+                           "minor": 0, "name": name, "kinds": [kind], "n_objects": 1})
+    pkg["objects"].append({"i": 999, "oi": 999, "s": 850000, "k": kind,
+                           "c": _shift_coords(coords, _L93_X0, _L93_Y0)})
+    body = await _inputs(client, json.dumps(pkg).encode(), "sprint")
+    assert _zone_at(body["forbidden_zones_polygons"], 160, 25) is forbidden
+    assert not _sites(body) & {(150, 20), (170, 40)}, "ni coin ni bout de chemin non confirmé"

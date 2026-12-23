@@ -160,3 +160,62 @@ async def test_override_bad_role_422(client, tmp_path, monkeypatch):
         json={"role": "role_inconnu", "remember": False},
     )
     assert r2.status_code == 422
+
+
+# ---------------------------------------------------------------------------
+# « Retenir pour mes autres cartes »
+# ---------------------------------------------------------------------------
+
+CLUB_SYM = 850000
+
+
+async def _upload_with_club_symbol(client, standard: str, name: str) -> str:
+    """Village avec un symbole de club, absent des normes."""
+    pkg = village(standard)
+    pkg["symbols"].append({**pkg["symbols"][0], "sym_num": CLUB_SYM, "code": "850.0",
+                           "major": 850, "minor": 0, "name": name, "n_objects": 1})
+    pkg["objects"].append({**pkg["objects"][0], "oi": 999, "s": CLUB_SYM})
+    r = await client.post("/api/v2/maps", files={"package": (
+        "v.json", BytesIO(json.dumps(pkg).encode()), "application/json")})
+    assert r.status_code == 200, r.text
+    return r.json()["map_id"]
+
+
+async def _symbol(client, map_id: str) -> dict:
+    body = (await client.get(f"/api/v2/maps/{map_id}/reading")).json()
+    return next(s for s in body["symbols"] if s["sym_num"] == CLUB_SYM)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("remember", [True, False])
+async def test_remembered_role_applies_to_other_maps(client, tmp_path, monkeypatch, remember):
+    monkeypatch.setenv("AITRACEUR_DATA_DIR", str(tmp_path))
+    first = await _upload_with_club_symbol(client, "ISSPROM2019", "Dalle Zébrée")
+    second = await _upload_with_club_symbol(client, "ISSOM2007", "dalle  zebree")
+    assert first != second
+    await client.put(f"/api/v2/maps/{first}/symbols/{CLUB_SYM}",
+                     json={"role": "zone_pavee", "remember": remember})
+    assert (await _symbol(client, first))["role"] == "zone_pavee"
+    other = await _symbol(client, second)
+    assert (other["status"], other["role"]) == (
+        ("corrige", "zone_pavee") if remember else ("inconnu", None))
+
+
+@pytest.mark.asyncio
+async def test_remembered_role_can_be_refused_on_one_map(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("AITRACEUR_DATA_DIR", str(tmp_path))
+    first = await _upload_with_club_symbol(client, "ISSPROM2019", "Dalle")
+    second = await _upload_with_club_symbol(client, "ISSOM2007", "Dalle")
+    await client.put(f"/api/v2/maps/{first}/symbols/{CLUB_SYM}",
+                     json={"role": "zone_pavee", "remember": True})
+    await client.put(f"/api/v2/maps/{second}/symbols/{CLUB_SYM}", json={"role": None})
+    assert (await _symbol(client, second))["status"] == "inconnu"
+    assert (await _symbol(client, first))["status"] == "corrige"
+
+
+@pytest.mark.asyncio
+async def test_override_symbol_not_on_map_404(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("AITRACEUR_DATA_DIR", str(tmp_path))
+    map_id = await _upload_with_club_symbol(client, "ISSPROM2019", "Dalle")
+    r = await client.put(f"/api/v2/maps/{map_id}/symbols/123", json={"role": "interdit"})
+    assert r.status_code == 404

@@ -162,3 +162,24 @@ describe("buildMapPackage — schéma", () => {
     expect(pkg.schema).toBe("aitraceur.mappackage/1");
   });
 });
+
+// --- Largeur des lignes ---
+describe("buildMapPackage — largeur de ligne", () => {
+  const widthOf = (sym) => buildMapPackage({
+    ocadFile: makeMockOcadFile({ symbols: [sym] }), objectsGeoJson: makeGeoJson([]),
+    fileName: "t.ocd", sha256: "d".repeat(64), parserVersion: "2.1.20",
+  }).symbols[0].line_width_mm;
+
+  it("trait simple : largeur du trait", () => {
+    expect(widthOf({ ...makeSym(501100, 2, "Limite", 12), doubleLine: { dblMode: 0, dblWidth: 0 } })).toBe(0.12);
+  });
+
+  it("chemin dessiné en double trait, trait principal nul : largeur du remplissage", () => {
+    // Valeurs du symbole 501.11 « Chemin pavé, 2 m » d'une carte de ville réelle
+    expect(widthOf({ ...makeSym(501011, 2, "Chemin pavé, 2 m", 0), doubleLine: { dblMode: 1, dblWidth: 62 } })).toBe(0.62);
+  });
+
+  it("symbole qui n'est pas une ligne : null", () => {
+    expect(widthOf(makeSym(521000, 3, "Bâtiment", null))).toBeNull();
+  });
+});

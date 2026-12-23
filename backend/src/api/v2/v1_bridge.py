@@ -21,10 +21,14 @@ from pyproj import Transformer
 from shapely.geometry import LineString, MultiLineString, Point, Polygon, box
 from shapely.ops import linemerge
 
-from aitraceur.mapmodel.package import MapPackage, load_map_package
-from aitraceur.symbols.classify import read_map
+from aitraceur.mapmodel.package import MapPackage
+from aitraceur.symbols.classify import SymbolReading
 from aitraceur.symbols.roles import LineClass, Passability, SymbolSemantics
 from api.v2 import storage
+from api.v2.reading import read_stored_map
+
+# Surfaces où l'on ne passe pas.
+_BLOCKED = (Passability.FORBIDDEN, Passability.IMPASSABLE)
 
 router = APIRouter()
 
@@ -154,23 +158,31 @@ def get_v1_inputs(
     if not storage.package_exists(map_id):
         raise HTTPException(status_code=404, detail=f"Carte inconnue : {map_id!r}")
 
-    pkg = load_map_package(storage.load_package(map_id))
+    pkg, reading, _ = read_stored_map(map_id)
     if not pkg.georef.georeferenced or pkg.georef.epsg is None:
         raise HTTPException(
             status_code=422,
             detail="La carte n'est pas géoréférencée : conversion WGS84 impossible.",
         )
 
-    overrides = {int(k): v for k, v in storage.load_overrides(map_id).items()}
-    reading = read_map(
-        pkg, forced_standard=storage.load_forced_standard(map_id), overrides=overrides,
-    )
+    if reading.detection.standard is None:
+        raise HTTPException(
+            status_code=422,
+            detail="La norme de la carte n'est pas reconnue : choisissez-la dans « Lecture de la carte ».",
+        )
+
     semantics = {
         sym_num: r.semantics
         for sym_num, r in reading.readings.items()
-        if r.semantics is not None and r.status != "ignore"
+        if r.semantics is not None and not _awaits_confirmation(r)
     }
     return build_v1_inputs(pkg, semantics, mode)
+
+
+def _awaits_confirmation(reading: SymbolReading) -> bool:
+    """Symbole reconnu à son seul nom : appliqué d'office s'il ferme le passage, par
+    prudence ; sinon il attend que le traceur confirme dans « Lecture de la carte »."""
+    return reading.status == "nom" and reading.semantics.passability not in _BLOCKED
 
 
 def build_v1_inputs(
@@ -189,7 +201,7 @@ def build_v1_inputs(
         sem = semantics.get(obj.sym_num) if obj.sym_num is not None else None
         if sem is None or obj.geom is None or obj.geom.is_empty:
             continue
-        blocked = sem.passability in (Passability.FORBIDDEN, Passability.IMPASSABLE)
+        blocked = sem.passability in _BLOCKED
 
         if obj.kind == "A":
             polygons = list(_polygons(obj.geom))

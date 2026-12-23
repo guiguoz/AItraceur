@@ -1,11 +1,11 @@
 [
   {
     "order": 1,
-    "patterns_fr": "interdit|d[eé]fendu|priv[ée]e?|hors.?limite|acc[eè]s.*interdit",
+    "patterns_fr": "interdit|zone inte(?:r|rd|rdi)?$|d[eé]fendu|priv[ée]e?|hors.?limite|acc[eè]s.*interdit",
     "patterns_en": "out.?of.?bounds|shall not be entered|forbidden|private",
     "role": "interdit",
     "auto": true,
-    "_note": "Prudence : appliqué d'office"
+    "_note": "Prudence : appliqué d'office. « zone inte » : OCAD coupe les noms à 32 caractères."
   },
   {
     "order": 2,

@@ -1,0 +1,160 @@
+"""Catalogue des jambes conformes d'une carte (étape 6.3)."""
+
+import math
+from dataclasses import replace
+
+import pytest
+
+from aitraceur.legs.catalog import (
+    FINISH,
+    FOREST,
+    START,
+    CatalogConfig,
+    build_catalog,
+    guided_for,
+)
+from aitraceur.legs.fit import leg_conformity
+from aitraceur.levels.ffco import Color, level_spec
+from aitraceur.levels.formats import Format
+from aitraceur.levels.sites_filter import site_verdict
+from aitraceur.routes.context import PHYSICAL, build_context
+from aitraceur.routes.leg import analyze_leg
+from aitraceur.sites.extract import extract_sites
+from aitraceur.terrain.reach import compute_reachability
+from tests.aitraceur.fixtures.maps import bois, village
+from tests.aitraceur.fixtures.world import world_of
+from tests.aitraceur.test_layers import add_object
+
+ALONE = replace(FOREST, workers=0)
+
+
+class Forest:
+    """`bois()` avec un second chemin nord-sud, donc plusieurs carrefours."""
+
+    def __init__(self, color):
+        pkg = bois()
+        add_object(pkg, 505000, "L", "Chemin", [[400, 0], [400, 400]])
+        add_object(pkg, 505000, "L", "Chemin", [[0, 390], [600, 390]])
+        w = world_of(pkg)
+        self.spec = level_spec(color, Format.MD)
+        self.sites = extract_sites(w.pkg, w.reading, w.terrain, compute_reachability(w.terrain))
+        self.lines = w.lines
+        self.ctx = build_context(w.pkg, w.reading, w.terrain, self.sites, guided=guided_for(self.spec))
+
+    def catalog(self, config=ALONE, **options):
+        return build_catalog(
+            self.ctx, self.lines, self.sites, self.spec, start_xy=(300, 100), finish_xy=(300, 200),
+            max_course_m=4000, config=config, **options,
+        )
+
+
+@pytest.fixture(scope="module")
+def green():
+    return Forest(Color.VERT)
+
+
+@pytest.fixture(scope="module")
+def yellow():
+    return Forest(Color.JAUNE)
+
+
+@pytest.fixture(scope="module")
+def yellow_catalog(yellow):
+    return yellow.catalog()
+
+
+def test_green_only_uses_controls_on_paths(green):
+    catalog = green.catalog()
+    assert catalog.legs
+    for site in catalog.sites[2:]:
+        assert site_verdict(site, green.spec, green.lines).allowed
+        assert green.lines.nearest(site.xy, ("L1",), 5) is not None
+
+
+def test_yellow_reaches_the_boulder_before_a_path(yellow_catalog):
+    boulder = next(i for i, s in enumerate(yellow_catalog.sites) if math.dist(s.xy, (350, 260)) < 3)
+    arriving = [leg for (_, b), leg in yellow_catalog.legs.items() if b == boulder]
+    assert arriving and any(leg.has_catching for leg in arriving)
+
+
+def test_every_leg_is_judged_once_and_every_refusal_is_explained(yellow_catalog):
+    assert yellow_catalog.refused
+    assert yellow_catalog.examined == len(yellow_catalog.legs) + sum(yellow_catalog.refused.values())
+
+
+def test_kept_legs_are_conform_and_measured_like_a_single_leg(yellow, yellow_catalog):
+    guided = [k for k in yellow.ctx.cost if k != PHYSICAL]
+    for (i, j), entry in list(yellow_catalog.legs.items())[::5]:
+        a, b = yellow_catalog.sites[i], yellow_catalog.sites[j]
+        leg = analyze_leg(a.stand_xy, b.stand_xy, yellow.ctx, guided=guided)
+        assert leg_conformity(leg, a, b, yellow.spec, yellow.lines, a_is_start=i == START).ok
+        assert entry.time_s == pytest.approx(leg.routes[0].time_s, rel=0.03)
+
+
+def test_nobody_goes_back_to_the_start_or_through_the_finish(yellow_catalog):
+    assert all(b not in (START, FINISH) and a != FINISH for a, b in yellow_catalog.legs)
+    assert yellow_catalog.to_finish and all(leg.b == FINISH for leg in yellow_catalog.to_finish.values())
+    assert {leg.b for leg in yellow_catalog.leaving(START)} == {b for a, b in yellow_catalog.legs if a == START}
+
+
+def test_same_seed_same_catalogue(yellow, yellow_catalog):
+    again = yellow.catalog()
+    assert again.sites == yellow_catalog.sites
+    assert again.legs == yellow_catalog.legs
+    assert again.to_finish == yellow_catalog.to_finish
+
+
+def test_another_seed_gives_the_same_values_to_common_legs(yellow):
+    few = replace(ALONE, max_sites=10)
+    first, second = yellow.catalog(few, seed=1), yellow.catalog(few, seed=2)
+
+    def by_place(catalog):
+        return {(catalog.sites[a].id, catalog.sites[b].id): leg for (a, b), leg in catalog.legs.items()}
+
+    one, two = by_place(first), by_place(second)
+    common = one.keys() & two.keys()
+    assert common
+    for key in common:
+        assert one[key].time_s == two[key].time_s
+        assert one[key].interest == two[key].interest
+
+
+def test_several_processes_give_the_same_catalogue(yellow, yellow_catalog):
+    shared = yellow.catalog(replace(FOREST, workers=2))
+    assert shared.legs == yellow_catalog.legs
+    assert shared.refused == yellow_catalog.refused
+
+
+def test_required_control_is_kept_and_reported_when_unsuitable(green):
+    boulder = next(s for s in green.sites if math.dist(s.xy, (350, 260)) < 3)
+    catalog = green.catalog(required=[boulder])
+    assert catalog.sites[2] == boulder
+    assert len(catalog.warnings) == 1 and "hors niveau" in catalog.warnings[0]
+    assert green.catalog().warnings == ()
+
+
+def test_progress_reaches_the_end(yellow):
+    seen = []
+    yellow.catalog(progress=lambda done, total: seen.append((done, total)))
+    assert seen[-1][0] == seen[-1][1] > 0
+    assert seen == sorted(seen)
+
+
+def test_sites_are_spread_over_the_map(yellow):
+    catalog = yellow.catalog(CatalogConfig(max_sites=6, workers=0))
+    kept = [s.xy for s in catalog.sites[2:]]
+    assert len(kept) == 6
+    assert min(math.dist(p, q) for i, p in enumerate(kept) for q in kept[:i]) > 60
+
+
+def test_town_catalogue():
+    w = world_of(village())
+    sites = extract_sites(w.pkg, w.reading, w.terrain, compute_reachability(w.terrain))
+    spec = level_spec(Color.ORANGE, Format.SPRINT)
+    ctx = build_context(w.pkg, w.reading, w.terrain, sites, guided=guided_for(spec))
+    a, b = (s.stand_xy for s in [s for s in sites if s.rejected is None][:2])
+    catalog = build_catalog(
+        ctx, w.lines, sites, spec, start_xy=a, finish_xy=b, max_course_m=3000,
+        config=CatalogConfig(max_sites=20, workers=0),
+    )
+    assert catalog.examined == len(catalog.legs) + sum(catalog.refused.values()) > 0

@@ -39,7 +39,7 @@ Küti (Estonie) est hors de la zone de l'IGN.
 
 ## Comparaison avec une montre
 
-Trois courses du traceur, deux dans le Pilat et un sprint plat en ville, enregistrées par une Suunto 5 Peak. Les traces ne sont pas dans
+Quatre courses du traceur (deux dans le Pilat, un sprint plat en ville, une longue distance), enregistrées par une Suunto 5 Peak. Les traces ne sont pas dans
 le dépôt.
 
 | Course | Longueur | Montre | IGN le long de la trace | IGN, avec le retard de la montre |
@@ -47,13 +47,14 @@ le dépôt.
 | Bessat | 7,9 km | 169 m | 257 m | 180 m (retard de 54 s) |
 | Saint-Genest | 6,6 km | 160 m | 310 m | 180 m (retard de 80 s) |
 | Sprint | 3,5 km | 20 m | 49 m | 20 m (retard de 33 s) |
+| Longue distance | 11,9 km | 171 m | 426 m | 197 m (retard de 90 s) |
 
 La dernière colonne applique au relief un retard du premier ordre, réglé pour coller au mieux au profil
 de la montre ; dans le Pilat, l'écart-type entre les deux profils passe alors de 8,7 à 3,7 m et de 11,7
 à 6,0 m. La montre lisse donc les montées courtes et ne peut pas servir de référence.
 
 L'erreur du GPS n'explique pas l'écart : avec 3 à 5 m d'erreur ajoutés à la trace, la montée de l'IGN
-change de 3 % au plus. Au sprint, le profil de la montre, compté comme celui de l'IGN (bosses d'un mètre
+change de 3 % au plus (mesuré sur les trois premières courses). Au sprint, le profil de la montre, compté comme celui de l'IGN (bosses d'un mètre
 et plus), donne 48 m : le relief n'invente pas de montées.
 
 Autre recoupement, sans montre : des trajets de 900 m tirés au hasard, montées et descentes comptées par

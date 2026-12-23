@@ -1,18 +1,16 @@
 """Rastérisation des objets de la carte sur la grille (étape 3.2).
 
-Sans GDAL : numpy, shapely et skimage.draw seulement, pour une installation simple sous Windows.
+Sans GDAL : numpy et shapely seulement, pour une installation simple sous Windows.
 """
 
 from __future__ import annotations
 
-import math
 from collections import Counter
 from collections.abc import Iterable, Iterator
 
 import numpy as np
 import shapely
 from shapely.geometry import LinearRing, LineString, Point, Polygon
-from skimage.draw import polygon as fill_ring
 
 from aitraceur.terrain.config import CENTER, DEFAULT_CONFIG, PRUDENT
 from aitraceur.terrain.grid import Grid
@@ -20,35 +18,65 @@ from aitraceur.terrain.grid import Grid
 # Deux bouts de ligne plus proches que cela sont le même point.
 _SAME_POINT_DECIMALS = 2
 
-# Décalage infime, en cellules : un centre posé exactement sur un bord appartient à un seul des
-# deux côtés. Sinon une ruelle d'une cellule, alignée sur la grille, serait fermée des deux.
-_TIE_BREAK = 1e-6
+# Hauteur des tranches de calcul : borne la mémoire sur les grandes cartes.
+_ROWS_PER_PASS = 512
 
 
 def fill_polygons(grid: Grid, geom) -> np.ndarray:
-    """Cellules dont le CENTRE est dans `geom` (surface, ou suite de surfaces). Trous respectés."""
+    """Cellules dont le CENTRE est dans `geom` (surface, ou suite de surfaces). Trous respectés.
+
+    Balayage ligne par ligne : chaque bord compte +1 ou −1 pour toutes les cellules à sa
+    droite ; le total est le nombre de polygones qui contiennent la cellule. Tous les
+    polygones se remplissent donc en une passe, même quand ils se recouvrent ou quand une île
+    est dessinée dans le trou d'un autre. Le temps ne dépend pas de surface × nombre de sommets.
+    """
     out = np.zeros(grid.shape, dtype=bool)
-    for poly in iter_polygons(geom):
-        _fill_one(grid, poly, out)
+    rows, cols, signs = _crossings(grid, list(iter_polygons(geom)))
+    for first in range(0, grid.n_rows, _ROWS_PER_PASS):
+        n = min(_ROWS_PER_PASS, grid.n_rows - first)
+        start, stop = np.searchsorted(rows, (first, first + n))
+        if start == stop:
+            continue
+        count = np.zeros((n, grid.n_cols + 1), dtype=np.int16)
+        np.add.at(count, (rows[start:stop] - first, cols[start:stop]), signs[start:stop])
+        out[first:first + n] = np.cumsum(count, axis=1, dtype=np.int16)[:, :-1] > 0
     return out
 
 
-def _fill_one(grid: Grid, poly: Polygon, out: np.ndarray) -> None:
-    """Remplit un polygone dans un masque à part, puis l'ajoute : une île dessinée dans le trou
-    d'un autre polygone n'est pas vidée."""
-    xmin, ymin, xmax, ymax = poly.bounds
-    r0 = max(0, math.floor((grid.y0 - ymax) / grid.res_m) - 1)
-    r1 = min(grid.n_rows, math.ceil((grid.y0 - ymin) / grid.res_m) + 1)
-    c0 = max(0, math.floor((xmin - grid.x0) / grid.res_m) - 1)
-    c1 = min(grid.n_cols, math.ceil((xmax - grid.x0) / grid.res_m) + 1)
-    if r0 >= r1 or c0 >= c1:
-        return
-    window = np.zeros((r1 - r0, c1 - c0), dtype=bool)
-    for ring, value in [(poly.exterior, True), *((hole, False) for hole in poly.interiors)]:
-        xy = shapely.get_coordinates(ring)
-        rows, cols = grid.frac_rows_cols(xy[:, 0], xy[:, 1])
-        window[fill_ring(rows - r0 + _TIE_BREAK, cols - c0 + _TIE_BREAK, window.shape)] = value
-    out[r0:r1, c0:c1] |= window
+def _crossings(grid: Grid, polygons: list[Polygon]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Passages des bords sur la ligne des centres : (ligne, première cellule à droite, ±1).
+
+    Triés par ligne. Un centre posé exactement sur un bord appartient à un seul des deux côtés.
+    """
+    none = np.empty(0, dtype=np.int64)
+    if not polygons:
+        return none, none, none
+    rings, ring_poly = shapely.get_rings(np.array(polygons, dtype=object), return_index=True)
+    is_hole = np.r_[False, ring_poly[1:] == ring_poly[:-1]]   # l'extérieur vient en premier
+    xy, ring = shapely.get_coordinates(rings, return_index=True)
+    r, c = grid.frac_rows_cols(xy[:, 0], xy[:, 1])
+    same = ring[1:] == ring[:-1]
+    r1, r2, c1, c2, ring = r[:-1][same], r[1:][same], c[:-1][same], c[1:][same], ring[:-1][same]
+
+    # Sens de parcours de chaque anneau : un extérieur doit compter +1, un trou −1. Aire
+    # calculée près de l'origine, pour ne pas perdre la précision des coordonnées projetées.
+    r0, c0 = r1 - r1.min(), c1 - c1.min()
+    area = np.bincount(ring, weights=r0 * (c2 - c1.min()) - (r2 - r1.min()) * c0, minlength=len(rings))
+    ring_sign = np.where(area < 0, 1, -1) * np.where(is_hole, -1, 1)
+
+    first = np.clip(np.ceil(np.minimum(r1, r2)), 0, grid.n_rows).astype(np.int64)
+    stop = np.clip(np.ceil(np.maximum(r1, r2)), 0, grid.n_rows).astype(np.int64)
+    n_rows = stop - first
+    edge = np.repeat(np.arange(len(first)), n_rows)
+    rank = np.arange(len(edge)) - np.repeat(np.cumsum(n_rows) - n_rows, n_rows)
+    rows = first[edge] + rank
+    slope = np.divide(c2 - c1, r2 - r1, out=np.zeros_like(r1), where=r2 != r1)
+    at_col = c1[edge] + (rows - r1[edge]) * slope[edge]
+    cols = np.clip(np.ceil(at_col), 0, grid.n_cols).astype(np.int64)
+    # Un bord qui remonte (vers le nord) et un bord qui descend se compensent.
+    signs = np.where(r2 > r1, -1, 1)[edge] * ring_sign[ring[edge]]
+    order = np.argsort(rows, kind="stable")
+    return rows[order], cols[order], signs[order]
 
 
 def burn_lines(grid: Grid, lines: Iterable[LineString], half_width_m: float) -> np.ndarray:

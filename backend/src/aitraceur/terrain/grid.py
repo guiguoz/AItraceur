@@ -42,7 +42,7 @@ class Grid:
         return self.x0 + (col + 0.5) * self.res_m, self.y0 - (row + 0.5) * self.res_m
 
     def frac_rows_cols(self, xs, ys) -> tuple[np.ndarray, np.ndarray]:
-        """Coordonnées fractionnaires pour skimage.draw (0 = centre de la première cellule)."""
+        """Coordonnées en cellules : 0 est le centre de la première."""
         rows = (self.y0 - np.asarray(ys, dtype=float)) / self.res_m - 0.5
         cols = (np.asarray(xs, dtype=float) - self.x0) / self.res_m - 0.5
         return rows, cols

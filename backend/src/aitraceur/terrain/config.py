@@ -25,7 +25,10 @@ class TerrainConfig:
     res_step_m: float = 0.125
     forest_res_m: float = 2.0            # échelle ≤ 1:10 000
     forest_res_small_scale_m: float = 3.0
-    max_cells: int = 25_000_000
+    max_cells: int = 130_000_000
+    """source="implementation" : Port-en-Bessin (6,8 × 4,3 km à 0,5 m, 118 millions de cases) se
+    construit en 12 s avec 2,5 Go de mémoire. Le plan disait 25 millions, ce qui fermait les
+    ruelles de Bayeux et de Port-en-Bessin."""
 
     # --- Zone cartographiée ---
     coarse_res_m: float = 10.0

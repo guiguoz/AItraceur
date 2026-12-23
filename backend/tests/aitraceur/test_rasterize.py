@@ -2,6 +2,7 @@
 
 import numpy as np
 import pytest
+import shapely
 from scipy import ndimage
 from shapely import affinity
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
@@ -123,3 +124,23 @@ def test_point_always_marks_its_cell():
     grid = Grid.covering((0, 0, 10, 10), 2.0)
     mask = burn_points(grid, [Point(0.1, 0.1)], radius_m=0.5)
     assert mask.sum() == 1 and mask[grid.cell_of(0.1, 0.1)]
+
+
+def test_fill_matches_point_in_polygon():
+    """Référence indépendante : le test « centre dans la surface » de shapely, sur des formes
+    tordues qui se recouvrent, dans les coordonnées d'une vraie projection."""
+    rng = np.random.default_rng(7)
+    x0, y0 = 454_681.13, 6_902_310.29
+    grid = Grid.covering((x0, y0, x0 + 80, y0 + 60), 0.5)
+    shapes = []
+    for _ in range(25):
+        cx, cy = x0 + rng.uniform(-5, 85), y0 + rng.uniform(-5, 65)
+        angles = np.sort(rng.uniform(0, 2 * np.pi, 14))
+        radii = rng.uniform(2, 14, 14)
+        shell = Polygon([(cx + r * np.cos(a), cy + r * np.sin(a)) for a, r in zip(angles, radii)])
+        shapes.append(shapely.make_valid(shell).difference(Point(cx, cy).buffer(1.7)))
+    cols, rows = np.meshgrid(np.arange(grid.n_cols), np.arange(grid.n_rows))
+    xs, ys = grid.x0 + (cols + 0.5) * grid.res_m, grid.y0 - (rows + 0.5) * grid.res_m
+    expected = shapely.contains_xy(shapely.union_all(shapes), xs, ys)
+    assert 0.2 < expected.mean() < 0.95
+    assert np.array_equal(fill_polygons(grid, shapes), expected)

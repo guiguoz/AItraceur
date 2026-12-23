@@ -88,10 +88,35 @@ Aucun réglage n'a été changé.
 - Les itinéraires sont cherchés à plat, puis classés montées comprises : un détour qui évite une
   colline n'est vu que s'il est déjà parmi les itinéraires trouvés.
 - La porte « dénivelé » de la phase 10 (écart de moins de 15 % sur trois circuits connus) est passée
-  sur un circuit (Claudon) ; il en manque deux.
+  à Claudon et sur trois des six circuits de Grimbosq (voir plus bas), pas sur le violet long : elle reste ouverte.
 - Dans une ville plate, les petites bosses pèsent lourd : 49 m de montée ajoutent 14 % au temps du sprint
   ci-dessus (34 m si l'on ne compte que les bosses de 3 m et plus). À revoir avec de vrais temps (V36).
 - Une descente ne fait ni gagner ni perdre de temps.
 - Une dalle demandée au pas de 2 m diffère de la moyenne des points à 50 cm de 3 cm en médiane, 80 cm
   au 99e centile (talus).
 - 85 dalles en 57 s avec quatre téléchargements à la fois ; 1 Mo par km².
+
+## Une vraie course : moyenne distance de Grimbosq, 2 mai 2026
+
+Carte et circuits du traceur, temps par interposte publiés, sans nom de coureur. Itinéraires, montées et temps calculés
+par un autre fil du projet avec le code de cette branche (commit `fe7c9b6`) ; corrélations refaites ici depuis son
+tableau. Temps réel d'un interposte : médiane des premiers (cinq en violet, deux en orange, trois en jaune).
+
+| Circuit | Interpostes | Corrélation à plat | avec les montées | Erreur moyenne à plat | avec les montées | Montée calculée | annoncée |
+|---|---|---|---|---|---|---|---|
+| Violet long | 24 | 0,82 | 0,95 | 20 % | 13 % | 164 m | 115 m (+43 %) |
+| Violet court | 18 | 0,84 | 0,90 | 20 % | 14 % | 93 m | 80 m (+17 %) |
+| Orange | 17 | 0,62 | 0,61 | 38 % | 32 % | 89 m | 85 m (+5 %) |
+| Jaune | 16 | 0,75 | 0,79 | 30 % | 25 % | 59 m | 65 m (−9 %) |
+| Bleu (*) | | | | | | 67 m | 55 m (+22 %) |
+| Vert (*) | | | | | | 60 m | 55 m (+9 %) |
+
+(*) Donnés par l'autre fil, sans tableau par interposte.
+
+L'erreur est comptée après avoir multiplié tous les temps du circuit par un même nombre, pour qu'ils aient le bon total.
+
+- Compter les montées rapproche nettement des temps réels en violet. Rien à conclure en orange et en jaune : trop peu de
+  coureurs.
+- La montée est à moins de 15 % de l'annonce pour trois circuits sur six. Le violet long est loin ; l'annonce peut être
+  fausse, l'itinéraire logique du traceur peut être un autre. À revoir avec lui.
+- Une seule course : aucun réglage n'est changé.

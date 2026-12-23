@@ -106,3 +106,34 @@ def test_tighten_never_cuts_a_corner():
     r = route(world, (10, 40), (110, 40))
     assert np.isfinite(leg_times(r.xy, world.cost, world.grid)).all()
     assert r.length_m == pytest.approx(2 * math.hypot(30, 15) + 40, rel=0.03)
+
+
+def test_routes_stay_out_of_buildings_in_a_dense_town():
+    """Trente bâtiments au hasard : aucun raccourci à travers un mur, et jamais plus lent que la grille."""
+    rng = np.random.default_rng(5)
+    corners = rng.uniform((5, 5), (175, 135), size=(30, 2))
+    sizes = rng.uniform(4, 25, size=(30, 2))
+    world = world_of(place(*(tuple(np.r_[c, c + s]) for c, s in zip(corners, sizes)), width=200, height=160),
+                     "ISSPROM2019")
+    rows, cols = np.nonzero(np.isfinite(world.cost))
+    checked = 0
+    for k in rng.integers(len(rows), size=8):
+        f = time_field(world.cost, world.grid, world.grid.center_of(rows[k], cols[k]))
+        for j in rng.integers(len(rows), size=8):
+            raw = f.route_to(world.grid.center_of(rows[j], cols[j]), world.cost)
+            if raw is None or raw.length_m < 5:
+                continue
+            r = tighten(raw, world.cost, world.grid)
+            times = leg_times(r.xy, world.cost, world.grid)
+            assert np.isfinite(times).all() and times.sum() == pytest.approx(r.time_s)
+            assert 0.92 * raw.time_s < r.time_s <= raw.time_s * (1 + 1e-6)
+            assert np.allclose(r.xy[[0, -1]], raw.xy[[0, -1]])
+            checked += 1
+    assert checked > 40
+
+
+def test_leg_times_do_not_depend_on_the_cuts(cross):
+    ends = np.array([(12.3, 45.6), (587.1, 371.9)])
+    parts = ends[0] + (ends[1] - ends[0]) * np.linspace(0, 1, 38)[:, None]
+    whole, cut = (leg_times(xy, cross.cost, cross.grid).sum() for xy in (ends, parts))
+    assert cut == pytest.approx(whole)

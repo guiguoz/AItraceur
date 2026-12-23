@@ -31,7 +31,7 @@
 
 | Fix | Fichier(s) | Description |
 |-----|-----------|-------------|
-| A5 CRS forbidden zones | `tile-service/server.js` | Polygones Lambert-93 → WGS84 via `transformGeoJsonCrs` |
+| A5 CRS forbidden zones | — | Route retirée en phase 2 : les zones viennent du registre de symboles |
 | A6 Fallback postes clippés | `main.py` | Restaure `best_latlng` si < `max(3, n//2)` postes intérieurs survivent |
 | C1 Crossing penalty | `genetic_algo.py` | `W_CROSSING=50` — pénalité croisement de jambes actif |
 | C8a Target sprint | `frontend/src/App.jsx` | Cible sprint 2 200 m → **2 800 m** (FFCO H21E correct) |

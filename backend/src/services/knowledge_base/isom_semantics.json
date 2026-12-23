@@ -1,4 +1,5 @@
 {
+  "_avertissement": "Vocabulaire interne du moteur v1. Ce ne sont pas des numéros de norme. Ne pas réutiliser.",
   "version": 1,
   "501": { "label": "road",             "mobility_weight": 1.00, "crossing_salience": 1.00, "misleading_potential": 1.00, "handrail_strength": 0.90 },
   "502": { "label": "wide_ride",        "mobility_weight": 0.90, "crossing_salience": 0.85, "misleading_potential": 0.85, "handrail_strength": 0.85 },

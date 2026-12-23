@@ -174,9 +174,8 @@ DialogueLog → échanges traceur↔contrôleur + rapport C01–C16
 ## 5. Tile Service — Pipeline OCAD
 
 ```
-Upload .ocd  →  ocad-tiler parse  →  PNG pleine carte + GeoJSON vecteurs
-                     │
-                     ├── GeoJSON vecteurs → forbidden zones (secours ; sinon registre v2)
+Upload .ocd  →  ocad-tiler parse  →  PNG pleine carte
+                     │        (zones interdites : registre de symboles v2, pas ce service)
                      └── PNG → normalisation histogramme → domaine MapAnt
                                     │
                                     ▼

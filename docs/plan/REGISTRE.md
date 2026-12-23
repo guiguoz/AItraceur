@@ -73,7 +73,7 @@ ce plan.
 | E56 | Sur Porten-Bessin (1:5 000), 3 626 candidats sur 5 939 (61 %) sont classés végétation par le HeatmapCache. Les amas K2 constatés en Phase 0 et Phase 1 (max_in_radius=3) ne sont pas dus à un manque de sites candidats mais à leur concentration sur les zones végétation. Piste Phase 2 : filtrer ou déprioriser les candidats de type végétation ou olive (code 520) dans le scoring des candidats. | Essai traceur + banc P1 2026-12-20 | 2026-12-20 |
 | E57 | `required_controls` (postes imposés) est ignoré par le moteur v1 — limite connue, explicitement hors périmètre Phase 1 (`11_P1_assainissement_v1.md` §Hors périmètre). Traité par le moteur v2 en phase 6. | `11_P1_assainissement_v1.md` ; `ai_generator.py` | 2026-12-20 |
 | E58 | Après Phase 1, doglegs augmentent sur 3 circuits : Caen MD 0→2, Dôme 0→1, Porten-Bessin 0→1. Non expliqué par les corrections 1.1–1.11. | Banc P1, passes à cache chaud | 2026-12-20 |
-| E59 | Avec les entrées du registre, aucun poste en zone interdite ni dans un bâtiment sur les 15 rejoues de sprint (Bayeux, Dôme, Port-en-Bessin, graines 0 à 4), contre 12 rejoues sur 15 avec les entrées de la phase 1. Normes détectées ; Bayeux et Dôme confirmées par le traceur, Port-en-Bessin non encore validée. | `docs/plan/mesures/P2_apres.md` | 2026-12-23 |
+| E59 | Avec les entrées du registre, aucun poste en zone interdite ni dans un bâtiment sur les 15 rejoues de sprint (Bayeux, Dôme, Port-en-Bessin, graines 0 à 4), contre 12 rejoues sur 15 avec les entrées de la phase 1. Normes confirmées par le traceur. | `docs/plan/mesures/P2_apres.md` | 2026-12-23 |
 | E60 | Dans les cartes de ville du traceur, les chemins pavés (501.10 à 501.13, 529.12 à 529.15) ont souvent un trait principal nul : leur largeur est celle du double trait. Sans en tenir compte, Bayeux n'avait que 7 jonctions de chemins au lieu de 237. | Sonde des symboles des six cartes ; `mapPackage.test.js`, `test_read_map.py` | 2026-12-23 |
 | E61 | `ocad2geojson` 2.1.20 arrête tout le rendu de Bayeux (« Symbol mismatch ») : le PC du traceur ne la dessinait que grâce à une retouche manuelle de `node_modules`, absente du dépôt. Corrigé dans `backend/tile-service/drawable.js`. | Comparaison des deux copies du paquet ; `backend/tile-service/test.js` | 2026-12-23 |
 | E62 | Avec les entrées du registre et à cache chaud, la graine 0 redonne le même tracé sur 7 captures sur 7 (2 sur 7 en phase 0, E46). | `docs/plan/mesures/P2_apres.md` | 2026-12-23 |
@@ -105,7 +105,7 @@ ce plan.
 
 | Id | Question | Comment | Quand |
 |----|----------|---------|-------|
-| V01 | Norme réelle de chacune des cartes du traceur. | Détection automatique, confirmée par le traceur | Phase 2 |
+| V01 | Norme réelle de chacune des cartes du traceur. | **Résolu le 23 décembre 2026** : six cartes, détection automatique juste sur les six (`P2_cartes.md`). | — |
 | V02 | Numérotation réelle des sous-symboles dans ses fichiers OCAD. | Sonde de l'étape 2.3.0 | Phase 2 |
 | V03 | Passage minimal entre bâtiments en ISSprOM 2019 (0,40 mm attendu). | Lecture de la spécification | Phase 3 |
 | V04 | Source « Guide du Traceur FFCO 2023 » de `ffco_categories.json`. | Demander le document au traceur ; d'ici là, distances par catégorie affichées « source non vérifiée » | Phase 4 |

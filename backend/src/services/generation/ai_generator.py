@@ -124,6 +124,7 @@ class GeneratedCircuit:
 
 
 # French descriptions for ISOM 2017 codes — displayed to the traceur for each suggested control
+# Vocabulaire interne du moteur v1. Ce ne sont pas des numéros de norme. Ne pas réutiliser.
 ISOM_DESCRIPTIONS: Dict[int, str] = {
     # Terrain forms
     101: "sommet de butte",

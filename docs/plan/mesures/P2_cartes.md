@@ -8,10 +8,10 @@ Outils : `probe_ocd.mjs` · `ocd2package.mjs` · `read_map_report.py`
 | Carte | Norme détectée | Confiance | Norme réelle | Échelle | EPSG | Sym | Obj | Classifiés | Inconnus | Ignorés |
 |-------|---------------|-----------|-------------|---------|------|-----|-----|------------|---------|---------|
 | `Dome_4000_V3.ocd` | ISSOM2007 | 0.32 | **ISSOM 2007** ✓ | 1:4000 | 2154 | 158 | 6 127 | 56 | **0** | 102 |
-| `Küti.ocd` | ISOM2017_2 | 0.31 | — | 1:15000 | 3301 | 214 | 9 417 | 93 | 1 | 120 |
+| `Küti.ocd` | ISOM2017_2 | 0.31 | **ISOM 2017-2** ✓ | 1:15000 | 3301 | 214 | 9 417 | 93 | 1 | 120 |
 | `La Forêt de Caen 2022 modifiée.ocd` | ISOM2017_2 | 0.31 | **ISOM 2017-2** ✓ | 1:10000 | 2154 | — | — | 99 | **0** | 4 |
-| `La Route de Ste Anne II.ocd` | ISOM2017_2 | 0.30 | — | 1:10000 | 2154 | 119 | 3 504 | 105 | 9 | 5 |
-| `O18_PortenBessin_181126.ocd` | ISSprOM2019 | 0.26 | — | 1:5000 | 2154 | 291 | 9 718 | 131 | 1 | 159 |
+| `La Route de Ste Anne II.ocd` | ISOM2017_2 | 0.30 | **ISOM 2017-2** ✓ | 1:10000 | 2154 | 119 | 3 504 | 105 | 9 | 5 |
+| `O18_PortenBessin_181126.ocd` | ISSprOM2019 | 0.26 | **ISSprOM 2019** ✓ | 1:5000 | 2154 | 291 | 9 718 | 131 | 1 | 159 |
 | `O20_2023-bayeux-2203.ocd` | ISSprOM2019 | 0.25 | **ISSprOM 2019** ✓ | 1:4000 | 2154 | — | — | 81 | **0** | 95 |
 
 ✓ = norme confirmée par l'utilisateur

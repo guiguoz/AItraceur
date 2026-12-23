@@ -1,4 +1,5 @@
 {
+  "_avertissement": "Vocabulaire interne du moteur v1. Ce ne sont pas des numéros de norme. Ne pas réutiliser.",
   "_doc": "Mapping ISOM/ISSOM symbol code → IOF Control Descriptions 2018 (FFCO standard). Column D = feature, Column G = location qualifier applicable.",
   "_source": "IOF International Specification for Control Descriptions 2018 / FFCO Description des postes 2018",
   "isom_to_description": {

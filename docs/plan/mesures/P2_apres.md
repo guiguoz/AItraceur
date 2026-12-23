@@ -10,7 +10,7 @@ Date : 2026-12-23
 - Même moteur, même machine (Linux, Python 3.13), hors ligne, graines 0 à 4 : 70 rejoues, 0 erreur.
 - Les postes sont comptés, **avant comme après**, contre les zones interdites et les bâtiments du
   registre. Un poste sur le bord (moins de 0,15 m) n'est pas « dedans ».
-- Norme détectée automatiquement, sans correction du traceur (confirmée pour Bayeux, Dôme et Forêt de Caen).
+- Norme détectée automatiquement, sans correction du traceur (les six normes ont été confirmées par le traceur).
 - Entrées fabriquées par `backend/tools/v1_inputs.py` puis `frontend/scripts/refreshCapture.mjs`,
   qui utilise la fonction de l'application : pas besoin de refaire les captures à la main.
 
@@ -27,7 +27,7 @@ Date : 2026-12-23
 | Ste Anne II | 0 0 0 0 0 | 0 0 0 0 0 | 0 0 0 0 0 | 0 0 0 0 0 |
 
 Sprints avec au moins un poste mal placé : **12 sur 15 avant, 0 sur 15 après**. Le critère 3 est
-tenu avec les normes détectées ; il reste à le confirmer une fois les normes validées par le traceur.
+tenu, avec des normes toutes confirmées par le traceur.
 
 ## Qualité des circuits (médianes sur cinq graines)
 
@@ -50,6 +50,7 @@ Graine 0 rejouée après les mesures, à chaud : tracé identique sur 7 captures
 
 ## Limites
 
+- « Avant » a été mesuré avant le retrait de l'ancienne route de zones interdites (commit `4240ee8`).
 - Les durées ne sont pas comparables à celles du PC du traceur : autre machine.
 - Pas de relief IGN (hôte non accessible), comme dans les passes hors ligne précédentes.
 - La carte « La Forêt de Caen 2022 modifiée (05-2026).ocd » a la même emprise que la carte des

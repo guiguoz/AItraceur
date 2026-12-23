@@ -98,6 +98,8 @@ ce plan.
 | E81 | Le nombre d'itinéraires qui se valent suit le nombre de choix dit par le traceur en ville : corrélation de rang 0,51 sur 45 jambes de Folie-Couvrechef. Lien moyen, une seule carte. | Même rapport | 2026-12-23 |
 | E82 | Calculer un champ de temps par emplacement prendrait de 4 min à plus de 2 h selon la carte : à faire seulement pour les emplacements retenus. | `docs/plan/mesures/P5_budget.md` | 2026-12-23 |
 | E83 | Établi par le traceur le 23 décembre 2026 : les temps suivent la catégorie, plus la couleur. Coefficients tirés de 11 courses françaises (H21 = 1 ; D21 1,32 en forêt et 1,17 en sprint) ; en retirant une course et en la prédisant avec les autres, erreur médiane de 8 % en forêt. D/H10 n'ont aucune donnée. | `docs/plan/mesures/P6_temps_par_categorie.md` | 2026-12-23 |
+| E84 | Le relief LiDAR HD de l'IGN couvre les onze cartes françaises du traceur (Port-en-Bessin : tout sauf la mer) et suit leurs courbes de niveau, à 0,1 à 2,2 m près. | `docs/plan/mesures/P6_relief.md` | 2026-12-23 |
+| E85 | La carte des Airelles n'est pas à sa place : ses courbes ne correspondent au terrain à aucun décalage jusqu'à 2,4 km. L'application écarte alors le relief et le dit. | `docs/plan/mesures/P6_relief.md` ; `relief/placement.py` | 2026-12-23 |
 
 ## Réfuté
 
@@ -162,3 +164,5 @@ ce plan.
 | V34 | Un chemin qui coupe un ruisseau ou un fossé sans pont dessiné paie le franchissement. | Compter ces croisements sur les cartes du traceur, lui demander l'usage | Phase 6 |
 | V35 | En forêt facile, le moteur coupe là où le traceur voit une jambe qui suit un chemin. | Traces de coureurs (V18) | Phase 9 |
 | V36 | La vitesse de base n'est pas réglée : les courses publient une distance en ligne droite, l'application mesure sur l'itinéraire. | Carte et circuits d'une course dont les temps sont publics (Saint-Sever ou Grimbosq, demandés au traceur) | Phase 6 |
+| V37 | Justesse du dénivelé d'un circuit entier. | Trois circuits dont le traceur connaît le dénivelé ; écart de moins de 15 % (porte de la phase 10) | Phase 6 |
+| V38 | Un itinéraire qui contourne une colline peut manquer : la recherche se fait à plat. | Mesure de la phase 10, §2 : part des jambes dont le plus rapide change avec un coût selon la pente (seuil 15 %) | Phase 10 |

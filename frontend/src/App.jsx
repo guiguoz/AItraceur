@@ -19,6 +19,7 @@ import { buildMapPackage } from './services/mapPackage'
 import { documentUrl, uploadMapPackage, getLevels, getMapReading, getV1Inputs } from './services/apiV2'
 import MapReadingPanel from './components/v2/MapReadingPanel'
 import LegInspector from './components/v2/LegInspector'
+import ReliefPanel from './components/v2/ReliefPanel'
 import TerrainLayersPanel from './components/v2/TerrainLayersPanel'
 import LevelSheet from './components/v2/LevelSheet'
 import { ageWarning, circuitParams as levelParams, defaultFormat, findLevel, upgradeCircuit, winnerTimeText } from './services/levels'
@@ -311,6 +312,7 @@ function App() {
   const [levelsError, setLevelsError] = useState(null)
   const [categories, setCategories] = useState(null) // distances par catégorie d'âge, à titre indicatif
   const [winnerTimes, setWinnerTimes] = useState(null) // temps du vainqueur par catégorie (règlement FFCO)
+  const [reliefRevision, setReliefRevision] = useState(0)   // change quand le relief d'une carte arrive
   const [categoryPaces, setCategoryPaces] = useState(null) // allure des catégories, par format
   const getCircuitParams = (circuit) => levelParams(circuit, levels, categories, winnerTimes)
 
@@ -1276,9 +1278,10 @@ function App() {
               {mapIdV2 && mapReading?.detection.standard && (
                 <div className="bg-gray-700/50 p-4 rounded-xl border border-gray-700">
                   <h2 className="text-sm font-semibold text-gray-200 mb-3">Itinéraires entre deux postes</h2>
+                  <ReliefPanel mapId={mapIdV2} revision={terrainRevision} onArrived={() => setReliefRevision((n) => n + 1)} />
                   <LegInspector
                     mapId={mapIdV2}
-                    revision={terrainRevision}
+                    revision={`${terrainRevision}-${reliefRevision}`}
                     format={activeCircuit?.format ?? defaultFormat(mapReading.detection.standard)}
                     circuit={activeCircuit}
                     paces={categoryPaces?.[activeCircuit?.format ?? defaultFormat(mapReading.detection.standard)] ?? []}

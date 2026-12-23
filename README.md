@@ -60,7 +60,7 @@
 - **Contrôleur IOF/FFCO** : validation automatique des règles (dog-legs, jambes C01–C16)
 - **Boucle traceur ↔ contrôleur** : dialogue IA avec corrections automatiques (jusqu'à 5 itérations)
 - **Niveaux FFCO** : couleur du circuit (vert à noir en forêt, bleu à orange en sprint), fiche des règles avec la page du texte, emplacements admis à cette couleur sur la carte
-- **Inspecter une jambe** : deux clics donnent les itinéraires possibles, leur temps pour un vainqueur de la catégorie choisie, les lignes suivies, le point d'attaque et la ligne d'arrêt (sans le relief)
+- **Inspecter une jambe** : deux clics donnent les itinéraires possibles, leur temps pour un vainqueur de la catégorie choisie, les lignes suivies, le point d'attaque et la ligne d'arrêt ; après téléchargement du relief de l'IGN, les montées sont comptées
 - **Temps du vainqueur** : temps officiel de la catégorie choisie, avec la page du règlement des compétitions FFCO 2027
 - **FFCORulesEngine** : seuils du moteur v1 — distances (source non vérifiée), niveau interne, temps gagnants par catégorie exposés via `GET /api/v1/categories` ; seuils injectés dans le GA (remplace les constantes hardcodées)
 - **Détection circuit impossible** : score GA < -5000 → erreur explicite ; distance < 70 % cible → `warning` dans la réponse

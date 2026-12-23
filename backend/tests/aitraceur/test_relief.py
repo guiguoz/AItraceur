@@ -16,6 +16,7 @@ from aitraceur.relief.dtm import (
     tile_path,
     tiles_covering,
 )
+from aitraceur.relief.placement import placement_ratio, usable_dtm
 from aitraceur.relief.slope import climb_m, effort_m, total_rise
 from aitraceur.routes.context import build_context
 from aitraceur.routes.leg import analyze_leg
@@ -87,6 +88,27 @@ def test_missing_relief(tmp_path):
     assert dtm.coverage == pytest.approx(0.5, abs=0.05)
     assert climb_m(line((100, 100), (400, 100)), dtm) == 0
     assert climb_m(line((100, 100), (900, 100)), dtm) is None
+
+
+# --- Carte à sa place ---
+
+def rings(cx, cy, n=10):
+    """Courbes de niveau d'une colline ronde."""
+    a = np.linspace(0, 2 * math.pi, 60)
+    return [np.column_stack([cx + r * np.cos(a), cy + r * np.sin(a)]) for r in np.linspace(60, 250, n)]
+
+
+def test_contours_tell_if_the_map_is_in_place(tmp_path):
+    cx, cy = E0 * 1000 + 500, N0 * 1000 + 500
+    write_tiles(tmp_path, lambda x, y: 200 - 0.2 * np.hypot(x - cx, y - cy))
+    dtm = load_dtm(tmp_path, square(), EPSG)
+    assert placement_ratio(dtm, rings(cx, cy)) < 0.1
+    assert placement_ratio(dtm, rings(cx + 20, cy)) < 0.5
+    assert placement_ratio(dtm, rings(cx + 200, cy)) > 0.8
+    assert placement_ratio(dtm, rings(cx, cy, n=5)) is None       # trop peu de courbes
+    assert usable_dtm(tmp_path, square(), EPSG, rings(cx, cy))[0] is not None
+    assert usable_dtm(tmp_path, square(), EPSG, rings(cx + 200, cy)) == (None, True)
+    assert usable_dtm(tmp_path / "vide", square(), EPSG, rings(cx, cy)) == (None, False)
 
 
 # --- Montées ---

@@ -207,7 +207,10 @@ GA génère circuit
 - `POST /api/v2/maps/{id}/prepare` (tâche de fond) puis `POST /api/v2/maps/{id}/leg` ; une seule carte en mémoire
   (`leg_store.py`), champs rangés dans `fields/` du dossier de la carte.
 - Interface : `LegInspector.jsx`, `LegOverlay.jsx`, `services/legs.js`. Des mesures, aucun avis sur la jambe.
-- Les temps servent à comparer deux itinéraires : ni relief, ni calage sur de vraies courses avant les phases 9 et 10.
+- Les temps servent à comparer deux itinéraires : la vitesse de base n'est pas calée sur de vraies courses.
+- Relief : `relief/` (dalles, montées, contrôle de la place de la carte) et `api/v2/relief.py`, seul endroit qui
+  télécharge (IGN, à la demande du traceur, dans `{DATA_DIR}/dtm/`). Sans dalles, ou si les courbes de la carte ne
+  suivent pas le terrain, tout marche à plat et l'interface le dit. 100 m de montée comptent comme 1 km de plat.
 - Temps du vainqueur par catégorie : `winner_times` de `ffco_levels.json` (règlement des compétitions 2027). Il prime
   sur la longueur ; le moteur v1 n'en tient pas compte.
 

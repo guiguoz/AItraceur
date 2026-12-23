@@ -8,6 +8,13 @@
 > Phase « lointaine » : objectif, interfaces, portes et critères. Avant de coder, écrire
 > `docs/plan/P10_execution.md` (règles de travail §7).
 
+> **Avancé en phase 6, avec l'accord du traceur (23 décembre 2026)** : les §1 et §2 (altitudes,
+> montées, effort). Écarts au texte ci-dessous : l'application télécharge elle-même les dalles, une
+> fois, quand le traceur le demande (`api/v2/relief.py`) ; dalles brutes au pas de 2 m, donc aucun
+> lecteur GeoTIFF à installer ; contrôle de la place de la carte (`relief/placement.py`). Restent à
+> faire ici : la porte « dénivelé », le solveur sensible à la pente, les éléments de relief, `.omap`.
+> Mesures : `mesures/P6_relief.md`.
+
 ## But
 
 1. Donner au moteur le **relief** : dénivelé de chaque itinéraire, kilomètres-effort, règle des 4 %,

@@ -7,7 +7,7 @@ import { approachTexts, choiceText, pointAlong, routeFacts, timeText } from '../
 import { defaultFormat, paceCategory, paceWarning } from '../services/levels'
 
 const route = (time_s, gap, kind = 'L1') => ({
-  time_s, gap, length_m: 355.2, line_share: 0.82, max_offline_m: 40.4, n_turns: 3,
+  time_s, gap, length_m: 355.2, climb_m: null, line_share: 0.82, max_offline_m: 40.4, n_turns: 3,
   segments: [{ kind, coords: [[0, 0], [1, 1]] }],
 })
 const LEG = {
@@ -31,6 +31,11 @@ describe('textes de la jambe', () => {
       '355 m', 'le long d’une ligne 82 %', 'plus long passage sans rien suivre 40 m', '3 changements de direction',
     ])
     expect(routeFacts({ ...route(1, 0), max_offline_m: 0, n_turns: 1 }).slice(2)).toEqual(['1 changement de direction'])
+  })
+
+  it('donne la montée si le relief est connu', () => {
+    expect(routeFacts({ ...route(1, 0), climb_m: 12.4 })[1]).toBe('12 m de montée')
+    expect(routeFacts({ ...route(1, 0), climb_m: 0 })[1]).toBe('0 m de montée')
   })
 
   it('compte les choix', () => {
@@ -67,6 +72,7 @@ describe('LegReport', () => {
     expect(html).toContain('(+5 %)')
     expect(html).toContain('vainqueur D16 : 1,38 fois celui de H21 (11 courses)')
     expect(html).not.toContain('peu sûr')
+    expect(html).toContain('Montées non comptées')
     expect(html).toContain('sans ligne à suivre')
     expect(html).not.toContain('ligne discrète')       // légende : seulement ce qui est dessiné
     expect(html).not.toMatch(/conforme|bon |mauvais/i)

@@ -11,6 +11,7 @@ Arborescence :
     flag_decisions.json            # cultures, voies ferrées, routes : « libre » ou « interdit »
     terrain_<clé>.json.gz          # terrain et sites calculés, voir terrain_store.py
     fields/<clé>/                  # champs de temps des jambes, voir leg_store.py
+  {DATA_DIR}/dtm/                  # dalles d'altitude de l'IGN, communes aux cartes, voir relief.py
   {DATA_DIR}/symbol_library.json   # corrections réutilisables, clé "nom|type"
   {DATA_DIR}/levels_overrides.json # réponses du traceur sur les niveaux, clé levels.param_key
 """
@@ -32,6 +33,10 @@ def _data_dir() -> Path:
 
 def map_dir(map_id: str) -> Path:
     return _data_dir() / "maps" / map_id
+
+
+def dtm_dir() -> Path:
+    return _data_dir() / "dtm"
 
 
 def save_package(map_id: str, pkg_dict: dict) -> None:

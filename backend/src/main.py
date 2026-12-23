@@ -171,11 +171,13 @@ if _SRC_DIR not in sys.path:
 from src.api.v2.legs import router as _legs_v2_router
 from src.api.v2.levels import router as _levels_v2_router
 from src.api.v2.maps import router as _maps_v2_router
+from src.api.v2.relief import router as _relief_v2_router
 from src.api.v2.terrain import router as _terrain_v2_router
 from src.api.v2.v1_bridge import router as _v1_bridge_router
 app.include_router(_legs_v2_router)
 app.include_router(_levels_v2_router)
 app.include_router(_maps_v2_router)
+app.include_router(_relief_v2_router)
 app.include_router(_terrain_v2_router)
 app.include_router(_v1_bridge_router)
 

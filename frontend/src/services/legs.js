@@ -25,9 +25,10 @@ export function timeText(seconds) {
 }
 
 /** Mesures d'un itinéraire, dans l'ordre où le traceur les lit. */
-export function routeFacts({ length_m, line_share, max_offline_m, n_turns }) {
+export function routeFacts({ length_m, climb_m, line_share, max_offline_m, n_turns }) {
   return [
     metres(length_m),
+    climb_m != null && `${metres(climb_m)} de montée`,
     `le long d’une ligne ${percent(line_share)}`,
     max_offline_m >= 1 && `plus long passage sans rien suivre ${metres(max_offline_m)}`,
     `${n_turns} changement${n_turns > 1 ? 's' : ''} de direction`,

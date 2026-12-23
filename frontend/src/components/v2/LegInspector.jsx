@@ -122,7 +122,8 @@ export function LegReport({ leg }) {
       <p className="text-gray-400">
         Trait plein : le plus rapide. Tirets : les autres. Temps d’un vainqueur {leg.pace.category}
         {leg.pace.factor !== 1 && <> : {String(leg.pace.factor).replace('.', ',')} fois celui de H21</>} ({leg.pace.source_fr}).
-        Sans le relief, et vitesse de base encore à régler : bons pour comparer deux itinéraires, pas pour prévoir un temps de course.
+        {leg.climb_known ? 'Montées comptées : 100 m valent 1 km de plat. ' : 'Montées non comptées : le relief manque. '}
+        Vitesse de base encore à régler : bons pour comparer deux itinéraires, pas pour prévoir un temps de course.
       </p>
       {warning && <p className="text-amber-400">{warning}</p>}
       <p className="text-blue-400">Cliquez sur un nouveau départ pour une autre jambe.</p>

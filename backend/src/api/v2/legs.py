@@ -138,6 +138,7 @@ def _leg_out(facts: LegFacts, prepared: PreparedMap, pace: float) -> dict:
         "attack": _support(facts.attack[_ATTACK_OBVIOUSNESS]),
         "catching": line and _support(line) | {"line_class": cls},
         "barrier_at_control": facts.barrier_at_control,
+        "climb_known": all(r.climb_m is not None for r in facts.routes),
         "flags": list(facts.flags),
     }
 

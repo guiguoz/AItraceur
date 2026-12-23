@@ -122,6 +122,12 @@ export async function prepareLegs(mapId, isCurrent = () => true, waitMs = 500) {
   if (task.status === "error") throw new Error(task.error);
 }
 
+/** Relief de la carte : { status, tiles_total, tiles_present, size_mb, coverage, source_fr, error }. */
+export const getRelief = (mapId) => _fetch(`/api/v2/maps/${mapId}/relief`);
+
+/** Fait télécharger les altitudes de l'IGN qui manquent ; suivre avec getRelief. */
+export const downloadRelief = (mapId) => _post(`/api/v2/maps/${mapId}/relief/download`);
+
 /** Itinéraires entre deux points [lng, lat], à l'allure d'une catégorie ({ format, category }). */
 export const inspectLeg = (mapId, [a, b], { format, category }) =>
   _post(`/api/v2/maps/${mapId}/leg`, { a: { lnglat: a }, b: { lnglat: b }, format, category });

@@ -5,6 +5,7 @@
 
 import { useEffect, useState } from 'react'
 import { decideFlag, getSites, getTerrain, getTerrainLayer } from '../../services/apiV2.js'
+import { COLORS, FORMATS } from '../../services/levels.js'
 import { countRejected, FLAG_LABELS, narrowAccessText, REJECT_LABELS } from '../../services/terrainLabels.js'
 
 const LAYERS = [
@@ -17,11 +18,12 @@ const LAYERS = [
  * @param {{
  *   mapId: string,
  *   revision: number,                 change quand la lecture ou les observations changent
+ *   level: { format, color } | null,  niveau du circuit actif : quels emplacements y sont admis
  *   onDisplay: (display: { layers: Array, sites: Array|null }) => void,
  *   onCenter: (lnglat: [number, number]) => void,
  * }} props
  */
-export default function TerrainLayersPanel({ mapId, revision, onDisplay, onCenter }) {
+export default function TerrainLayersPanel({ mapId, revision, level = null, onDisplay, onCenter }) {
   const [terrain, setTerrain] = useState(null)
   const [error, setError] = useState(null)
   const [shown, setShown] = useState({})        // calque → affiché
@@ -43,18 +45,23 @@ export default function TerrainLayersPanel({ mapId, revision, onDisplay, onCente
     return () => { current = false }
   }, [mapId, revision, decided])
 
+  // Autre niveau : les emplacements admis changent, pas les zones.
+  const format = level?.format
+  const color = level?.color
+  useEffect(() => { setData((prev) => ({ ...prev, sites: undefined })) }, [format, color])
+
   useEffect(() => {
     if (!terrain) return undefined
     let current = true
     const missing = Object.keys(shown).filter((id) => shown[id] && !data[id])
     for (const id of missing) {
-      const load = id === 'sites' ? getSites(mapId).then((r) => r.sites) : getTerrainLayer(mapId, id)
+      const load = id === 'sites' ? getSites(mapId, format && { format, color }).then((r) => r.sites) : getTerrainLayer(mapId, id)
       load
         .then((value) => { if (current) setData((prev) => ({ ...prev, [id]: value })) })
         .catch((e) => { if (current) setError(e.message) })
     }
     return () => { current = false }
-  }, [mapId, terrain, shown, data])
+  }, [mapId, terrain, shown, data, format, color])
 
   useEffect(() => {
     onDisplay({
@@ -101,7 +108,21 @@ export default function TerrainLayersPanel({ mapId, revision, onDisplay, onCente
 
       {shown.sites && data.sites && (
         <div className="text-gray-400">
-          Rond vert : possible. Croix grise : refusé, passez la souris dessus pour savoir pourquoi.
+          {format ? (
+            <p>
+              <span className="text-gray-200">
+                {data.sites.filter((s) => s.allowed).length} admis en {COLORS[color].label.toLowerCase()},{' '}
+                {FORMATS.find((f) => f.id === format).label.toLowerCase()}.
+              </span>{' '}
+              Rond vert plein : admis. Rond violet vide : possible, mais pas à ce niveau. Croix grise : refusé.
+              Passez la souris dessus pour savoir pourquoi.
+            </p>
+          ) : (
+            <p>
+              Rond vert : possible. Croix grise : refusé, passez la souris dessus pour savoir pourquoi.
+              Créez un circuit pour voir les emplacements admis à son niveau.
+            </p>
+          )}
           <ul className="mt-1">
             {countRejected(data.sites).map(([reason, n]) => (
               <li key={reason}>{n} : {REJECT_LABELS[reason] ?? reason}</li>

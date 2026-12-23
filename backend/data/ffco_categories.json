@@ -1,4 +1,5 @@
 {
+  "_td_scale": "Échelle TD1–TD5 : vocabulaire interne du moteur v1 (échelle britannique). Le référentiel FFCO est dans aitraceur/levels/. Ne pas réutiliser.",
   "_source": "Guide du Traceur FFCO 2023 + IOF Competition Rules 2024",
   "_note": "Distances en mètres. min_m/max_m = fourchette FFCO par catégorie. winning_min = temps gagnant élite [min, max].",
 

@@ -16,67 +16,11 @@ import { TerrainAuditPanel } from './components/TerrainAuditPanel'
 import { buildSymbolInventory, resolveHighlightFeatures, OCAD_PARSER_VERSION } from './services/ocadInventory'
 import { buildGenerationParams, loadMapInputs, mapFields } from './services/generationParams'
 import { buildMapPackage } from './services/mapPackage'
-import { uploadMapPackage, getMapReading, getV1Inputs } from './services/apiV2'
+import { uploadMapPackage, getLevels, getMapReading, getV1Inputs } from './services/apiV2'
 import MapReadingPanel from './components/v2/MapReadingPanel'
 import TerrainLayersPanel from './components/v2/TerrainLayersPanel'
-import { FALLBACK_COLOR as _FALLBACK_COLOR } from './services/ffcoDefaults'
-
-// IOF/FFCO reference params — fallback hardcodé (remplacé par API au démarrage)
-const _FALLBACK_BASE = {
-  sprint: { target_length_m: 2800, winning_time_minutes: 12, technical_level: 'TD3', target_controls: 12 },
-  md:     { target_length_m: 8000, winning_time_minutes: 30, technical_level: 'TD4', target_controls: 18 },
-  ld:     { target_length_m: 14000, winning_time_minutes: 60, technical_level: 'TD4', target_controls: 25 },
-}
-const _FALLBACK_AGE = {
-  '10': 0.38, '12': 0.48, '14': 0.62, '16': 0.78, '18': 0.88,
-  '20': 0.93, '21': 0.97, '21E': 1.0,
-  '35': 0.88, '40': 0.82, '45': 0.76, '50': 0.70, '55': 0.65,
-  '60': 0.60, '65': 0.54, '70': 0.48, '75': 0.44, '80': 0.40,
-}
-
-// Cache module-level chargé depuis GET /api/v1/categories au démarrage
-let _ffcoApiCache = null
-
-function getCircuitParams(circuit) {
-  // ── Données officielles FFCO depuis l'API (si chargées) ──────────────────
-  if (_ffcoApiCache) {
-    if (circuit.type === 'couleur') {
-      const colorData = _ffcoApiCache.couleur?.[circuit.color]
-      if (colorData) return {
-        target_length_m: Math.round((colorData.min_m + colorData.max_m) / 2 / 100) * 100,
-        technical_level: colorData.td,
-        target_controls: colorData.target_controls,
-        winning_time_minutes: Math.round((colorData.winning_min[0] + colorData.winning_min[1]) / 2),
-        category: `Couleur-${circuit.color}`,
-      }
-    } else {
-      const category = `${circuit.sex}${circuit.category}`
-      const catData = _ffcoApiCache[circuit.type]?.[category]
-      if (catData) return {
-        target_length_m: Math.round((catData.min_m + catData.max_m) / 2 / 100) * 100,
-        technical_level: catData.td,
-        target_controls: catData.target_controls,
-        winning_time_minutes: Math.round((catData.winning_min[0] + catData.winning_min[1]) / 2),
-        category,
-      }
-    }
-  }
-  // ── Fallback hardcodé (tant que l'API n'est pas chargée ou catégorie inconnue) ──
-  if (circuit.type === 'couleur') {
-    return { ...(_FALLBACK_COLOR[circuit.color] ?? _FALLBACK_COLOR.Vert), category: 'Couleur' }
-  }
-  const base = _FALLBACK_BASE[circuit.type] ?? _FALLBACK_BASE.md
-  const ageFactor = _FALLBACK_AGE[circuit.category] ?? 1.0
-  const sexFactor = circuit.sex === 'D' ? 0.78 : 1.0
-  const factor = ageFactor * sexFactor
-  return {
-    ...base,
-    target_length_m: Math.round(base.target_length_m * factor / 100) * 100,
-    winning_time_minutes: Math.round(base.winning_time_minutes * factor),
-    target_controls: Math.max(5, Math.round(base.target_controls * factor)),
-    category: `${circuit.sex}${circuit.category}`,
-  }
-}
+import LevelSheet from './components/v2/LevelSheet'
+import { ageWarning, circuitParams as levelParams, findLevel, upgradeCircuit } from './services/levels'
 
 function haversineDistance(p, q) {
   const R = 6371000
@@ -356,6 +300,13 @@ function App() {
       .filter(c => c.id !== activeCircuitId)
       .flatMap(c => (c.controls || []).map(ctrl => ({ ...ctrl, circuitName: c.name })))
 
+  // Niveaux FFCO : règles de chaque couleur et limites d'âge
+  const [levels, setLevels] = useState(null)
+  const [ageLimits, setAgeLimits] = useState(null)
+  const [levelsError, setLevelsError] = useState(null)
+  const [categories, setCategories] = useState(null) // distances par catégorie d'âge, à titre indicatif
+  const getCircuitParams = (circuit) => levelParams(circuit, levels, categories)
+
   // Derived active circuit
   const activeCircuit = circuits.find(c => c.id === activeCircuitId) ?? null
 
@@ -471,14 +422,27 @@ function App() {
     }
   }
 
-  // Chargement des tables FFCO officielles depuis l'API (au démarrage)
+  const loadLevels = () => {
+    setLevelsError(null)
+    return getLevels()
+      .then(data => { setLevels(data.levels); setAgeLimits(data.age_limits) })
+      .catch(err => setLevelsError(err.message))
+  }
+
   useEffect(() => {
+    loadLevels()
     const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:8000'
     fetch(`${apiBase}/api/v1/categories`)
-      .then(r => r.ok ? r.json() : null)
-      .then(data => { if (data) _ffcoApiCache = data })
-      .catch(() => {}) // Fallback silencieux sur les constantes hardcodées
+      .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
+      .then(setCategories)
+      // Sans elles, les distances du niveau servent aussi pour une catégorie d'âge.
+      .catch(err => console.warn('[Catégories] non chargées :', err.message))
   }, [])
+
+  const openCreationForm = () => {
+    if (!levels) loadLevels()   // le serveur a pu démarrer après la page
+    setShowCreationForm(true)
+  }
 
   // Détection auto du contexte terrain basée sur les symboles OCAD
   useEffect(() => {
@@ -557,7 +521,7 @@ function App() {
     try {
       const res = await loadCompetition(id)
       const comp = res.data
-      setCircuits(comp.data.circuits || [])
+      setCircuits((comp.data.circuits || []).map(c => upgradeCircuit(c, ageLimits)))
       setActiveCircuitId(comp.data.activeCircuitId || null)
       if (comp.data.ocadMapId) setOcadMapId(comp.data.ocadMapId)
       if (comp.data.ocadBounds) setOcadBounds(comp.data.ocadBounds)
@@ -571,7 +535,7 @@ function App() {
 
   // Charge un circuit depuis GPX/KMZ directement sur la carte
   const handleLoadGpxControls = ({ controls, name, type, sex, category }) => {
-    const circuit = {
+    const circuit = upgradeCircuit({
       id: crypto.randomUUID(),
       name: name || 'Circuit GPX',
       type: type || 'sprint',
@@ -582,7 +546,7 @@ function App() {
       status: 'complete',
       aiSuggestions: [],
       suggestionIdx: 0,
-    }
+    }, ageLimits)
     setCircuits(prev => [...prev, circuit])
     setActiveCircuitId(circuit.id)
     setActiveTool('view')
@@ -641,6 +605,10 @@ function App() {
 
   const handleAiGenerate = async () => {
     if (isGenerating || !activeCircuit) return
+    if (!levels) {
+      setGenerationError('Les niveaux FFCO ne sont pas chargés. Vérifiez que le serveur est lancé, puis rechargez la page.')
+      return
+    }
     setIsGenerating(true)
     setGenerationError(null)
     setDialogue([])
@@ -677,7 +645,7 @@ function App() {
       setLastBbox(bbox)
       const circuitParams = getCircuitParams(activeCircuit)
       const mapContext = ocadData?.geojson ? buildMapContext(ocadData.geojson) : null
-      const isSprintCircuit = activeCircuit.type === 'sprint'
+      const isSprintCircuit = activeCircuit.format === 'sprint'
 
       const mapInputs = await loadMapInputs({
         hasOcadMap: !!ocadData, mapIdV2, mapErrorV2, getV1Inputs,
@@ -867,11 +835,11 @@ function App() {
   }
 
   const handleCompleteCircuit = async () => {
-    if (!activeCircuit || isGenerating) return
+    if (!activeCircuit || isGenerating || !levels) return
     const circuitParams = getCircuitParams(activeCircuit)
     const placed = activeCircuit.controls.filter(c => c.type === 'control')
     const missing = Math.max(2, circuitParams.target_controls - placed.length)
-    const isSprintCircuit = activeCircuit.type === 'sprint'
+    const isSprintCircuit = activeCircuit.format === 'sprint'
     const bbox = lastBbox
     setIsGenerating(true)
     setProgressLabel('Complétion du circuit…')
@@ -1052,6 +1020,7 @@ function App() {
       : null
 
   const courseDistance = computeCourseDistance(controls)
+  const activeLevel = levels && activeCircuit ? findLevel(levels, activeCircuit.format, activeCircuit.color) : null
 
   // ── Render ───────────────────────────────────────────────────────────────────
 
@@ -1121,7 +1090,7 @@ function App() {
           activeCircuitId={activeCircuitId}
           onSelect={setActiveCircuitId}
           onDelete={handleDeleteCircuit}
-          onAddNew={() => setShowCreationForm(true)}
+          onAddNew={() => openCreationForm()}
         />
 
         {/* Scrollable content */}
@@ -1271,6 +1240,7 @@ function App() {
                   <h2 className="text-sm font-semibold text-gray-200 mb-3">Terrain et emplacements</h2>
                   <TerrainLayersPanel
                     mapId={mapIdV2}
+                    level={activeLevel}
                     revision={terrainRevision}
                     onDisplay={setTerrainDisplay}
                     onCenter={([lng, lat]) => mapRef.current?.setView([lat, lng], 19)}
@@ -1378,22 +1348,36 @@ function App() {
                     {/* Paramètres IOF du circuit */}
                     {(() => {
                       const p = getCircuitParams(activeCircuit)
+                      if (!p) return null
+                      const tooHard = ageWarning(ageLimits, activeCircuit.category, activeCircuit.color)
                       return (
+                        <>
                         <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-[11px] pt-2 border-t border-blue-700/20">
                           <span className="text-gray-500">Distance cible</span>
                           <span className="text-gray-200 font-medium text-right">
                             {p.target_length_m >= 1000 ? `${(p.target_length_m / 1000).toFixed(1)} km` : `${p.target_length_m} m`}
                           </span>
-                          <span className="text-gray-500">Temps vainqueur</span>
-                          <span className="text-gray-200 font-medium text-right">~{p.winning_time_minutes} min</span>
-                          <span className="text-gray-500">Niveau tech.</span>
-                          <span className="text-yellow-400 font-medium text-right">{p.technical_level}</span>
+                          {p.indicative && (
+                            <>
+                              <span className="text-gray-500">Temps vainqueur</span>
+                              <span className="text-gray-200 font-medium text-right">~{p.winning_time_minutes} min</span>
+                            </>
+                          )}
                           <span className="text-gray-500">Postes cibles</span>
                           <span className="text-gray-200 font-medium text-right">{p.target_controls}</span>
                         </div>
+                        {p.indicative && (
+                          <p className="mt-1 text-[11px] text-gray-400">
+                            Distance et temps de la catégorie {p.category} : à titre indicatif, source non vérifiée.
+                          </p>
+                        )}
+                        {tooHard && <p role="alert" className="mt-1 text-[11px] text-amber-300">{tooHard}</p>}
+                        </>
                       )
                     })()}
                   </div>
+
+                  {activeLevel && <LevelSheet key={`${activeLevel.format}-${activeLevel.color}`} level={activeLevel} />}
 
                   {/* Tools */}
                   {activeCircuit.status !== 'ai_suggesting' && (
@@ -1445,7 +1429,7 @@ function App() {
                   )}
 
                   {/* Complétion automatique — suggestions épuisées avant cible */}
-                  {activeCircuit.status === 'needs_completion' && controls.length > 0 && (() => {
+                  {activeCircuit.status === 'needs_completion' && controls.length > 0 && levels && (() => {
                     const p = getCircuitParams(activeCircuit)
                     const missing = Math.max(1, p.target_controls - controlCount)
                     return (
@@ -1466,7 +1450,7 @@ function App() {
                   })()}
 
                   {/* Badge conformité IOF (visible quand circuit complet) */}
-                  {activeCircuit.status === 'complete' && controls.length > 0 && (() => {
+                  {activeCircuit.status === 'complete' && controls.length > 0 && levels && (() => {
                     const p = getCircuitParams(activeCircuit)
                     const distRatio = courseDistance / p.target_length_m
                     const distOk = distRatio >= 0.75 && distRatio <= 1.25
@@ -1536,7 +1520,7 @@ function App() {
                     <DialogueLog
                       dialogue={dialogue}
                       controleurReport={controleurReport}
-                      isGenerating={isGenerating && activeCircuit?.type === 'sprint'}
+                      isGenerating={isGenerating && activeCircuit?.format === 'sprint'}
                       progressLabel={progressLabel}
                       warning={sprintWarning}
                       distanceRatio={sprintDistanceRatio}
@@ -1544,7 +1528,7 @@ function App() {
 
                     {navSummary && (
                       <div className="mt-2 p-2 bg-gray-700/50 rounded-lg border border-gray-600 text-xs">
-                        <div className="font-medium text-gray-300 mb-1">Navigation — {navSummary.td_level}</div>
+                        <div className="font-medium text-gray-300 mb-1">Navigation</div>
                         <div className="flex gap-3 text-gray-400">
                           {navSummary.mean_attack != null && (
                             <span title="Point d'attaque moyen">Att: <span className={navSummary.mean_attack >= 0.6 ? 'text-green-400' : navSummary.mean_attack >= 0.4 ? 'text-yellow-400' : 'text-red-400'}>{navSummary.mean_attack.toFixed(2)}</span></span>
@@ -1578,7 +1562,7 @@ function App() {
                 <div className="text-center p-6 bg-gray-700/30 rounded-xl border border-dashed border-gray-600">
                   <p className="text-gray-400 text-sm mb-3">Créez votre premier circuit.</p>
                   <button
-                    onClick={() => setShowCreationForm(true)}
+                    onClick={() => openCreationForm()}
                     className="py-2.5 px-5 bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium rounded-lg transition-colors"
                   >
                     Créer un circuit
@@ -1646,13 +1630,15 @@ function App() {
       </main>
 
       {/* Circuit creation modal */}
-      <CircuitCreationModal
-        isOpen={showCreationForm}
+      {showCreationForm && <CircuitCreationModal
+        levels={levels}
+        ageLimits={ageLimits}
+        levelsError={levelsError}
         onClose={() => setShowCreationForm(false)}
         onCreateCircuit={handleCreateCircuit}
         competitionMode={competitionMode}
         existingCircuitCount={circuits.length}
-      />
+      />}
 
       {/* Competition load modal */}
       <CompetitionLoadModal

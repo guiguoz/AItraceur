@@ -22,6 +22,7 @@ class Site:
     label_fr: str
     obviousness: int              # 1 (évident) … 4 (difficile), après correction de contexte
     n_similar: int                # autres sites valables de même label_fr dans le voisinage
+    n_similar_objects: int        # autres éléments à qui ces sites appartiennent (maisons, arbres…)
     line_classes: tuple[str, ...]
     sym_num: int
     object_index: int | None

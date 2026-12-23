@@ -181,7 +181,22 @@ GA génère circuit
 - `stratifiedSample` (`services/generationParams.js`) garde 600 candidats, répartis par secteur et par type.
 - `building_polygons` est à part : intérieur interdit, coins et murs utilisables comme postes.
 - Règles de tracé : `docs/plan/A4_sources.md` §5 donne les éditions en vigueur, à revérifier à chaque phase.
+- Aucun chiffre de règle sans source : `backend/src/aitraceur/levels/ffco_levels.json` cite le texte et la page,
+  ou dit « choix du plan ».
 - Aucun numéro de symbole en dur hors de `backend/src/aitraceur/symbols/` (tests d'architecture).
+
+### Niveaux FFCO (phase 4)
+
+- Un circuit a un `format` (`sprint`, `md`, `ld`) et une couleur (`color`) : vert à noir en forêt, bleu, jaune ou
+  orange en sprint. L'échelle TD1-TD5 n'est plus dans l'interface ; elle reste interne au moteur v1
+  (`v1_technical_level`, fourni par l'API).
+- `backend/src/aitraceur/levels/` : données et citations (`ffco_levels.json`), lecture (`ffco.py`), tri des
+  emplacements par couleur (`sites_filter.py`, avec `sites/lines.py` pour la distance aux lignes).
+- `GET /api/v2/levels` et `/api/v2/levels/{format}/{couleur}` ; `/api/v2/levels/documents/{clé}` ouvre le PDF ;
+  `PUT /api/v2/levels/params` enregistre un réglage du traceur (jamais à la place d'un texte FFCO).
+- `GET /api/v2/maps/{id}/sites?format=&color=` ajoute `allowed` et le motif de refus à chaque emplacement.
+  La génération v1 n'applique pas encore ce tri : c'est la phase 6.
+- Interface : `LevelPicker.jsx`, `LevelSheet.jsx`, `services/levels.js`.
 
 ### Complétion de circuit + intercalation (App.jsx)
 

@@ -84,8 +84,19 @@ export const getTerrain = (mapId) => _fetch(`/api/v2/maps/${mapId}/terrain`);
 /** Calque GeoJSON : forbidden, impassable, inaccessible, mapped ou flagged. */
 export const getTerrainLayer = (mapId, layer) => _fetch(`/api/v2/maps/${mapId}/terrain/layers/${layer}`);
 
-/** Emplacements de poste, y compris les refusés et leur motif. */
-export const getSites = (mapId) => _fetch(`/api/v2/maps/${mapId}/sites?rejected=1`);
+/**
+ * Emplacements de poste, y compris les refusés et leur motif. Avec un niveau ({ format, color }),
+ * chaque emplacement valable dit s'il y est admis (`allowed`), sinon pourquoi (`detail_fr`).
+ */
+export const getSites = (mapId, level = null) => _fetch(
+  `/api/v2/maps/${mapId}/sites?rejected=1${level ? `&format=${level.format}&color=${level.color}` : ""}`
+);
+
+/** Niveaux FFCO : { levels, age_limits }. */
+export const getLevels = () => _fetch("/api/v2/levels");
+
+/** Adresse complète d'un texte cité, qu'il soit sur ce serveur ou en ligne. */
+export const documentUrl = (url) => (url.startsWith("/") ? `${BASE}${url}` : url);
 
 /** Tranche un cas (« voie_ferree », « circulation », « saisonnier ») : "libre", "interdit" ou null. */
 export const decideFlag = (mapId, flag, decision) => _put(`/api/v2/maps/${mapId}/flags/${flag}`, { decision });

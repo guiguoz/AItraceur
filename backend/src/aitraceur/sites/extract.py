@@ -368,7 +368,7 @@ def _judge(
             bearing = round(math.degrees(math.atan2(stand[0] - c.xy[0], stand[1] - c.xy[1])) % 360, 1)
         sites.append(Site(
             id=f"{prefix}:{rank}", xy=c.xy, stand_xy=stand, kind=c.kind, family=c.sem.family,
-            label_fr=c.label, obviousness=c.obviousness, n_similar=0, line_classes=c.line_classes,
+            label_fr=c.label, obviousness=c.obviousness, n_similar=0, n_similar_objects=0, line_classes=c.line_classes,
             sym_num=c.obj.sym_num, object_index=index, access_bearing_deg=bearing, rejected=rejected,
         ))
     return sites
@@ -448,8 +448,12 @@ def _with_context(sites: list[Site], radius_m: float) -> list[Site]:
             by_label.setdefault(s.label_fr, []).append(s)
     for group in by_label.values():
         xy = np.array([s.xy for s in group])
-        counts = cKDTree(xy).query_ball_point(xy, radius_m, return_length=True) - 1
-        for s, n in zip(group, counts):
+        owners = [s.id.rsplit(":", 1)[0] for s in group]
+        around = cKDTree(xy).query_ball_point(xy, radius_m)
+        for s, owner, near in zip(group, owners, around):
+            n = len(near) - 1
             harder = min(4, s.obviousness + 1) if n >= 2 else s.obviousness
-            out.append(replace(s, n_similar=int(n), obviousness=harder))
+            # « Bâtiment, coin nord-est » : les autres coins de la même maison ne trompent pas.
+            others = {owners[k] for k in near} - {owner}
+            out.append(replace(s, n_similar=n, n_similar_objects=len(others), obviousness=harder))
     return out

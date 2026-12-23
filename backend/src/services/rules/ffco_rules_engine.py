@@ -1,8 +1,11 @@
 """
-FFCORulesEngine — Source de vérité unique pour toutes les règles IOF/FFCO.
+FFCORulesEngine — Règles du moteur v1.
 
 Charge les 3 fichiers JSON de règles et expose des accesseurs typés
 utilisés par le GA (genetic_algo.py) et le Contrôleur (controleur.py).
+
+Échelle TD1–TD5 : vocabulaire interne du moteur v1 (échelle britannique). Le référentiel FFCO est
+dans `aitraceur/levels/`. Ne pas réutiliser.
 
 Usage :
     engine = FFCORulesEngine()

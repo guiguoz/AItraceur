@@ -6,6 +6,10 @@ import json
 from typing import Literal
 
 import shapely
+from aitraceur.levels.ffco import Color
+from aitraceur.levels.formats import Format
+from aitraceur.levels.sites_filter import site_verdict
+from aitraceur.sites.model import Site
 from aitraceur.terrain.layers import DECIDABLE_FLAGS
 from aitraceur.terrain.rasterize import iter_polygons
 from fastapi import APIRouter, HTTPException, Query
@@ -14,6 +18,7 @@ from pyproj import Transformer
 from shapely.geometry import Polygon
 
 from api.v2 import storage, terrain_store
+from api.v2.levels import spec_or_404
 from api.v2.terrain_store import MapNotReady, TerrainData, lnglat_converter
 
 router = APIRouter(prefix="/api/v2/maps/{map_id}", tags=["terrain-v2"])
@@ -81,9 +86,26 @@ def get_layer(
 
 
 @router.get("/sites")
-def get_sites(map_id: str, rejected: bool = Query(False)) -> dict:
-    """Emplacements de poste ; avec `rejected=1`, aussi les refusés et leur motif."""
+def get_sites(
+    map_id: str,
+    rejected: bool = Query(False),
+    fmt: Format | None = Query(None, alias="format"),
+    color: Color | None = Query(None),
+) -> dict:
+    """Emplacements de poste ; avec `rejected=1`, aussi les refusés et leur motif. Avec un format
+    et une couleur, chaque emplacement valable dit s'il convient à ce niveau, sinon pourquoi."""
+    if (fmt is None) != (color is None):
+        raise HTTPException(status_code=422, detail="Donnez le format et la couleur, ou aucun des deux.")
+    spec = spec_or_404(fmt, color) if fmt is not None else None
     data = _data(map_id)
+    lines = terrain_store.line_index(map_id) if spec is not None and fmt.domain == "forest" else None
+
+    def level_fields(site: Site) -> dict:
+        if spec is None or site.rejected is not None:
+            return {}
+        verdict = site_verdict(site, spec, lines)
+        return {"allowed": verdict.allowed, "detail_fr": verdict.detail_fr}
+
     sites = [s for s in data.sites if rejected or s.rejected is None]
     convert = lnglat_converter(data.epsg)
     places = convert([s.xy for s in sites])
@@ -95,6 +117,7 @@ def get_sites(map_id: str, rejected: bool = Query(False)) -> dict:
                 "obviousness": s.obviousness, "n_similar": s.n_similar,
                 "xy": s.xy, "stand_xy": s.stand_xy,
                 "lnglat": place, "stand_lnglat": stand if s.stand_xy else None,
+                **level_fields(s),
             }
             for s, place, stand in zip(sites, places, stands)
         ],

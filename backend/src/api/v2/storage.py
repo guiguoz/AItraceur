@@ -11,6 +11,7 @@ Arborescence :
     flag_decisions.json            # cultures, voies ferrées, routes : « libre » ou « interdit »
     terrain_<clé>.json.gz          # terrain et sites calculés, voir terrain_store.py
   {DATA_DIR}/symbol_library.json   # corrections réutilisables, clé "nom|type"
+  {DATA_DIR}/levels_overrides.json # réponses du traceur sur les niveaux, clé levels.param_key
 """
 
 from __future__ import annotations
@@ -87,6 +88,17 @@ def save_symbol_library(library: dict[str, str]) -> None:
     p = _data_dir() / "symbol_library.json"
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(library, indent=2), encoding="utf-8")
+
+
+def load_levels_overrides() -> dict[str, dict]:
+    p = _data_dir() / "levels_overrides.json"
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+
+
+def save_levels_overrides(overrides: dict[str, dict]) -> None:
+    p = _data_dir() / "levels_overrides.json"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(overrides, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def load_json(map_id: str, name: str, default=None):

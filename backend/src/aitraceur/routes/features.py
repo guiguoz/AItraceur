@@ -82,6 +82,23 @@ class RouteFacts:
         """Longueur parcourue sur un terrain de ces classes de vitesse (« V1 » à « V5 »)."""
         return float(self._share_m[np.isin(self.speed_class, _ranks(classes))].sum())
 
+    def longest_same_line_m(self, classes: Collection[str]) -> float:
+        """Plus long passage d'une traite le long d'une même ligne de ces classes."""
+        on = np.isin(self.line_class, _ranks(classes))
+        share = self._share_m
+        return max((
+            float(share[first:stop].sum()) for first, stop in _runs_of(np.where(on, self.line_id, -1)) if on[first]
+        ), default=0.0)
+
+    def n_ground_kinds(self, min_share: float) -> int:
+        """Familles de lignes suivies et classes de vitesse qui tiennent au moins cette part de l'itinéraire."""
+        if self.length_m <= 0:
+            return 0
+        share, family = self._share_m / self.length_m, np.array(self.line_family)
+        lines = sum(share[family == f].sum() >= min_share for f in set(self.line_family) - {""})
+        speeds = sum(share[self.speed_class == v].sum() >= min_share for v in np.unique(self.speed_class))
+        return int(lines + speeds)
+
     def offline_runs(self, classes: Collection[str], open_counts: bool) -> list[OfflineRun]:
         """Passages sans ligne de ces classes ni, si `open_counts`, terrain ouvert."""
         guided = np.isin(self.line_class, _ranks(classes))

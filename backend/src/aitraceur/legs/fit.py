@@ -62,9 +62,14 @@ def leg_conformity(
         found += _town(leg, spec)
     else:
         reference = _reference(leg, spec)
-        route = leg.routes[0] if reference == 0 else leg.guided[reference]
-        found += _forest(leg, route, b, spec, lines, config)
+        found += _forest(leg, reference_facts(leg, spec), b, spec, lines, config)
     return Conformity(not found, tuple(found), reference)
+
+
+def reference_facts(leg: LegFacts, spec: LevelSpec) -> RouteFacts:
+    """L'itinéraire sur lequel la jambe se juge à ce niveau. Il en faut au moins un."""
+    reference = 0 if spec.fmt is Format.SPRINT else _reference(leg, spec)
+    return leg.routes[0] if reference == 0 else leg.guided[reference]
 
 
 def min_color(

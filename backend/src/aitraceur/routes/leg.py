@@ -39,6 +39,7 @@ class LegFacts:
     attack: Mapping[int, Support | None]       # par évidence maximale de l'élément d'attaque
     catching: Mapping[str, Support | None]     # par classe de ligne
     barrier_at_control: bool                   # ville : infranchissable collé au poste, qui commande l'approche
+    n_obstacles: int                           # infranchissables sur la ligne droite, à contourner
     multi_level: tuple[bool, ...]              # par itinéraire : passe par un pont, un tunnel…
 
     @property
@@ -92,6 +93,7 @@ def analyze_leg(a_xy: XY, b_xy: XY, ctx: LegContext, *, guided: Collection[str] 
             for cls in LINE_CLASSES
         },
         barrier_at_control=ctx.sprint and from_b is not None and _barrier(b_xy, from_b, ctx),
+        n_obstacles=_obstacles(a_xy, b_xy, ctx),
         multi_level=tuple(len(r.xy) > 1 and ctx.multi_level.intersects(LineString(r.xy)) for r in routes),
     )
 
@@ -113,6 +115,16 @@ def _alternatives(key: str, a_xy: XY, b_xy: XY, ctx: LegContext, config) -> tupl
         if found.routes or math.isinf(radius):
             return found, fb
         radius = wider(radius)
+
+
+def _obstacles(a_xy: XY, b_xy: XY, ctx: LegContext) -> int:
+    """Zones infranchissables que coupe la ligne droite."""
+    grid, n = ctx.grid, max(2, math.ceil(2 * math.dist(a_xy, b_xy) / ctx.grid.res_m))
+    x, y = np.linspace(a_xy, b_xy, n).T
+    rows = np.clip(((grid.y0 - y) / grid.res_m).astype(int), 0, grid.n_rows - 1)
+    cols = np.clip(((x - grid.x0) / grid.res_m).astype(int), 0, grid.n_cols - 1)
+    blocked = np.isinf(ctx.cost[PHYSICAL][rows, cols])
+    return int((np.diff(blocked.astype(np.int8)) == 1).sum())
 
 
 def _barrier(b_xy: XY, from_b: TimeField, ctx: LegContext) -> bool:

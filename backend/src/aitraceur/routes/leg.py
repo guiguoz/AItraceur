@@ -62,9 +62,12 @@ class LegFacts:
         return max(shares, default=None)
 
 
-def analyze_leg(a_xy: XY, b_xy: XY, ctx: LegContext, *, guided: Collection[str] = ()) -> LegFacts:
-    """Jambe entre deux places de coureur (`Site.stand_xy`). `guided` : classes de lignes à essayer."""
-    return _describe(_search(a_xy, b_xy, ctx, guided), ctx)
+def analyze_leg(
+    a_xy: XY, b_xy: XY, ctx: LegContext, *, guided: Collection[str] = (), radius_m: float | None = None,
+) -> LegFacts:
+    """Jambe entre deux places de coureur (`Site.stand_xy`). `guided` : classes de lignes à essayer ;
+    `radius_m` : comme pour `analyze_both_ways`."""
+    return _describe(_search(a_xy, b_xy, ctx, guided, radius_m), ctx)
 
 
 def analyze_both_ways(
@@ -100,6 +103,10 @@ def _turned(found: RouteSet) -> RouteSet:
 
 
 def _search(a_xy: XY, b_xy: XY, ctx: LegContext, guided: Collection[str], radius_m: float | None = None) -> _Found:
+    if b_xy < a_xy:
+        # Toujours cherchée dans le même sens : deux itinéraires presque aussi rapides pourraient
+        # sinon s'échanger selon que l'on part de A ou de B.
+        return _search(b_xy, a_xy, ctx, guided, radius_m).reversed()
     found, from_a, from_b = _alternatives(PHYSICAL, a_xy, b_xy, ctx, ctx.routes, radius_m)
     variants = {}
     for key in guided:

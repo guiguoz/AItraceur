@@ -46,6 +46,8 @@ def _replacements(course: Course, place: int, book: Rulebook) -> Iterator[Course
         if leg.b in stops or book.catalog.sites[leg.b].id in avoided or book.leg(leg.b, after) is None:
             continue
         new = (*stops[:place], leg.b, *stops[place + 1:])
+        if any(book.folds_back(*new[k - 1:k + 2]) for k in (place - 1, place, place + 1) if 1 <= k < len(new) - 1):
+            continue
         tried.append((-book.total(book.parts([book.leg(a, b) for a, b in pairwise(new[:-1])])), new))
     for _, new in sorted(tried):
         if not book.violations(new):

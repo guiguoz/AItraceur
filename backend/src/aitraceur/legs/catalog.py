@@ -110,6 +110,21 @@ def guided_for(spec: LevelSpec) -> dict[str, bool]:
     return {guided_key(spec.get("handrail_classes")): spec.get("open_counts_as_handrail")}
 
 
+def reach_m(max_length_m: float) -> float:
+    """Longueur de circuit pour laquelle le catalogue est fait : la demande, arrondie aux 500 m
+    supérieurs. Un circuit un peu plus court ou un peu plus long se trouve dans le même catalogue."""
+    return 500.0 * math.ceil(max_length_m / 500)
+
+
+def leg_window(spec: LevelSpec, max_course_m: float, config: CatalogConfig | None = None) -> tuple[tuple[float, float], float]:
+    """Longueurs de jambe cherchées, et rayon des champs de temps, le même pour toutes les jambes.
+    La vérification d'un circuit s'en sert aussi : elle retrouve ainsi les mêmes itinéraires."""
+    config = config or (TOWN if spec.fmt is Format.SPRINT else FOREST)
+    low, high = spec.leg_length_m
+    bounds = low, max(2 * low, min(high, config.max_leg_share * max_course_m))
+    return bounds, config.field_margin * bounds[1]
+
+
 def build_catalog(
     ctx: LegContext, lines: LineIndex, sites: Sequence[Site], spec: LevelSpec, *,
     start_xy: XY, finish_xy: XY, max_course_m: float,
@@ -135,15 +150,14 @@ def build_catalog(
     ]
     fixed = (*ends, *required)
     kept = (*fixed, *_spread(close, [s.xy for s in fixed], config.max_sites, rng))
-    low, high = spec.leg_length_m
-    bounds = low, max(2 * low, min(high, config.max_leg_share * max_course_m))
+    bounds, radius_m = leg_window(spec, max_course_m, config)
     pairs, last = _pairs(kept, len(fixed), bounds, config, rng), _last_legs(kept, bounds[1], config)
 
     legs, refused, to_finish = {}, Counter(), {}
     with tempfile.TemporaryDirectory(prefix="aitraceur_") as folder:
         # Les champs de temps, plusieurs Go en ville, passent par le disque le temps du calcul.
         fields = FieldStore(ctx.grid, ctx.cost, Path(folder), ram_mb=2000, disk_mb=math.inf, mmap=True)
-        job = _Job(replace(ctx, fields=fields), lines, spec, kept, config.field_margin * bounds[1], config.max_detour)
+        job = _Job(replace(ctx, fields=fields), lines, spec, kept, radius_m, config.max_detour)
         for found in _run(job, pairs, last, config, progress):
             legs.update(found.legs)
             refused.update(found.refused)
@@ -152,7 +166,7 @@ def build_catalog(
         fields.release()
     return LegCatalog(
         spec=spec, sites=kept, legs=dict(sorted(legs.items())), to_finish=dict(sorted(to_finish.items())),
-        examined=len(legs) + sum(refused.values()), refused=dict(refused.most_common()),
+        examined=len(legs) + sum(refused.values()), refused=dict(sorted(refused.items(), key=lambda x: (-x[1], x[0]))),   # sans dépendre de l'ordre des calculs
         n_allowed_sites=len(allowed), near_run_m=near, warnings=warnings,
     )
 

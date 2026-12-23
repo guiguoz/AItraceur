@@ -41,6 +41,10 @@ DEFAULT_SCORE = ScoreConfig()
 _SAME_PLACE_M = 5.0
 """Deux itinéraires plus proches que cela sont au même endroit, pour compter les croisements."""
 
+MIN_LINE_ANGLE_DEG = 30.0
+"""Angle du trait à un poste, dans les circuits proposés. source="implementation" : la même valeur que la
+règle du retour sur ses pas (`min_turn_back_deg`), qui porte, elle, sur les itinéraires."""
+
 
 @dataclass(frozen=True)
 class CourseViolation:
@@ -110,6 +114,17 @@ class Rulebook:
     def turns_back(self, arriving: LegEntry, leaving: LegEntry) -> bool:
         gap = angle(leaving.exit_bearing_deg, arriving.approach_bearing_deg + 180)
         return gap < self.rules.min_turn_back_deg.value
+
+    def folds_back(self, a: int, b: int, c: int) -> bool:
+        """Au poste `b`, le trait repart presque par où il est arrivé, même si les itinéraires diffèrent.
+        L'application ne le propose pas ; dans un circuit du traceur, ce n'est pas une faute."""
+        return c != FINISH and angle(self.bearing[b, a], self.bearing[b, c]) < MIN_LINE_ANGLE_DEG
+
+    @cached_property
+    def bearing(self) -> np.ndarray:
+        """Direction du trait de chaque poste vers chaque autre, en degrés depuis le nord."""
+        east, north = (self.xy[None] - self.xy[:, None]).transpose(2, 0, 1)
+        return np.degrees(np.arctan2(east, north)) % 360
 
     def crossings(self, one: LegEntry, two: LegEntry) -> int:
         """Combien de fois deux itinéraires passent d'un côté à l'autre l'un de l'autre."""

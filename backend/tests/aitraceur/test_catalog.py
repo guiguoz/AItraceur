@@ -5,6 +5,8 @@ from dataclasses import replace
 
 import pytest
 
+from aitraceur.courses.check import check_course
+from aitraceur.courses.model import CourseBrief
 from aitraceur.legs.catalog import (
     FINISH,
     FOREST,
@@ -14,7 +16,7 @@ from aitraceur.legs.catalog import (
     guided_for,
 )
 from aitraceur.legs.fit import leg_conformity
-from aitraceur.levels.ffco import Color, level_spec
+from aitraceur.levels.ffco import Color, level_spec, load_levels
 from aitraceur.levels.formats import Format
 from aitraceur.levels.sites_filter import site_verdict
 from aitraceur.routes.context import PHYSICAL, build_context
@@ -171,3 +173,19 @@ def test_a_fixed_window_is_never_enlarged():
     ctx.fields.n_computed = 0
     assert not analyze_both_ways(a, b, ctx, radius_m=100)[0].routes
     assert ctx.fields.n_computed == 2
+
+
+def test_a_proposed_leg_is_measured_the_same_when_checked(yellow):
+    """Le catalogue et « Vérifier mon circuit » trouvent les mêmes itinéraires, dans les deux sens."""
+    brief = CourseBrief(Color.JAUNE, Format.MD, distance_km=(3.5, 4.0))
+    catalog = yellow.catalog()
+    kept = [(a, b) for a, b in catalog.legs if a != START]
+    assert any(a < b for a, b in kept) and any(a > b for a, b in kept)
+    for a, b in kept[::max(1, len(kept) // 25)]:
+        found = check_course(
+            yellow.ctx, yellow.lines, yellow.spec, brief, load_levels(), start_xy=(300, 100), finish_xy=(300, 200),
+            controls=[catalog.sites[a], catalog.sites[b]],
+        )
+        leg = found.legs[1]
+        assert leg.ok
+        assert replace(leg.leg, a=a, b=b) == catalog.legs[a, b]

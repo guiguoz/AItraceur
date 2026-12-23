@@ -22,7 +22,7 @@ from aitraceur.courses.model import Course, CourseBrief, target_of
 from aitraceur.courses.polish import polish
 from aitraceur.evalbench.access import unreachable_counter
 from aitraceur.evalbench.metrics import course_metrics, lnglat_to_local_m
-from aitraceur.legs.catalog import CatalogConfig, LegCatalog, build_catalog, guided_for
+from aitraceur.legs.catalog import CatalogConfig, LegCatalog, build_catalog, guided_for, reach_m
 from aitraceur.levels.ffco import Color, LevelSpec, load_levels
 from aitraceur.levels.formats import Format
 from aitraceur.mapmodel.package import load_map_package
@@ -90,7 +90,7 @@ class Bench:
         target = target_of(self.brief.request(), self.spec, self.levels)
         return build_catalog(
             self.ctx, self.lines, self.sites, self.spec, start_xy=self.start, finish_xy=self.finish,
-            max_course_m=500.0 * math.ceil(target.max_length_m / 500), seed=seed, config=config,
+            max_course_m=reach_m(target.max_length_m), seed=seed, config=config,
         )
 
     def courses(self, catalog: LegCatalog, seed: int, config: AssembleConfig) -> tuple[tuple[Course, ...], str | None]:

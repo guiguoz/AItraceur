@@ -11,7 +11,7 @@ from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from aitraceur.legs.catalog import LegCatalog, build_catalog, guided_for
+from aitraceur.legs.catalog import LegCatalog, build_catalog, guided_for, reach_m
 from aitraceur.levels.ffco import LevelSpec
 from aitraceur.routes.context import LegContext, build_context
 from aitraceur.routes.timefield import XY
@@ -64,10 +64,9 @@ def catalog_for(
     """Le catalogue de cette demande : gardé en mémoire, sinon calculé (une à trois minutes)."""
     prepared = leg_store.prepared_map(map_id)
     params = {name: repr(p.value) for name, p in spec.params.items()}
-    # Un circuit un peu plus court ou un peu plus long se trouve dans le même catalogue.
-    reach_m = 500.0 * -(-max_course_m // 500)
+    reach = reach_m(max_course_m)
     base = (
-        prepared.key, spec.fmt.value, spec.color.value, json.dumps(params, sort_keys=True), start, finish, reach_m,
+        prepared.key, spec.fmt.value, spec.color.value, json.dumps(params, sort_keys=True), start, finish, reach,
     )
     ids = [s.id for s in required]
     with _building:
@@ -76,7 +75,7 @@ def catalog_for(
             key = hashlib.sha256(repr((base, ids)).encode()).hexdigest()[:16]
             catalog = build_catalog(
                 course_context(map_id, prepared, spec), terrain_store.line_index(map_id), prepared.data.sites, spec,
-                start_xy=start, finish_xy=finish, max_course_m=reach_m, required=required, progress=progress,
+                start_xy=start, finish_xy=finish, max_course_m=reach, required=required, progress=progress,
             )
             _catalogs[key] = StoredCatalog(key, base, map_id, prepared.key[1], catalog, prepared.data.epsg)
             while len(_catalogs) > _MAX_CATALOGS:

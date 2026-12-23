@@ -185,3 +185,22 @@ def test_course_totals():
     assert course.run_m == pytest.approx(sum(leg.route_m for leg in course.legs))
     assert course.length_m == pytest.approx(sum(leg.straight_m for leg in course.legs))
     assert [(leg.a, leg.b) for leg in course.legs] == list(pairwise(course.stops))
+
+
+def test_the_line_never_folds_back_on_itself():
+    """Au poste 2, le trait vers le 3 revient sur le départ, mais l'itinéraire part de l'autre côté :
+    permis dans un circuit du traceur, jamais proposé."""
+    points = [(0, 0), (0, 60), (0, 500), (20, 150), (500, 500), (500, 100)]
+    changes = {(2, 3): {"exit_bearing_deg": 0.0, "interest": 0.99}}
+    cat = catalog(points, changes=changes)
+    ask = brief(1.0, 3.5, n_controls=(3, 4))
+    book = Rulebook(cat, ask)
+    assert book.folds_back(START, 2, 3) and not book.folds_back(START, 2, 4)
+    assert not book.turns_back(cat.legs[START, 2], cat.legs[2, 3])
+    result = assemble(cat, ask)
+    assert result.courses
+    for course in result.courses:
+        assert not any(book.folds_back(*three) for three in zip(course.stops, course.stops[1:], course.stops[2:], strict=False))
+        for place in range(1, len(course.stops) - 1):
+            for new in alternatives_at(course, place, book):
+                assert not any(book.folds_back(*three) for three in zip(new.stops, new.stops[1:], new.stops[2:], strict=False))

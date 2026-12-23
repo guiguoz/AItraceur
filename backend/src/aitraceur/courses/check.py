@@ -8,8 +8,18 @@ from dataclasses import dataclass
 from itertools import pairwise
 
 from aitraceur.courses.constraints import CourseViolation, Rulebook
-from aitraceur.courses.model import Course, CourseBrief
-from aitraceur.legs.catalog import FINISH, START, LegCatalog, LegEntry, leg_entry, near_runs, place
+from aitraceur.courses.model import Course, CourseBrief, target_of
+from aitraceur.legs.catalog import (
+    FINISH,
+    START,
+    LegCatalog,
+    LegEntry,
+    leg_entry,
+    leg_window,
+    near_runs,
+    place,
+    reach_m,
+)
 from aitraceur.legs.fit import leg_conformity
 from aitraceur.legs.interest import leg_interest
 from aitraceur.levels.ffco import Levels, LevelSpec
@@ -60,6 +70,7 @@ def check_course(
     sites = (place("depart", "départ", start_xy), place("arrivee", "arrivée", finish_xy), *placed)
     stops = [START, *range(2, len(sites)), FINISH]
     guided = [k for k in ctx.cost if k != PHYSICAL]
+    bounds, radius_m = leg_window(spec, reach_m(target_of(brief, spec, levels).max_length_m))
     checks, legs, to_finish = [], {}, {}
     for k, (a, b) in enumerate(pairwise(stops), start=1):
         one, two = sites[a], sites[b]
@@ -69,7 +80,11 @@ def check_course(
         if one.stand_xy == two.stand_xy:
             checks.append(LegCheck(False, ("Les deux postes sont au même endroit.",), None))
             continue
-        found = analyze_leg(one.stand_xy, two.stand_xy, ctx, guided=guided)
+        # Même fenêtre que le catalogue : une jambe proposée est jugée sur les mêmes itinéraires.
+        usual = math.dist(one.stand_xy, two.stand_xy) <= bounds[1]
+        found = analyze_leg(one.stand_xy, two.stand_xy, ctx, guided=guided, radius_m=radius_m if usual else None)
+        if usual and not found.routes:
+            found = analyze_leg(one.stand_xy, two.stand_xy, ctx, guided=guided)
         if not found.routes:
             checks.append(LegCheck(False, ("Aucun itinéraire entre les deux postes.",), None))
             continue
@@ -90,7 +105,7 @@ def check_course(
         checks.append(LegCheck(not problems, tuple(dict.fromkeys(problems)), legs[a, b]))
     drawn = LegCatalog(
         spec=spec, sites=sites, legs=legs, to_finish=to_finish, examined=len(legs), refused={},
-        n_allowed_sites=len(controls), near_run_m=near_runs([s for s in sites if s.stand_xy is not None], spec, ctx)
+        n_allowed_sites=len(controls), near_run_m=near_runs([s for s in sites if s.stand_xy is not None], spec, ctx, radius_m)
         if all(s.stand_xy is not None for s in sites) else {},
     )
     book = Rulebook(drawn, brief, levels=levels)

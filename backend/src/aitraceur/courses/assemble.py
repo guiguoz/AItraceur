@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from aitraceur.courses.constraints import Rulebook
+from aitraceur.courses.constraints import MIN_LINE_ANGLE_DEG, Rulebook
 from aitraceur.courses.model import Course, CourseBrief
 from aitraceur.legs.catalog import FINISH, START, LegCatalog, LegEntry
 
@@ -149,6 +149,8 @@ class Assembler:
         if state.legs:
             back = np.abs((exits.exit_deg - state.legs[-1].approach_bearing_deg) % 360 - 180)
             ok &= back >= book.rules.min_turn_back_deg.value
+            line = np.abs((book.bearing[last, exits.to] - book.bearing[last, state.stops[-2]] + 180) % 360 - 180)
+            ok &= line >= MIN_LINE_ANGLE_DEG
         rank = np.flatnonzero(ok)
         if not len(rank):
             return []

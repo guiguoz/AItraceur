@@ -63,7 +63,7 @@
     "site_max_obviousness":  { "kind": "number", "null_fr": "sans limite", "label_fr": "Difficulté maximale d’un poste, de 1 (évident) à 4 (difficile)" },
     "site_on_line":          { "kind": "line",   "null_fr": "non", "label_fr": "Poste obligatoirement sur une ligne nette" },
     "site_max_dist_to_line_m": { "kind": "number", "unit": "m", "null_fr": "sans limite", "label_fr": "Distance maximale entre le poste et une ligne" },
-    "site_beside_line_m":    { "kind": "number", "unit": "m", "null_fr": "non", "label_fr": "Objet difficile accepté s’il est collé à une ligne, à moins de" },
+    "site_beside_line_m":    { "kind": "number", "unit": "m", "null_fr": "non", "label_fr": "Petit objet (arbre, rocher…) accepté s’il est collé à une ligne, à moins de" },
     "handrail_classes":      { "kind": "lines",  "label_fr": "Lignes que le coureur peut suivre" },
     "open_counts_as_handrail": { "kind": "bool", "label_fr": "Un terrain découvert guide comme une ligne" },
     "max_offline_m":         { "kind": "number", "unit": "m", "null_fr": "sans limite", "label_fr": "Plus long passage sans suivre de ligne" },

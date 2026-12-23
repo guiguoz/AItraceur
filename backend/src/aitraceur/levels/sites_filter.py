@@ -39,9 +39,9 @@ def site_verdict(site: Site, spec: LevelSpec, lines: LineIndex | None) -> SiteVe
 
 
 def _beside_line(site: Site, spec: LevelSpec, lines: LineIndex | None) -> bool:
-    """Objet collé à une ligne que ce niveau sait suivre : la ligne y mène, même s'il est petit."""
+    """Objet isolé (arbre, rocher…) collé à une ligne que ce niveau sait suivre : elle y mène."""
     dist = spec.get("site_beside_line_m")
-    return dist is not None and lines.nearest(site.xy, spec.get("handrail_classes"), dist) is not None
+    return dist is not None and site.kind == "ponctuel" and lines.nearest(site.xy, spec.get("handrail_classes"), dist) is not None
 
 
 _WAIVED_BESIDE_LINE = ("site_max_obviousness", "site_on_line", "site_max_dist_to_line_m")

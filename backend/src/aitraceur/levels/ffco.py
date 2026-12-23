@@ -163,7 +163,7 @@ def load_levels(path: Path | None = None, overrides: Mapping[str, Mapping] | Non
 
     def make_param(fmt: Format, color: Color, name: str, entry: Mapping) -> Param:
         answer = (overrides or {}).get(param_key(fmt, color, name))
-        if answer is not None and entry["source"] == PLAN:
+        if answer is not None and entry["source"] not in citations:
             entry = answer
         source = entry["source"]
         if source not in citations and source != PLAN and not source.startswith(TRACEUR):

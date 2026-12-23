@@ -50,7 +50,8 @@ def test_every_value_has_a_source():
         for key in ("emphasis_source", "distance_source", "leg_length_source"):
             sources[name, key] = f[key]
     sources["ages"] = RAW["age_limits"]["source"]
-    assert {k: s for k, s in sources.items() if s not in known} == {}
+    assert {k: s for k, s in sources.items()
+            if s not in known and not re.fullmatch(r"traceur, \d{4}-\d{2}-\d{2}", s)} == {}
     unused = set(RAW["citations"]) - set(sources.values())
     assert unused == {"TAP_COLLE"}   # sert à la question 11 de la revue de calage
 

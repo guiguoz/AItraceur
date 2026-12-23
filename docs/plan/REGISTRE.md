@@ -77,6 +77,7 @@ ce plan.
 | E60 | Dans les cartes de ville du traceur, les chemins pavés (501.10 à 501.13, 529.12 à 529.15) ont souvent un trait principal nul : leur largeur est celle du double trait. Sans en tenir compte, Bayeux n'avait que 7 jonctions de chemins au lieu de 237. | Sonde des symboles des six cartes ; `mapPackage.test.js`, `test_read_map.py` | 2026-12-23 |
 | E61 | `ocad2geojson` 2.1.20 arrête tout le rendu de Bayeux (« Symbol mismatch ») : le PC du traceur ne la dessinait que grâce à une retouche manuelle de `node_modules`, absente du dépôt. Corrigé dans `backend/tile-service/drawable.js`. | Comparaison des deux copies du paquet ; `backend/tile-service/test.js` | 2026-12-23 |
 | E62 | Avec les entrées du registre et à cache chaud, la graine 0 redonne le même tracé sur 7 captures sur 7 (2 sur 7 en phase 0, E46). | `docs/plan/mesures/P2_apres.md` | 2026-12-23 |
+| E63 | À Bayeux, le symbole 301.2 est dessiné en surfaces et en traits : 8 étangs étaient lus infranchissables ou ignorés selon le démarrage (ordre d'un `frozenset`). Seule carte des six concernée. Corrigé : la surface l'emporte. | `test_read_map.py`, `docs/plan/comptes-rendus/P2.md` | 2026-12-23 |
 
 ## Réfuté
 

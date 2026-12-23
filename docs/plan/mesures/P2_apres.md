@@ -44,6 +44,20 @@ tenu, avec des normes toutes confirmées par le traceur.
 Pas d'amélioration partout : au Dôme, les jambes sont moins régulières et le circuit est plus long que
 demandé ; à Ste Anne, il est plus court. Le moteur v1 reste gelé ; ces points relèvent des phases 3 à 6.
 
+## Contrôle après confirmation des symboles
+
+Les symboles confirmés par le traceur (`confirmed_symbols.json`) et la correction des étangs de
+Bayeux (E63) changent les entrées de Bayeux et de Kûti ; celles de Port-en-Bessin sont identiques.
+Les deux cartes ont été rejouées, graines 0 à 4 :
+
+| Carte | Postes mal placés | Longueur demandée | Longueur (médiane) | Régularité des jambes |
+|---|---|---|---|---|
+| Bayeux | 0 0 0 0 0 | 2800 m | 3301 (2551 au-dessus) | 0.53 (0.38) |
+| Kûti | 0 0 0 0 0 | 7300 m | 7812 (7367 au-dessus) | 0.47 (0.37) |
+
+Le critère 3 reste tenu. Longueur et régularité varient beaucoup pour un petit changement
+d'entrées : même constat que V32, à traiter à partir de la phase 3.
+
 ## Reproductibilité
 
 Graine 0 rejouée après les mesures, à chaud : tracé identique sur 7 captures sur 7.

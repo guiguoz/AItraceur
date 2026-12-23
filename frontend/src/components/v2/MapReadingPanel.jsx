@@ -10,6 +10,7 @@ const STANDARDS = ["ISOM2017_2", "ISSPROM2019", "ISOM2000", "ISSOM2007"];
 
 const STATUS_LABEL = {
   norme: { label: "norme", color: "#2a7a2a" },
+  confirme: { label: "confirmé", color: "#2a7a2a" },
   herite: { label: "hérité", color: "#b07a00" },
   nom: { label: "nom", color: "#b07a00" },
   conflit: { label: "conflit", color: "#c0392b" },

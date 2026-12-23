@@ -1,6 +1,9 @@
 """Tests du classement de symboles (étape 2.5)."""
 
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -246,7 +249,7 @@ def test_course_symbols_ignored_unless_they_change_terrain(standard, major, kind
     from aitraceur.symbols.classify import _classify_symbol, _load_hints, _load_semantics
     sym = MapSymbol(sym_num=major * 1000, code=f"{major}.0", major=major, minor=0, name=name,
                     kinds=frozenset({kind}), line_width_mm=None, n_objects=3)
-    r = _classify_symbol(sym, standard, _load_semantics(standard), _load_hints(), {})
+    r = _classify_symbol(sym, standard, _load_semantics(standard), _load_hints(), {}, {})
     assert r.status == status, r.note
     if status in ("norme", "nom"):
         assert r.semantics.passability.value == "interdit"
@@ -256,7 +259,7 @@ def _classify(standard, major, kind, name, width=None):
     from aitraceur.symbols.classify import _classify_symbol, _load_hints, _load_semantics
     sym = MapSymbol(sym_num=major * 1000, code=f"{major}.0", major=major, minor=0, name=name,
                     kinds=frozenset({kind}), line_width_mm=width, n_objects=3)
-    return _classify_symbol(sym, standard, _load_semantics(standard), _load_hints(), {})
+    return _classify_symbol(sym, standard, _load_semantics(standard), _load_hints(), {}, {})
 
 
 @pytest.mark.parametrize("standard, major, kind, name", [
@@ -298,3 +301,64 @@ def test_line_width_does_not_touch_other_meanings_of_501_and_529():
     assert _classify("ISSPROM2019", 529, "L", "Conduite", 0.5).semantics.family == "ouvrage"
     motorway = _classify("ISOM2000", 501, "L", "Autoroute", 0.9).semantics
     assert motorway.label_fr != "chemin pavé"
+
+
+# ---------------------------------------------------------------------------
+# Symboles hors norme confirmés par le traceur (étape 2.10)
+# ---------------------------------------------------------------------------
+
+def _read_club_symbol(standard, code, kind, name, overrides=None):
+    major, minor = (int(part) for part in code.split("."))
+    sym_num = major * 1000 + minor
+    pkg_dict = village(standard)
+    pkg_dict["symbols"].append({
+        "sym_num": sym_num, "code": code, "major": major, "minor": minor,
+        "name": name, "sym_type": None,
+        "kinds": [kind], "line_width_mm": None, "n_objects": 1,
+    })
+    return read_map(load_map_package(pkg_dict), overrides=overrides or {}).readings[sym_num]
+
+
+@pytest.mark.parametrize("code,kind,name,passability,site", [
+    ("509.101", "L", "Voie de chemin de fer, Zone inte", "interdit", None),
+    ("411.2", "L", "Végétation infranchissable, Haie", "infranchissable", None),
+    ("413.1", "P", "Verger (point unique)", "libre", None),
+    ("512.101", "P", "Pont ou entrée de tunnel (un seu", "ouvre", "ponctuel"),
+    ("114.2", "P", "Kivihunnik", "libre", "ponctuel"),
+])
+def test_confirmed_symbol(code, kind, name, passability, site):
+    r = _read_club_symbol("ISSPROM2019", code, kind, name)
+    assert r.status == "confirme"
+    assert (r.semantics.passability.value, r.semantics.site) == (passability, site)
+
+
+def test_confirmed_symbol_needs_the_same_name():
+    """Même numéro, autre nom : la confirmation ne s'applique pas."""
+    assert _read_club_symbol("ISSPROM2019", "413.1", "P", "Autre chose").status == "herite"
+
+
+def test_override_wins_over_confirmed():
+    r = _read_club_symbol(
+        "ISSPROM2019", "413.1", "P", "Verger (point unique)", {413001: "ponctuel_fin"},
+    )
+    assert r.status == "corrige"
+
+
+def test_symbol_drawn_as_area_and_line_is_read_as_area():
+    """Étang de Bayeux (301.2, surfaces et traits) : son sens dépendait du démarrage."""
+    script = (
+        "from aitraceur.mapmodel.package import MapSymbol\n"
+        "from aitraceur.symbols.classify import _lookup_semantics, _load_semantics\n"
+        "sym = MapSymbol(sym_num=301002, code='301.2', major=301, minor=2, name='Etendue',\n"
+        "                kinds=frozenset('AL'), line_width_mm=None, n_objects=3)\n"
+        "print(_lookup_semantics(sym, _load_semantics('ISSPROM2019'), 'ISSPROM2019')[0].passability.value)"
+    )
+    src = Path(__file__).parents[2] / "src"
+    seen = {
+        subprocess.run(
+            [sys.executable, "-c", script], capture_output=True, text=True, check=True,
+            env={**os.environ, "PYTHONPATH": str(src), "PYTHONHASHSEED": str(seed)},
+        ).stdout.strip()
+        for seed in range(4)
+    }
+    assert seen == {"infranchissable"}

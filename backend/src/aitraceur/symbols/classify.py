@@ -19,6 +19,9 @@ from aitraceur.symbols.roles import LineClass, Passability, SpeedClass, SymbolSe
 
 _SEMANTICS_DIR = Path(__file__).parent / "semantics"
 _HINTS_FILE = Path(__file__).parent / "name_hints.json"
+# Symboles hors norme dont le traceur a confirmé le sens. Le nom fait partie de la clé, tel
+# qu'OCAD l'enregistre (coupé à 32 caractères) : un même numéro peut changer de sens.
+_CONFIRMED_FILE = Path(__file__).parent / "confirmed_symbols.json"
 
 # Annexe A1 §2.5 : sous ces numéros, une ligne est un chemin pavé si elle est large d'au
 # moins 0,30 mm, un simple bord de zone pavée sinon.
@@ -30,7 +33,7 @@ _PAVED_LINE_WIDTH_MM = 0.30
 class SymbolReading:
     symbol: MapSymbol
     semantics: SymbolSemantics | None
-    status: str     # "norme" | "herite" | "nom" | "conflit" | "corrige" | "inconnu" | "ignore"
+    status: str     # "norme" | "herite" | "nom" | "conflit" | "confirme" | "corrige" | "inconnu" | "ignore"
     note: str
 
 
@@ -71,13 +74,14 @@ def read_map(
     standard = detection.standard
     semantics_table = _load_semantics(standard) if standard else {}
     hints = _load_hints()
+    confirmed = _load_confirmed()
 
     readings: dict[int, SymbolReading] = {}
     n_unknown_sym = 0
     n_unknown_obj = 0
 
     for sym_num, sym in pkg.symbols.items():
-        reading = _classify_symbol(sym, standard, semantics_table, hints, overrides)
+        reading = _classify_symbol(sym, standard, semantics_table, hints, confirmed, overrides)
         readings[sym_num] = reading
         if reading.status in ("inconnu", "herite"):
             n_unknown_sym += 1
@@ -100,6 +104,7 @@ def _classify_symbol(
     standard: str | None,
     semantics_table: dict[str, dict],
     hints: list[dict],
+    confirmed: Mapping[tuple[str, str, str], dict],
     overrides: Mapping[int, str],
 ) -> SymbolReading:
     # 1. corrige
@@ -128,6 +133,15 @@ def _classify_symbol(
             symbol=sym, semantics=None, status="ignore",
             note="aucun objet dans la carte"
         )
+
+    # confirme — avant la norme, qui ne connaît pas ces symboles ou contredit leur nom
+    for kind in sorted(sym.kinds):
+        entry = confirmed.get((sym.code, kind, _normalize(sym.name).strip()))
+        if entry is not None:
+            return SymbolReading(
+                symbol=sym, semantics=_dict_to_semantics(entry), status="confirme",
+                note=entry["source"],
+            )
 
     # 3 & 4. norme / herite
     if semantics_table:
@@ -185,8 +199,12 @@ def _lookup_semantics(
 
     Retourne (semantics, status, note) ou None si absent de la norme.
     """
+    # Surface avant ligne : un étang dessiné avec son trait de rive reste un étang. L'ordre
+    # d'un frozenset change d'un démarrage à l'autre, et le sens du symbole avec lui.
+    kinds = sorted(sym.kinds)
+
     # Essais par ordre de précision : code_complet/kind → code_majeur/kind
-    for kind in sym.kinds:
+    for kind in kinds:
         # Code complet (ex. "521.7/A")
         precise_key = f"{sym.code}/{kind}"
         if precise_key in semantics_table:
@@ -195,7 +213,7 @@ def _lookup_semantics(
             return sem, "norme", f"entrée {precise_key!r} dans la table {semantics_table.get('_standard', '')}"
 
     # Numéro principal (ex. "521/A")
-    for kind in sym.kinds:
+    for kind in kinds:
         major_key = f"{sym.major}/{kind}"
         if major_key in semantics_table:
             sem = _dict_to_semantics(semantics_table[major_key])
@@ -208,7 +226,7 @@ def _lookup_semantics(
     }
     if sym.major in major_codes_in_table:
         return None, "herite", (
-            f"numéro principal {sym.major} connu mais type {list(sym.kinds)} absent "
+            f"numéro principal {sym.major} connu mais type {kinds} absent "
             f"→ pas de sémantique sûre"
         )
 
@@ -329,3 +347,8 @@ def _dict_to_semantics(d: dict) -> SymbolSemantics:
 
 def _load_hints() -> list[dict]:
     return json.loads(_HINTS_FILE.read_text(encoding="utf-8"))
+
+
+def _load_confirmed() -> dict[tuple[str, str, str], dict]:
+    entries = json.loads(_CONFIRMED_FILE.read_text(encoding="utf-8"))
+    return {(e["code"], e["kind"], _normalize(e["name"])): e["semantics"] for e in entries}

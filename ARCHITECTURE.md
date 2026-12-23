@@ -90,7 +90,7 @@ backend/src/aitraceur_proto/
 | `learning/` | `ocad_patch_scorer.py`, `patch_feature_extractor.py`, `style_normalizer.py` | CNN V4 (MobileNetV3-Small ONNX, F1=0.814) + XGBoost V3 fallback, HeatmapCache |
 | `terrain/` | `osm_fetcher.py`, `elevation_fetcher.py`, `mapant_fetcher.py` | OSM Overpass, IGN LIDAR, MapAnt fallback |
 | `optimization/` | `route_analyzer.py`, `route_calculator.py`, `detector.py` | NetworkX A*, diversité Jaccard, dog-legs |
-| `rules/` | `ffco_rules_engine.py` | Source de vérité FFCO/IOF (distances, TD, temps gagnants) |
+| `rules/` | `ffco_rules_engine.py` | Seuils du moteur v1 ; les règles FFCO sourcées sont dans `src/aitraceur/levels/` |
 | `export/` | `iof_exporter.py`, `gpx_exporter.py`, `pdf_exporter.py`, `kml_exporter.py` | IOF XML 3.0, GPX, PDF, KML/KMZ |
 | `knowledge_base/` | `local_rag.py`, `ai_assistant.py`, `course_rules_retriever.py` | RAG local (22 PDF indexés), chaîne LLM |
 | `ocad/` | `parser.py`, `geojson_extractor.py`, `terrain_descriptor.py` | Lecture binaire OCAD, extraction GeoJSON |
@@ -132,7 +132,7 @@ frontend/src/
 │   ├── OcadAnalysisPanel.jsx  # Analyse des features ISOM chargées
 │   ├── AISuggestionPanel.jsx  # Validation/refus des postes suggérés
 │   ├── DialogueLog.jsx        # Échanges traceur↔contrôleur + rapport IOF/FFCO
-│   ├── CircuitCreationModal.jsx # Création circuit (type, catégorie, TD, force_mode)
+│   ├── CircuitCreationModal.jsx # Création circuit (format, couleur, catégorie)
 │   ├── CircuitSelector.jsx    # Sélecteur circuits multi (sidebar)
 │   ├── ControlsList.jsx       # Liste postes avec icônes IOF
 │   ├── GpxImporter.jsx        # Import traces GPX
@@ -153,7 +153,7 @@ frontend/src/
 Utilisateur pose départ/arrivée sur la carte
     │
     ▼
-CircuitCreationModal → paramètres (catégorie, TD, force_mode)
+CircuitCreationModal → paramètres (format, couleur, catégorie)
     │
     ▼
 App.jsx → generateSprint() / generateCircuitAsync()

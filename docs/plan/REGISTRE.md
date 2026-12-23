@@ -87,6 +87,10 @@ ce plan.
 | E70 | Les 11 hectares « inaccessibles » de Ste Anne II sont la légende et l'habillage, à gauche de la carte : l'atteignabilité les écarte sans réglage. Un autre morceau d'habillage touche le terrain et reste compté comme terrain. | Image du calque, étape 3.10 | 2026-12-23 |
 | E71 | Le symbole 715 existe depuis la révision ISSprOM 2019-2 de février 2024 (reprise après changement de carte). La mention « 715 n'existe pas » de `01_ETAT_DES_LIEUX.md` était vraie pour les tables d'alors. | A4 §5 | 2026-12-23 |
 | E72 | L'image de la carte était posée sans rotation sur un rectangle nord-sud, alors que les axes du Lambert-93 sont tournés de 2 à 3° en Normandie. Les postes, eux, étaient à leur vraie place : au coin nord-ouest, l'image s'en écartait de 139 m au Dôme, 239 m à Bayeux, 387 m à Port-en-Bessin (coin du fichier, marge comprise). Corrigé : écart calculé sous 0,4 m. Touche aussi la carte de chaleur, lue sur la même image. | `backend/tile-service/georef.js` et `test.js` | 2026-12-23 |
+| E73 | Le RTS de décembre 2025 (§3.2.2 d, p. 9) donne aux 17-18 ans le niveau orange, ou violet s'il est acquis, avec 120 min pour le vainqueur. Le plan (« 17 ans : noir ») suivait l'édition précédente. | `test_levels.py` ; A2 §2 | 2026-12-23 |
+| E74 | Les textes FFCO ne chiffrent ni la proximité d'une ligne, ni le point d'attaque, ni la ligne d'arrêt, ni l'allure par couleur : ces valeurs sont des choix, soumis au traceur. Les éditions 2026 lues n'en donnent pas non plus. | A4 §5 ; `backend/tools/calage.py` | 2026-12-23 |
+| E75 | Compter les emplacements semblables au lieu des éléments refusait, en sprint bleu et jaune, les coins d'une maison isolée. À Port-en-Bessin, 4 303 emplacements admis au lieu de 3 233. | `n_similar_objects` ; `docs/plan/mesures/P4_sites_par_niveau.md` | 2026-12-23 |
+| E76 | En bleu, la distance à une ligne (question 1) ne décide presque rien : à la Forêt de Caen, 1 404 emplacements admis à 5 m, 1 429 à 50 m. Le tri vient de la nature de l'élément. | Mesure du 23 décembre, Forêt de Caen | 2026-12-23 |
 
 ## Réfuté
 
@@ -118,7 +122,7 @@ ce plan.
 | V01 | Norme réelle de chacune des cartes du traceur. | **Résolu le 23 décembre 2026** : six cartes, détection automatique juste sur les six (`P2_cartes.md`). | — |
 | V02 | Numérotation réelle des sous-symboles dans ses fichiers OCAD. | Sonde de l'étape 2.3.0 | Phase 2 |
 | V03 | Passage minimal entre bâtiments en ISSprOM 2019. | **Résolu le 23 décembre 2026 → E64** : 0,40 mm, soit 1,6 m au 1:4 000. | — |
-| V04 | Source « Guide du Traceur FFCO 2023 » de `ffco_categories.json`. | Demander le document au traceur ; d'ici là, distances par catégorie affichées « source non vérifiée » | Phase 4 |
+| V04 | Source « Guide du Traceur FFCO 2023 » de `ffco_categories.json`. | Demander le document au traceur ; d'ici là, distances par catégorie affichées « source non vérifiée » : fait en phase 4. Document toujours à obtenir | Ouvert |
 | V05 | Ligne de base des tests du dépôt (non exécutés pendant l'analyse). | `pytest`, `vitest` | Phase 0 |
 | V06 | Utilité du CNN pour classer des interpostes. | Gain de K8 avec et sans | Phase 9 |
 | V07 | Format des parcours dans un fichier `.ocd`. | Sonde sur un fichier réel du traceur | Phase 9 |

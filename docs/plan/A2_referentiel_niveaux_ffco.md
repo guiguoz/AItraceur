@@ -28,9 +28,13 @@ numérotation imprimée « n/12 ».
 | vert | très facile | Acquisition des fondamentaux (MF p. 4) | T1, T2, T3 | niveau maximal des 10 ans et moins ; 30 min |
 | bleu | facile | Acquisition des techniques de base (MF p. 5) | T4 à T7 | niveau maximal des 11-12 ans ; 40 min |
 | jaune | moyen | Notions de relief, de végétation, de visée (MF p. 6) | T8, T9 | niveau maximal des 13-14 ans ; 60 min |
-| orange | difficile | Acquisition des automatismes de base (MF p. 7) | T10, T11, T12 | niveau maximal des 15-16 ans ; 80 min |
-| violet | très difficile | Anticipation et adaptation (MF p. 8) | T13, T14 | plus de 16 ans |
-| noir | extrême | Stratégie et performance (MF p. 9) | T15, T16, T17 | plus de 16 ans |
+| orange | difficile | Acquisition des automatismes de base (MF p. 7) | T10, T11, T12 | niveau maximal des 15-16 ans, 80 min, et des 17-18 ans, 120 min |
+| violet | très difficile | Anticipation et adaptation (MF p. 8) | T13, T14 | 15-18 ans si l'orange est acquis ; plus de 18 ans |
+| noir | extrême | Stratégie et performance (MF p. 9) | T15, T16, T17 | plus de 18 ans |
+
+Âges et durées revus le 23 décembre 2026 d'après le RTS de décembre 2025 (§3.2.2 d, p. 9) : la durée est celle
+**du vainqueur**, le niveau supérieur est admis « si le niveau est acquis », et les 17-18 ans ont leur ligne
+(orange, ou violet). L'édition précédente s'arrêtait à 16 ans.
 
 La correspondance couleur ↔ étape n'est pas écrite en toutes lettres dans le texte de la Méthode :
 elle est portée par la **couleur du bandeau** de chaque tableau (vert p. 4, bleu p. 5, jaune p. 6,
@@ -237,6 +241,8 @@ réponse est consignée dans `levels/ffco_levels.json` avec `source: "traceur, <
 | 8 | `pace_factor` | voir §4 et §5 | Allures de référence par couleur sur ses terrains. |
 | 9 | Classement des lignes à astérisque (A1 §3.1) | L2\* ou L3\* | Une falaise, une ravine sont-elles des lignes pour un niveau bleu ? |
 | 10 | Part des postes violets sans ligne d'arrêt | un tiers | Proportion attendue. |
+| 11 | `site_beside_line_m` (vert, bleu), ajouté en phase 4 | non | Un petit objet collé au chemin convient-il ? TAP p. 8 l'admet en vert ; MF p. 5 cite rochers et clôtures en bleu. |
+| 12 | `site_max_similar_nearby` (sprint bleu, jaune), ajouté en phase 4 | 2 | Combien d'éléments semblables à moins de 30 m du poste ? |
 
 ## 8. Ce que cette annexe ne couvre pas
 

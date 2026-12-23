@@ -1,0 +1,27 @@
+# Revue de calage des niveaux (étape 4.6)
+
+`python tools/calage.py`, depuis `backend/`, imprime les questions et les valeurs en service.
+Questions envoyées au traceur le 23 décembre 2026, avec deux captures de la Forêt de Caen (vert et bleu).
+**Réponses : en attente.** Le message regroupait la forêt puis la ville : son numéro diffère de celui de l'outil.
+
+| Outil | Message | Réglage | Valeur en service | Proposée | Réponse |
+|---|---|---|---|---|---|
+| 1 | 1 | Distance du poste à une ligne, bleu | 30 m | 30 m | |
+| 2 | 2 | Point d'attaque, bleu / jaune | 50 / 150 m | la même | |
+| 3 | 3 | Ligne d'arrêt, bleu / jaune / orange | 50 / 100 / 150 m | la même | |
+| 4 | 4 | Changements de direction sans poste, vert | 1 | 1 | |
+| 5 | 5 | Variante qui ne compte plus, vert | + 50 % | + 50 % | |
+| 6 | 11 | Angle d'un changement de direction, sprint | 45° | 45° | |
+| 7 | 6 | Terrains traversés | V1-V2 vert et bleu, V3 jaune et orange, V4 violet, V5 noir | les mêmes | |
+| 8 | 7 | Allure par rapport au noir | 2,5 / 2,2 / 1,9 / 1,5 / 1,25 / 1 ; sprint 2 / 1,5 / 1,2 | les mêmes ; sprint non présenté | |
+| 9 | 8 | Falaises et ravines suivables en bleu | oui | oui | |
+| 10 | 9 | Postes violets sans ligne d'arrêt | un tiers | un tiers | |
+| 11 | 10 | Petit objet collé au chemin, vert et bleu | non | oui, à 5 m au plus | |
+| 12 | 12 | Éléments semblables à moins de 30 m, sprint bleu et jaune | 2 | 2 | |
+
+## Effet mesuré
+
+- Question 1, Forêt de Caen, bleu : 1 404 emplacements admis à 5 m, 1 429 à 50 m. Le réglage compte peu.
+- Question 11, Forêt de Caen, à 5 m : 702 emplacements de plus en vert, 949 en bleu. Mesuré avant de limiter la
+  règle aux objets isolés : à refaire avec la réponse.
+- Question 12, Le Dôme, limite de 1, 2, 3 ou 5 : 1 618, 2 114, 2 441, 2 846 emplacements admis.

@@ -57,9 +57,10 @@
 - **HeatmapCache** : grille de scores V2 précomputée (O(1) lookups GA), Smart Seeding population initiale — source : OCAD tile service (priorité) ou MapAnt (fallback forêt/LD)
 - **Forbidden mask vectoriel** : polygones OOB extraits directement depuis les symboles OCAD (100 % fiable) ; requête Overpass bâtiments skippée → gain ~50s
 - **Ancrage vectoriel ISOM Phase 2** : postes ancrés sur les features OCAD réelles via `scipy.spatial.KDTree` (O(log N)) — pénalité si poste trop loin (rayon 40 m sprint / 80 m forêt), attractivité fournie par le registre de symboles (`backend/src/api/v2/v1_bridge.py`)
-- **Contrôleur IOF/FFCO** : validation automatique des règles (dog-legs, jambes C01–C16, TD1-5/PD1-5)
+- **Contrôleur IOF/FFCO** : validation automatique des règles (dog-legs, jambes C01–C16)
 - **Boucle traceur ↔ contrôleur** : dialogue IA avec corrections automatiques (jusqu'à 5 itérations)
-- **FFCORulesEngine** : source de vérité unique pour les seuils FFCO/IOF — distances, TD, temps gagnants par catégorie exposés via `GET /api/v1/categories` ; seuils injectés dans le GA (remplace les constantes hardcodées)
+- **Niveaux FFCO** : couleur du circuit (vert à noir en forêt, bleu à orange en sprint), fiche des règles avec la page du texte, emplacements admis à cette couleur sur la carte
+- **FFCORulesEngine** : seuils du moteur v1 — distances (source non vérifiée), niveau interne, temps gagnants par catégorie exposés via `GET /api/v1/categories` ; seuils injectés dans le GA (remplace les constantes hardcodées)
 - **Détection circuit impossible** : score GA < -5000 → erreur explicite ; distance < 70 % cible → `warning` dans la réponse
 - **Analyse de routes** : NetworkX A*, diversité des itinéraires (Jaccard), détection dog-legs, Re-Ranker Top-3 (budget 15s) ; bouton 🔍 par jambe → k polylines colorées sur la carte (bleu/orange/rouge)
 - **DialogueLog** : panneau visuel des échanges traceur↔contrôleur avec score IOF/FFCO par itération
@@ -330,7 +331,7 @@ Ce projet s'est inspiré des outils et standards suivants :
 
 - **[Streeto](https://streeto.co.uk)** — logiciel de génération de circuits sprint en milieu urbain
 - **[IOF XML 3.0](https://orienteering.sport/iof/it/data-standard-3-0/)** — standard international d'échange de données pour l'orientation
-- **Normes IOF/FFCO de tracé** — règles officielles de conception de circuits (TD1-5, PD1-5, contrôle des dog-legs, distances, dénivelé)
+- **Normes IOF/FFCO de tracé** — règles officielles de conception de circuits (couleurs FFCO, contrôle des dog-legs, distances, dénivelé)
 - **[ocad2geojson / ocad-tiler](https://github.com/openlayers/ocad-tiler)** — lecture et rendu des fichiers cartographiques OCAD `.ocd`
 - **[OpenStreetMap](https://www.openstreetmap.org) / [Overpass API](https://overpass-api.de)** — données géographiques terrain (bâtiments, routes, obstacles)
 - **[Ollama](https://ollama.ai)** — moteur LLM local (Llama 3)

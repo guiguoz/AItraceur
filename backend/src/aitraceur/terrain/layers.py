@@ -124,6 +124,32 @@ def mapped_area(
     return _as_multi(zone), int(n - keep.sum())
 
 
+def hidden_area(
+    pkg: MapPackage, semantics: Mapping[int, SymbolSemantics],
+) -> shapely.Geometry | None:
+    """Morceaux de carte cachés par un aplat blanc imprimé par-dessus tout le terrain.
+
+    Le dessin existe toujours dessous, mais le coureur ne le voit pas. Le blanc de la forêt,
+    lui, est imprimé sous les autres couleurs : il ne cache rien.
+    """
+    terrain_tops = [
+        s.top_order for num, s in pkg.symbols.items()
+        if s.n_objects and s.top_order is not None and s.white_fill_order is None
+        and num in semantics and semantics[num].family != "mise_en_page"
+    ]
+    if not terrain_tops:
+        return None
+    covers = {
+        num for num, s in pkg.symbols.items()
+        if s.white_fill_order is not None and s.white_fill_order < min(terrain_tops)
+    }
+    geoms = [
+        o.geom for o in pkg.objects
+        if o.sym_num in covers and o.kind == "A" and o.geom is not None and not o.geom.is_empty
+    ]
+    return shapely.union_all(geoms) if geoms else None
+
+
 def _cells_along(grid: Grid, geoms: list) -> np.ndarray:
     """Cellules traversées par les bords, les lignes et les points."""
     mask = np.zeros(grid.shape, dtype=bool)
@@ -214,6 +240,10 @@ def build_terrain(
         zone, n_dropped = mapped_area(pkg, (i.geom for i in items), radius, config)
         if n_dropped:
             warnings.append(f"{n_dropped} dessin(s) isolé(s) hors du terrain, non pris en compte.")
+        hidden = hidden_area(pkg, semantics)
+        if hidden is not None and hidden.intersects(zone):
+            zone = _as_multi(zone.difference(hidden))
+            warnings.append("Une partie du dessin est cachée par un aplat blanc : elle est hors de la carte.")
     if zone.is_empty:
         raise ValueError("La carte ne contient aucun objet de terrain utilisable.")
 

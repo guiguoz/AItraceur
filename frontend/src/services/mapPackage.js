@@ -5,6 +5,9 @@
 
 export const MAP_PACKAGE_SCHEMA = "aitraceur.mappackage/1";
 
+/** Type OCAD d'un symbole de surface. */
+const AREA_SYMBOL = 3;
+
 const GEOM_TO_KIND = {
   Point: "P",
   LineString: "L",
@@ -26,6 +29,24 @@ function lineWidth(sym) {
   if (sym.lineWidth == null) return null;
   const fill = sym.doubleLine?.dblMode ? sym.doubleLine.dblWidth ?? 0 : 0;
   return round(Math.max(sym.lineWidth, fill) / 100, 4);
+}
+
+/**
+ * Rang d'impression de l'aplat blanc d'une surface (0 = imprimé par-dessus tout), ou null.
+ * Les cartographes posent parfois un aplat blanc sur le dessin pour en cacher un morceau.
+ */
+function whiteFillOrder(sym, colors) {
+  if (sym.type !== AREA_SYMBOL || !sym.fillOn) return null;
+  const color = colors?.[sym.fillColor];
+  if (!color?.rgbArray?.every((v) => v === 255)) return null;
+  return color.renderOrder ?? null;
+}
+
+/** Rang d'impression de la couleur la plus haute d'un symbole, ou null si on ne la connaît pas. */
+function topOrder(sym, colors) {
+  const used = (sym.colors ?? []).slice(0, sym.nColors ?? 0);
+  const orders = used.map((i) => colors?.[i]?.renderOrder).filter((o) => o != null);
+  return orders.length ? Math.min(...orders) : null;
 }
 
 /** Arrondit récursivement toutes les coordonnées d'un tableau imbriqué. */
@@ -88,6 +109,8 @@ export function buildMapPackage({ ocadFile, objectsGeoJson, fileName, sha256, pa
       sym_type: sym.type ?? null,
       kinds: new Set(),
       line_width_mm: lineWidthMm,
+      white_fill_order: whiteFillOrder(sym, ocadFile.colors),
+      top_order: topOrder(sym, ocadFile.colors),
       _n_objects: 0,
     });
   }
@@ -152,6 +175,8 @@ export function buildMapPackage({ ocadFile, objectsGeoJson, fileName, sha256, pa
       sym_type: s.sym_type,
       kinds: Array.from(s.kinds).sort(),
       line_width_mm: s.line_width_mm,
+      white_fill_order: s.white_fill_order,
+      top_order: s.top_order,
       n_objects: s._n_objects,
     }));
 

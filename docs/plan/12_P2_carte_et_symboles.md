@@ -161,6 +161,8 @@ fait foi** et le schéma s'y adapte avant d'aller plus loin.
       "name": "Bâtiment", "sym_type": 3,             // type de la définition OCAD si présent
       "kinds": ["A"],                                // types de géométrie réellement observés
       "line_width_mm": null,                         // symboles de ligne : largeur du trait principal
+      "white_fill_order": null,                      // aplat blanc : rang d'impression, 0 = par-dessus tout (ajout P6)
+      "top_order": 8,                                // rang d'impression de la couleur la plus haute (ajout P6)
       "n_objects": 412 }
   ],
   "objects": [

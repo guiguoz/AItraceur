@@ -193,3 +193,38 @@ describe("buildMapPackage — largeur de ligne", () => {
     expect(widthOf(makeSym(521000, 3, "Bâtiment", null))).toBeNull();
   });
 });
+
+// --- Aplat blanc posé sur le dessin ---
+describe("buildMapPackage — rang d'impression", () => {
+  const colors = [
+    { rgbArray: [255, 255, 255], renderOrder: 3 },
+    { rgbArray: [0, 0, 0], renderOrder: 8 },
+    { rgbArray: [255, 170, 0], renderOrder: 20 },
+  ];
+  const read = (sym) => buildMapPackage({
+    ocadFile: { ...makeMockOcadFile({ symbols: [sym] }), colors }, objectsGeoJson: makeGeoJson([]),
+    fileName: "t.ocd", sha256: "e".repeat(64), parserVersion: "2.1.20",
+  }).symbols[0];
+
+  it("aplat blanc : rang de sa couleur", () => {
+    const s = read({ ...makeSym(1005, 3), fillOn: true, fillColor: 0, nColors: 1, colors: [0, 0] });
+    expect([s.white_fill_order, s.top_order]).toEqual([3, 3]);
+  });
+
+  it("aplat de couleur, ou surface sans aplat : pas un blanc", () => {
+    expect(read({ ...makeSym(401000, 3), fillOn: true, fillColor: 2, nColors: 1, colors: [2] }).white_fill_order).toBeNull();
+    expect(read({ ...makeSym(113000, 3), fillOn: false, fillColor: 0, nColors: 1, colors: [0] }).white_fill_order).toBeNull();
+  });
+
+  it("symbole à plusieurs couleurs : la plus haute", () => {
+    expect(read({ ...makeSym(502000, 2), nColors: 2, colors: [2, 1, 0] }).top_order).toBe(8);
+  });
+
+  it("fichier sans table de couleurs : null", () => {
+    const s = buildMapPackage({
+      ocadFile: makeMockOcadFile({ symbols: [makeSym(405000, 3)] }), objectsGeoJson: makeGeoJson([]),
+      fileName: "t.ocd", sha256: "f".repeat(64), parserVersion: "2.1.20",
+    }).symbols[0];
+    expect([s.white_fill_order, s.top_order]).toEqual([null, null]);
+  });
+});

@@ -90,7 +90,11 @@ function fit(){
   const [w,h]=D.maps[D.pairs[S.at].map].size,f=side.A,k=Math.min(f.clientWidth/w,f.clientHeight/h)
   V={k,x:(f.clientWidth-w*k)/2,y:(f.clientHeight-h*k)/2};move()
 }
-const move=()=>{for(const f of Object.values(side))f.querySelector('.in').style.transform=`translate(${V.x}px,${V.y}px) scale(${V.k})`}
+// Vue de loin : le trait garde 2 pixels d'écran au moins et les numéros 14, sinon le circuit se perd dans la carte.
+const move=()=>{const r=D.maps[D.pairs[S.at].map].circle
+  for(const f of Object.values(side)){f.querySelector('.in').style.transform=`translate(${V.x}px,${V.y}px) scale(${V.k})`
+    f.querySelector('svg').setAttribute('stroke-width',Math.max(r/7,2/V.k))
+    f.querySelector('svg g').setAttribute('font-size',Math.max(r*1.5,14/V.k))}}
 function zoom(f,cx,cy){const k=Math.min(6,Math.max(.1,V.k*f)),g=k/V.k;V={k,x:cx-(cx-V.x)*g,y:cy-(cy-V.y)*g};move()}
 const middle=f=>zoom(f,side.A.clientWidth/2,side.A.clientHeight/2)
 

@@ -27,6 +27,11 @@ class MapSymbol:
     kinds: frozenset[str]
     line_width_mm: float | None
     n_objects: int
+    #: rang d'impression de l'aplat blanc (0 = par-dessus tout) ; None si ce n'en est pas un,
+    #: ou si le paquet date d'avant cette information
+    white_fill_order: int | None = None
+    #: rang d'impression de la couleur la plus haute du symbole
+    top_order: int | None = None
 
 
 @dataclass(frozen=True)
@@ -161,6 +166,8 @@ def _parse_symbols(raw: list[dict]) -> Mapping[int, MapSymbol]:
             kinds=frozenset(s.get("kinds", [])),
             line_width_mm=s.get("line_width_mm"),
             n_objects=int(s.get("n_objects", 0)),
+            white_fill_order=s.get("white_fill_order"),
+            top_order=s.get("top_order"),
         )
     return result
 

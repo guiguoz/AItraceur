@@ -227,3 +227,30 @@ def test_path_drawn_across_a_private_area_is_reported_and_stays_closed():
     terrain = terrain_of(pkg)
     assert any(w.startswith("1 chemin(s)") for w in terrain.warnings)
     assert not at(terrain, "passable", 70, 120)
+
+
+# --- Aplat blanc posé sur le dessin (carte de Kûti) --------------------------------------
+
+def _covered(order, *, terrain_top=6):
+    """Le bois de test, dont l'angle bas gauche (60 m) est couvert d'un aplat blanc."""
+    pkg = bois()
+    for s in pkg["symbols"]:
+        s["top_order"] = terrain_top
+    add_object(pkg, 1005, "A", "", [_rect(-10, -10, 60, 60)])
+    pkg["symbols"][-1]["white_fill_order"] = pkg["symbols"][-1]["top_order"] = order
+    return pkg
+
+
+def test_ground_under_a_white_cover_is_off_the_map(forest):
+    assert at(forest, "mapped", 30, 30)
+    terrain = terrain_of(_covered(1))
+    assert not at(terrain, "mapped", 30, 30)
+    assert not at(terrain, "passable", 30, 30)
+    assert at(terrain, "mapped", 90, 90)
+    assert any("aplat blanc" in w for w in terrain.warnings)
+
+
+@pytest.mark.parametrize("order", [30, None])
+def test_white_printed_below_the_drawing_hides_nothing(order):
+    """Le blanc de la forêt, ou un paquet d'avant cette information."""
+    assert at(terrain_of(_covered(order)), "mapped", 30, 30)

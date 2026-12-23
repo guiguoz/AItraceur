@@ -37,12 +37,44 @@ Küti (Estonie) est hors de la zone de l'IGN.
 | Montmirel | 7 m | 45 m | 12 % | 1 sur 25 |
 | Forêt de Caen | 6 m | 29 m | 11 % | 2 sur 25 |
 
+## Comparaison avec une montre
+
+Trois courses du traceur, deux dans le Pilat et un sprint plat en ville, enregistrées par une Suunto 5 Peak. Les traces ne sont pas dans
+le dépôt.
+
+| Course | Longueur | Montre | IGN le long de la trace | IGN, avec le retard de la montre |
+|---|---|---|---|---|
+| Bessat | 7,9 km | 169 m | 257 m | 180 m (retard de 54 s) |
+| Saint-Genest | 6,6 km | 160 m | 310 m | 180 m (retard de 80 s) |
+| Sprint | 3,5 km | 20 m | 49 m | 20 m (retard de 33 s) |
+
+La dernière colonne applique au relief un retard du premier ordre, réglé pour coller au mieux au profil
+de la montre ; dans le Pilat, l'écart-type entre les deux profils passe alors de 8,7 à 3,7 m et de 11,7
+à 6,0 m. La montre lisse donc les montées courtes et ne peut pas servir de référence.
+
+L'erreur du GPS n'explique pas l'écart : avec 3 à 5 m d'erreur ajoutés à la trace, la montée de l'IGN
+change de 3 % au plus. Au sprint, le profil de la montre, compté comme celui de l'IGN (bosses d'un mètre
+et plus), donne 48 m : le relief n'invente pas de montées.
+
+Autre recoupement, sans montre : des trajets de 900 m tirés au hasard, montées et descentes comptées par
+l'IGN, contre les courbes de niveau franchies sur la carte (5 m chacune).
+
+| Carte | Trajets | IGN ÷ courbes | Corrélation |
+|---|---|---|---|
+| Montmirel | 55 | 1,14 | 0,91 |
+| Forêt de Caen | 54 | 0,91 | 0,92 |
+
+Ce recoupement n'est pas tout à fait indépendant : ces courbes ont pu être tirées d'un relevé de l'IGN.
+Aucun réglage n'a été changé.
+
 ## Limites
 
 - Les itinéraires sont cherchés à plat, puis classés montées comprises : un détour qui évite une
   colline n'est vu que s'il est déjà parmi les itinéraires trouvés.
-- La porte « dénivelé » de la phase 10 (trois circuits dont le traceur connaît le dénivelé, écart de
-  moins de 15 %) reste à passer.
+- La porte « dénivelé » de la phase 10 (écart de moins de 15 % sur trois circuits connus) n'est pas
+  passée : voir la comparaison avec une montre, ci-dessus.
+- Dans une ville plate, les petites bosses pèsent lourd : 49 m de montée ajoutent 14 % au temps du sprint
+  ci-dessus (34 m si l'on ne compte que les bosses de 3 m et plus). À revoir avec de vrais temps (V36).
 - Une descente ne fait ni gagner ni perdre de temps.
 - Une dalle demandée au pas de 2 m diffère de la moyenne des points à 50 cm de 3 cm en médiane, 80 cm
   au 99e centile (talus).

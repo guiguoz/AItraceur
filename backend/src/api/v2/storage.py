@@ -6,6 +6,10 @@ Arborescence :
     map_package.json.gz
     symbol_overrides.json
     forced_standard.txt
+    observations.json              # observations de terrain du traceur (3.7)
+    course_area.json               # zone de course dessinée, anneau [[lng, lat], …]
+    flag_decisions.json            # cultures, voies ferrées, routes : « libre » ou « interdit »
+    terrain_<clé>.json.gz          # terrain et sites calculés, voir terrain_store.py
   {DATA_DIR}/symbol_library.json   # corrections réutilisables, clé "nom|type"
 """
 
@@ -31,7 +35,7 @@ def map_dir(map_id: str) -> Path:
 def save_package(map_id: str, pkg_dict: dict) -> None:
     d = map_dir(map_id)
     d.mkdir(parents=True, exist_ok=True)
-    gz_data = gzip.compress(json.dumps(pkg_dict).encode())
+    gz_data = gzip.compress(json.dumps(pkg_dict).encode(), mtime=0)   # même carte, mêmes octets
     (d / "map_package.json.gz").write_bytes(gz_data)
 
 
@@ -83,3 +87,17 @@ def save_symbol_library(library: dict[str, str]) -> None:
     p = _data_dir() / "symbol_library.json"
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(library, indent=2), encoding="utf-8")
+
+
+def load_json(map_id: str, name: str, default=None):
+    p = map_dir(map_id) / name
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else default
+
+
+def save_json(map_id: str, name: str, data) -> None:
+    """Enregistre un réglage de carte ; `None` l'efface."""
+    p = map_dir(map_id) / name
+    if data is None:
+        p.unlink(missing_ok=True)
+    else:
+        p.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")

@@ -52,6 +52,8 @@ class TerrainConfig:
     # --- Atteignabilité ---
     start_search_m: float = 10.0
     narrow_min_area_m2: float = 200.0
+    inaccessible_min_area_m2: float = 4.0
+    """Plus petite zone fermée dessinée au traceur. source="implementation"""
 
 
 DEFAULT_CONFIG = TerrainConfig()

@@ -169,8 +169,10 @@ _SRC_DIR = str(Path(__file__).resolve().parent)
 if _SRC_DIR not in sys.path:
     sys.path.append(_SRC_DIR)
 from src.api.v2.maps import router as _maps_v2_router
+from src.api.v2.terrain import router as _terrain_v2_router
 from src.api.v2.v1_bridge import router as _v1_bridge_router
 app.include_router(_maps_v2_router)
+app.include_router(_terrain_v2_router)
 app.include_router(_v1_bridge_router)
 
 from src.services.generation.registry_zones import is_registry, shrink_rings

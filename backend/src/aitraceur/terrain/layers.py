@@ -120,7 +120,7 @@ def mapped_area(
     keep = sizes >= config.min_piece_share * sizes.max()
     keep[0] = False
     # Le bord des cellules grossières dépasse celui de la carte : on s'arrête aux objets.
-    zone = _cells_to_geom(grid, keep[labels]).intersection(box(*bbox))
+    zone = cells_to_geom(grid, keep[labels]).intersection(box(*bbox))
     return _as_multi(zone), int(n - keep.sum())
 
 
@@ -137,8 +137,10 @@ def _cells_along(grid: Grid, geoms: list) -> np.ndarray:
     return mask
 
 
-def _cells_to_geom(grid: Grid, mask: np.ndarray) -> shapely.Geometry:
+def cells_to_geom(grid: Grid, mask: np.ndarray) -> shapely.Geometry:
     """Union des cellules d'un masque, une bande par suite de cellules d'une même ligne."""
+    if not mask.any():
+        return MultiPolygon()
     padded = np.pad(mask, ((0, 0), (1, 1))).astype(np.int8)
     rows, cols = np.nonzero(np.diff(padded, axis=1))
     starts, stops, rows = cols[::2], cols[1::2], rows[::2]

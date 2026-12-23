@@ -7,11 +7,13 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 import numpy as np
+import shapely
 from scipy import ndimage
 
 from aitraceur.terrain.config import DEFAULT_CONFIG, TerrainConfig
 from aitraceur.terrain.grid import Grid
-from aitraceur.terrain.layers import Terrain
+from aitraceur.terrain.layers import Terrain, cells_to_geom
+from aitraceur.terrain.rasterize import iter_polygons
 
 XY = tuple[float, float]
 
@@ -72,6 +74,19 @@ def nearest_passable(grid: Grid, passable: np.ndarray, xy: XY, radius_m: float) 
     if dist[best] > radius_m:
         return None
     return int(rows[best] + r0), int(cols[best] + c0)
+
+
+def inaccessible_geom(
+    terrain: Terrain, reach: Reachability, config: TerrainConfig = DEFAULT_CONFIG,
+) -> shapely.MultiPolygon:
+    """Contour des terrains où l'on pourrait courir, mais que rien ne relie au départ."""
+    min_cells = config.inaccessible_min_area_m2 / terrain.grid.cell_area_m2
+    closed = np.bincount(reach.labels.ravel(), minlength=reach.n_components + 1) >= min_cells
+    closed[[0, reach.main_label]] = False
+    res = terrain.grid.res_m
+    outline = cells_to_geom(terrain.grid, closed[reach.labels])
+    # Les marches d'escalier du bord disparaissent ; le contour bouge de moins d'une cellule.
+    return shapely.MultiPolygon(list(iter_polygons(shapely.simplify(outline, 0.75 * res))))
 
 
 def _narrow_access(

@@ -106,7 +106,7 @@ def place_of(point: LegPoint, prepared: PreparedMap, name: str) -> tuple[float, 
             raise HTTPException(status_code=422, detail=f"{name} : point hors de la carte.")
     cell = nearest_passable(terrain.grid, terrain.passable, xy, _SNAP_M)
     if cell is None:
-        raise HTTPException(status_code=422, detail=f"{name} : point non franchissable.")
+        raise HTTPException(status_code=422, detail=f"{name} : on ne peut pas courir à cet endroit. Déplacez ce point.")
     return terrain.grid.center_of(*cell)
 
 

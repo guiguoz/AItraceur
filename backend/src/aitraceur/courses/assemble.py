@@ -20,7 +20,7 @@ class AssembleConfig:
 
     beam_width: int = 200
     expand: int = 12                 # successeurs gardés par état
-    per_sector: int = 2              # dont, au plus, par secteur de direction
+    per_sector: int = 4              # dont, au plus, par secteur de direction
     sectors: int = 8
     temperature: float = 0.0         # 0 : toujours les meilleurs ; plus : tirage (expérience 6.9)
     max_similarity: float = 0.6      # entre deux propositions (indice de Jaccard des postes)
@@ -28,7 +28,7 @@ class AssembleConfig:
     per_place: int = 5               # états gardés pour un même dernier poste et une même tranche
     slices: int = 12                 # tranches de longueur, sur toute la fourchette
     reuse_cost: float = 0.3          # note retirée à un circuit qui reprend les postes d'un autre
-    long_leg_cost: float = 0.5       # note retirée à un état dont les jambes sont trop longues en moyenne
+    long_leg_cost: float = 2.0       # note retirée à un état dont les jambes sont trop longues en moyenne
     max_candidates: int = 400
 
 

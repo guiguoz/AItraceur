@@ -1,4 +1,4 @@
-"""Banc d'essai CLI pour le moteur v1.
+"""Banc d'essai CLI des deux moteurs.
 
 Usage depuis backend/ :
     python -m src.aitraceur.evalbench.run v1 \\
@@ -8,6 +8,10 @@ Usage depuis backend/ :
 
 Avec `--packages <dossier>`, ajoute `unreachable_hits` (K1) : le paquet de la carte doit y porter
 le même nom que la capture.
+
+Moteur v2 (étape 6.10), circuits décrits dans un fichier (voir `BenchBrief`) :
+    python -m src.aitraceur.evalbench.run v2 \\
+        --packages ../cartes --briefs ../briefs.json --seeds 0 1 2 --out ../runs/p6_v2
 """
 from __future__ import annotations
 
@@ -25,17 +29,35 @@ from src.aitraceur.evalbench.replay_v1 import replay
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Banc d'essai moteur v1")
+    parser = argparse.ArgumentParser(description="Banc d'essai des moteurs")
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("v1", help="Rejouer des captures v1")
     p.add_argument("--captures", required=True, type=Path)
     p.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2, 3, 4])
     p.add_argument("--out", required=True, type=Path)
     p.add_argument("--packages", type=Path, help="paquets de carte, un par capture")
+    p = sub.add_parser("v2", help="Demander des circuits au moteur v2")
+    p.add_argument("--packages", required=True, type=Path)
+    p.add_argument("--briefs", required=True, type=Path)
+    p.add_argument("--only", nargs="+", help="noms des circuits à demander ; tous par défaut")
+    p.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2, 3, 4])
+    p.add_argument("--temperatures", nargs="+", type=float, default=[0.0])
+    p.add_argument("--twice", action="store_true", help="refaire un catalogue par carte, pour vérifier qu'il est identique")
+    p.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
 
     if args.command == "v1":
         run_v1(captures=args.captures, seeds=args.seeds, out_dir=args.out, packages=args.packages)
+    else:
+        _find_engine()
+        from aitraceur.evalbench import bench_v2
+        briefs = [b for b in bench_v2.read_briefs(args.briefs) if not args.only or b.name in args.only]
+        bench_v2.run(briefs, args.packages, args.seeds, args.temperatures, args.out, twice=args.twice)
+
+
+def _find_engine() -> None:
+    """Python trouve le paquet `aitraceur` dans src/, comme src/main.py."""
+    sys.path.append(str(Path(__file__).resolve().parents[2]))
 
 
 def run_v1(captures: Path, seeds: list[int], out_dir: Path, packages: Path | None = None) -> None:
@@ -47,8 +69,7 @@ def run_v1(captures: Path, seeds: list[int], out_dir: Path, packages: Path | Non
         sys.exit(1)
 
     if packages is not None:
-        # Python trouve le paquet `aitraceur` dans src/, comme src/main.py.
-        sys.path.append(str(Path(__file__).resolve().parents[2]))
+        _find_engine()
         missing = [cap.name for cap in capture_files if not (packages / cap.name).exists()]
         if missing:
             sys.exit(f"[bench] Paquet de carte absent de {packages} : {', '.join(missing)}")

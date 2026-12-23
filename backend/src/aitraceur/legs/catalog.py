@@ -47,10 +47,8 @@ class CatalogConfig:
     per_stratum: int = 1
     max_detour: float = 3.0
     max_leg_share: float = 0.15     # jambe la plus longue, en part de la longueur du circuit
-    field_margin: float = 1.25      # rayon des champs de temps ÷ jambe la plus longue
+    field_margin: float = 1.25      # rayon des champs de temps ÷ jambe la plus longue ; au-delà, trop grand détour
     reach_share: float = 0.6        # départ → poste → arrivée : au plus cette part de la longueur du circuit
-    max_routes: int = 3             # un quatrième itinéraire ne change ni la conformité ni l'intérêt
-    grid_error: float = 0.05        # écart de temps cherché en plus de celui d'un vrai choix
     finish_candidates: int = 40     # postes les plus proches de l'arrivée, seuls derniers postes possibles
     workers: int | None = None      # None : tous les cœurs sauf un ; 0 : sans processus à part
 
@@ -145,9 +143,7 @@ def build_catalog(
     with tempfile.TemporaryDirectory(prefix="aitraceur_") as folder:
         # Les champs de temps, plusieurs Go en ville, passent par le disque le temps du calcul.
         fields = FieldStore(ctx.grid, ctx.cost, Path(folder), ram_mb=2000, disk_mb=math.inf, mmap=True)
-        # Ici, seuls comptent les itinéraires qui se valent : inutile de chercher les autres.
-        choices = replace(ctx.routes, eps=ctx.routes.choice_eps + config.grid_error, max_routes=config.max_routes)
-        job = _Job(replace(ctx, fields=fields, routes=choices), lines, spec, kept, config.field_margin * bounds[1], config.max_detour)
+        job = _Job(replace(ctx, fields=fields), lines, spec, kept, config.field_margin * bounds[1], config.max_detour)
         for found in _run(job, pairs, last, config, progress):
             legs.update(found.legs)
             refused.update(found.refused)
@@ -278,11 +274,11 @@ def _run(job: _Job, pairs, last, config: CatalogConfig, progress):
     used = sorted({i for pair in jobs for i in pair})
     batches = [jobs[k:k + _BATCH] for k in range(0, len(jobs), _BATCH)]
     workers = max(1, (os.cpu_count() or 2) - 1) if config.workers is None else config.workers
-    done, total = 0, len(jobs)
+    done, total = 0, _FIELD_WEIGHT * len(used) + len(jobs)
 
-    def tell(batch) -> None:
+    def tell(n: int) -> None:
         nonlocal done
-        done += len(batch)
+        done += n
         if progress is not None:
             progress(done, total)
 
@@ -290,22 +286,24 @@ def _run(job: _Job, pairs, last, config: CatalogConfig, progress):
         _adopt(job)
         for i in used:
             _prepare(i)
+            tell(_FIELD_WEIGHT)
         for batch in batches:
             yield _analyze(batch)
-            tell(batch)
+            tell(len(batch))
         return
     # « spawn » partout : c'est le seul mode de Windows, et il est sûr dans un serveur à fils.
     context = multiprocessing.get_context("spawn")
     with ProcessPoolExecutor(workers, mp_context=context, initializer=_adopt, initargs=(job,)) as pool:
         for _ in pool.map(_prepare, used):
-            pass
+            tell(_FIELD_WEIGHT)
         waiting = {pool.submit(_analyze, batch): batch for batch in batches}
         for future in as_completed(waiting):
             yield future.result()
-            tell(waiting[future])
+            tell(len(waiting[future]))
 
 
 _BATCH = 40
+_FIELD_WEIGHT = 3             # dans l'avancement, un champ de temps compte comme trois jambes
 
 
 def _prepare(i: int) -> None:

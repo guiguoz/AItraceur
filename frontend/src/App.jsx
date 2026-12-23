@@ -594,6 +594,7 @@ function App() {
       ]
       return { controls }
     })
+    setShownCourse(null)      // la carte montre de nouveau le circuit que l'on modifie
     if (activeTool === 'start') setActiveTool('control')
   }
 

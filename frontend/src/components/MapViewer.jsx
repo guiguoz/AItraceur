@@ -247,7 +247,8 @@ export function MapViewer({
         ...(userFinish ? [{ ...userFinish, order: baseForLine.length + 2 }] : [])
       ]
     : controls
-  const orderedPositions = allForLine
+  // Un circuit du nouveau générateur est affiché à la place de celui de l'éditeur.
+  const orderedPositions = (shownCourse ? [] : allForLine)
     .filter(c => ['start', 'control', 'finish'].includes(c.type))
     .sort((a, b) => {
       if (a.type === 'finish' && b.type !== 'finish') return 1
@@ -387,7 +388,7 @@ export function MapViewer({
         ))}
 
         {/* Control markers with IOF/ISOM symbols */}
-        {controls.map((control) => (
+        {(shownCourse ? [] : controls).map((control) => (
           <Marker
             key={control.id}
             position={[control.lat, control.lng]}

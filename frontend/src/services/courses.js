@@ -29,8 +29,9 @@ export function courseRequest(circuit, { paces, timed, nControls, locked = [], s
   }
 }
 
-/** Postes dessinés par le traceur, dans l'ordre du circuit. */
-export const drawnControls = (circuit) => inOrder(circuit.controls).map(point)
+/** Postes dessinés par le traceur, dans l'ordre du circuit ; ceux d'une proposition gardent leur emplacement. */
+export const drawnControls = (circuit) => inOrder(circuit.controls)
+  .map((c) => (c.siteId ? { ...point(c), site_id: c.siteId } : point(c)))
 
 /** « 12-18 » → [12, 18] ; « 15 » → [15, 15] ; vide → null ; autre chose → undefined. */
 export function parseCount(text) {

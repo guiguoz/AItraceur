@@ -97,3 +97,9 @@ def test_obstacles_count_from_the_yellow_level(town, two_ways):
     b = town.sites[0]
     blue, yellow = (leg_interest(two_ways, b, level_spec(c, Format.SPRINT), EPS) for c in (Color.BLEU, Color.JAUNE))
     assert blue.parts["obstacles"] == 0 and yellow.parts["obstacles"] == 0.5
+
+
+def test_a_facade_along_the_leg_is_no_obstacle(town):
+    """La droite qui rase le bâtiment y entre et en ressort à chaque cellule : rien à contourner."""
+    for x in (49.8, 50.0, 50.2):
+        assert analyze_leg((x - 0.3, 6), (x, 76), town.ctx).n_obstacles == 0

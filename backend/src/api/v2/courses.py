@@ -226,14 +226,16 @@ def _rank(catalog: LegCatalog, site_id: str) -> int:
 
 
 def _drawn(point: LegPoint, prepared, fmt: Format, name: str) -> Site | tuple[float, float]:
-    """L'emplacement où le traceur a posé son poste, ou le point lui-même s'il n'y a pas d'élément."""
-    if point.site_id is not None:
-        site = next((s for s in prepared.data.sites if s.id == point.site_id), None)
-        if site is None:
-            raise ValueError(f"{name} : emplacement inconnu.")
+    """L'emplacement où le traceur a posé son poste, ou le point lui-même s'il n'y a pas d'élément.
+    Un poste venu d'une proposition porte son emplacement et ses coordonnées : celles-ci servent si
+    l'emplacement n'existe plus, après une nouvelle lecture de la carte."""
+    site = next((s for s in prepared.data.sites if s.id == point.site_id), None) if point.site_id else None
+    if site is not None:
         return site
+    if point.lnglat is None:
+        raise ValueError(f"{name} : emplacement inconnu.")
     xy = prepared.to_map(point.lnglat)
-    return site_at(xy, prepared.data.sites, fmt) or place_of(point, prepared, name)
+    return site_at(xy, prepared.data.sites, fmt) or place_of(LegPoint(lnglat=point.lnglat), prepared, name)
 
 
 def _catalog_out(stored: StoredCatalog) -> dict:

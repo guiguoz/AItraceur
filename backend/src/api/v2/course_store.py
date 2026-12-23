@@ -32,6 +32,7 @@ log = logging.getLogger(__name__)
 @dataclass(frozen=True)
 class StoredCatalog:
     id: str
+    base: tuple                        # tout ce qui l'a produit, sauf les postes imposés
     map_id: str
     state: str
     catalog: LegCatalog
@@ -65,19 +66,28 @@ def catalog_for(
     params = {name: repr(p.value) for name, p in spec.params.items()}
     # Un circuit un peu plus court ou un peu plus long se trouve dans le même catalogue.
     reach_m = 500.0 * -(-max_course_m // 500)
-    asked = [prepared.key, spec.fmt.value, spec.color.value, params, start, finish, [s.id for s in required], reach_m]
-    key = hashlib.sha256(json.dumps(asked, sort_keys=True).encode()).hexdigest()[:16]
+    base = (
+        prepared.key, spec.fmt.value, spec.color.value, json.dumps(params, sort_keys=True), start, finish, reach_m,
+    )
+    ids = [s.id for s in required]
     with _building:
-        if key not in _catalogs:
+        key = next((k for k, c in _catalogs.items() if c.base == base and _holds(c.catalog, ids)), None)
+        if key is None:
+            key = hashlib.sha256(repr((base, ids)).encode()).hexdigest()[:16]
             catalog = build_catalog(
                 course_context(map_id, prepared, spec), terrain_store.line_index(map_id), prepared.data.sites, spec,
                 start_xy=start, finish_xy=finish, max_course_m=reach_m, required=required, progress=progress,
             )
-            _catalogs[key] = StoredCatalog(key, map_id, prepared.key[1], catalog, prepared.data.epsg)
+            _catalogs[key] = StoredCatalog(key, base, map_id, prepared.key[1], catalog, prepared.data.epsg)
             while len(_catalogs) > _MAX_CATALOGS:
                 _catalogs.popitem(last=False)
         _catalogs.move_to_end(key)
         return _catalogs[key]
+
+
+def _holds(catalog: LegCatalog, required_ids: list[str]) -> bool:
+    """Garder un poste d'un circuit proposé ne demande aucun nouveau calcul : il est déjà dedans."""
+    return set(required_ids) <= {s.id for s in catalog.sites}
 
 
 def stored_catalog(map_id: str, catalog_id: str) -> StoredCatalog | None:

@@ -14,14 +14,16 @@ import { interestText, legTexts } from '../../services/courses.js'
  */
 export default function LegCard({ title, leg, selected = false, onSelect, marked = false, children }) {
   const bad = leg.ok === false
+  const interest = !marked && !bad && leg.interest != null ? interestText(leg.interest) : null
+  const reasons = marked ? [] : (leg.reasons_fr ?? []).filter((text) => text !== interest)
   return (
     <li className={`p-2 rounded border ${bad ? 'border-red-500' : selected ? 'border-blue-400 bg-blue-900/30' : 'border-gray-600'}`}>
       <button type="button" onClick={onSelect} aria-pressed={selected} className="w-full text-left">
         <span className="font-semibold">{title}</span>
-        {!marked && !bad && leg.interest != null && <span className="text-gray-400"> · {interestText(leg.interest)}</span>}
+        {interest && <span className="text-gray-400"> · {interest}</span>}
         {leg.route && <span className="block text-gray-300">{legTexts(leg).join(' · ')}</span>}
         {marked && <span className="block text-gray-400">Itinéraire balisé jusqu’à l’arrivée</span>}
-        {!marked && (leg.reasons_fr ?? []).map((text) => <span key={text} className="block text-gray-400">{text}</span>)}
+        {reasons.map((text) => <span key={text} className="block text-gray-400">{text}</span>)}
         {(leg.problems_fr ?? []).map((text) => <span key={text} className="block text-red-300">{text}</span>)}
       </button>
       {children}

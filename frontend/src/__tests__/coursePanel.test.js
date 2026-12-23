@@ -38,6 +38,8 @@ describe('demande', () => {
 
   it('les postes dessinés partent dans l’ordre du circuit', () => {
     expect(drawnControls(circuit)).toEqual([{ lnglat: [1.5, 48] }, { lnglat: [2, 48] }])
+    const adopted = { controls: [{ ...at('control', 1, 1, 48), siteId: 'mur:3' }] }
+    expect(drawnControls(adopted)).toEqual([{ lnglat: [1, 48], site_id: 'mur:3' }])
   })
 
   it('dit ce qui manque', () => {

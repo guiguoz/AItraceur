@@ -7,7 +7,7 @@ from collections.abc import Collection, Mapping
 from dataclasses import dataclass, replace
 
 import numpy as np
-from shapely.geometry import LineString
+from shapely.geometry import LineString, Point
 
 from aitraceur.routes.alternatives import RouteSet, route_alternatives
 from aitraceur.routes.context import PHYSICAL, LegContext, radius_for, wider
@@ -71,7 +71,8 @@ def analyze_both_ways(
     a_xy: XY, b_xy: XY, ctx: LegContext, *, guided: Collection[str] = (), radius_m: float | None = None,
 ) -> tuple[LegFacts, LegFacts]:
     """La jambe de A à B et celle de B à A : les mêmes itinéraires, cherchés une seule fois.
-    `radius_m` : rayon des champs de temps, si toutes les jambes d'un poste doivent partager le même."""
+    `radius_m` : rayon des champs de temps, si toutes les jambes d'un poste doivent partager le même.
+    Il n'est alors jamais agrandi : un itinéraire qui en sort n'est pas trouvé."""
     found = _search(a_xy, b_xy, ctx, guided, radius_m)
     return _describe(found, ctx), _describe(found.reversed(), ctx)
 
@@ -132,7 +133,7 @@ def _describe(found: _Found, ctx: LegContext) -> LegFacts:
             for cls in LINE_CLASSES
         },
         barrier_at_control=ctx.sprint and found.from_b is not None and _barrier(b_xy, found.from_b, ctx),
-        n_obstacles=_obstacles(found.a_xy, b_xy, ctx),
+        n_obstacles=_obstacles(found.a_xy, b_xy, best, ctx),
         multi_level=tuple(len(r.xy) > 1 and ctx.multi_level.intersects(LineString(r.xy)) for r in routes),
     )
 
@@ -145,27 +146,36 @@ def _facts(found: RouteSet, ctx: LegContext) -> tuple[RouteFacts, ...]:
 def _alternatives(
     key: str, a_xy: XY, b_xy: XY, ctx: LegContext, config, radius_m: float | None,
 ) -> tuple[RouteSet, TimeField | None, TimeField | None]:
-    """Itinéraires dans une fenêtre autour de la jambe, agrandie tant qu'il n'y en a aucun, et les
-    champs de temps de A et de B."""
+    """Itinéraires dans une fenêtre autour de la jambe, et les champs de temps de A et de B. Sans
+    `radius_m`, la fenêtre est agrandie tant qu'il n'y en a aucun."""
     if not ctx.connected(key, a_xy, b_xy):
         return RouteSet((), math.inf), None, None
     radius = radius_m or radius_for(math.dist(a_xy, b_xy))
     while True:
         fa, fb = (ctx.fields.get(key, p, radius) for p in (a_xy, b_xy))
         found = route_alternatives(fa, fb, ctx.cost[key], config)
-        if found.routes or math.isinf(radius):
+        if found.routes or radius_m or math.isinf(radius):
             return found, fa, fb
         radius = wider(radius)
 
 
-def _obstacles(a_xy: XY, b_xy: XY, ctx: LegContext) -> int:
-    """Zones infranchissables que coupe la ligne droite."""
-    grid, n = ctx.grid, max(2, math.ceil(2 * math.dist(a_xy, b_xy) / ctx.grid.res_m))
+def _obstacles(a_xy: XY, b_xy: XY, best: RouteFacts | None, ctx: LegContext) -> int:
+    """Zones infranchissables que coupe la ligne droite et que l'itinéraire contourne vraiment. Une
+    droite qui rase une façade y entre et en ressort sans cesse : ce n'est pas un obstacle."""
+    grid, cfg, n = ctx.grid, ctx.features.config, max(2, math.ceil(2 * math.dist(a_xy, b_xy) / ctx.grid.res_m))
     x, y = np.linspace(a_xy, b_xy, n).T
     rows = np.clip(((grid.y0 - y) / grid.res_m).astype(int), 0, grid.n_rows - 1)
     cols = np.clip(((x - grid.x0) / grid.res_m).astype(int), 0, grid.n_cols - 1)
-    blocked = np.isinf(ctx.cost[PHYSICAL][rows, cols])
-    return int((np.diff(blocked.astype(np.int8)) == 1).sum())
+    blocked = np.flatnonzero(np.isinf(ctx.cost[PHYSICAL][rows, cols]))
+    if not len(blocked):
+        return 0
+    step_m = math.dist(a_xy, b_xy) / (n - 1)
+    runs = np.split(blocked, np.flatnonzero(np.diff(blocked) * step_m > cfg.obstacle_gap_m) + 1)
+    if best is None:
+        return len(runs)
+    route = LineString(best.xy)
+    middles = [(run[0] + run[-1]) // 2 for run in runs]
+    return sum(route.distance(Point(x[k], y[k])) > cfg.obstacle_aside_m for k in middles)
 
 
 def _barrier(b_xy: XY, from_b: TimeField, ctx: LegContext) -> bool:

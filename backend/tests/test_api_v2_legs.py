@@ -68,7 +68,7 @@ async def test_category_only_changes_the_pace(client):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("point, message", [
-    ((490, 100), "Départ : point non franchissable."),    # milieu du lac
+    ((490, 100), "Départ : on ne peut pas courir à cet endroit. Déplacez ce point."),    # milieu du lac
     ((-200, 100), "Départ : point hors de la carte."),
 ])
 async def test_impossible_start(client, point, message):

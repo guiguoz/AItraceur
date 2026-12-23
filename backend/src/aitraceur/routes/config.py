@@ -88,6 +88,8 @@ class FeatureConfig:
     barrier_near_m: float = 3.0
     barrier_other_side_m: float = 6.0
     barrier_time_s: float = 20.0
+    obstacle_gap_m: float = 3.0         # deux murs plus proches que cela ne font qu'un obstacle
+    obstacle_aside_m: float = 2.0       # l'itinéraire passe au moins à cette distance : il contourne
     guided_eps: float = 0.6
     """Variantes conduites cherchées jusqu'à + 60 % : le vert en tolère une à partir de + 50 %."""
 

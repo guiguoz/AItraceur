@@ -74,9 +74,19 @@ async def test_catalogue_then_courses(client, map_id):
 
 
 @pytest.mark.asyncio
+async def test_keeping_a_control_reuses_the_catalogue(client, map_id):
+    first = (await _run(client, map_id, "courses", _brief()))["result"]
+    kept = first["courses"][0]["controls"][1]["site_id"]
+    again = (await _run(client, map_id, "courses", _brief(required=[kept])))["result"]
+    assert again["catalog"]["catalog_id"] == first["catalog"]["catalog_id"]
+    assert all(kept in [c["site_id"] for c in course["controls"]] for course in again["courses"]) and again["courses"]
+
+
+@pytest.mark.asyncio
 async def test_a_proposed_course_passes_the_check(client, map_id):
     course = (await _run(client, map_id, "courses", _brief()))["result"]["courses"][0]
-    drawn = [{"site_id": c["site_id"]} for c in course["controls"][1:-1]]
+    drawn = [{"site_id": c["site_id"], "lnglat": c["lnglat"]} for c in course["controls"][1:-1]]
+    drawn[0]["site_id"] = "disparu"          # l'emplacement se retrouve par ses coordonnées
     checked = (await _run(client, map_id, "courses/check", {"brief": _brief(), "controls": drawn}))["result"]
     assert checked["ok"], checked
     assert checked["totals"]["length_m"] == pytest.approx(course["length_m"], abs=2)
@@ -128,6 +138,6 @@ async def test_clear_errors(client, map_id):
     gone = await client.post(f"{url}/catalogs/inconnu/next-legs", json={"brief": _brief()})
     assert gone.status_code == 409 and "relancez" in gone.json()["detail"]
     lake = await _run(client, map_id, "courses", _brief(start={"lnglat": _lnglat(490, 100)}), status="error")
-    assert lake["error"] == "Départ : point non franchissable."
+    assert lake["error"] == "Départ : on ne peut pas courir à cet endroit. Déplacez ce point."
     unknown = await _run(client, map_id, "courses", _brief(required=["rien"]), status="error")
     assert "rien" in unknown["error"]

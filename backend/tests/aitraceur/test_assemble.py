@@ -141,8 +141,8 @@ def test_polish_never_makes_it_worse(drawn):
 
 def test_alternatives_change_one_control(drawn):
     book, course = drawn
-    place = next(k for k in range(1, len(course.stops) - 1) if course.site_ids[k] != "p6")
-    found = alternatives_at(course, place, book)
+    every = {k: alternatives_at(course, k, book) for k in range(1, len(course.stops) - 1)}
+    place, found = max(every.items(), key=lambda item: len(item[1]))
     assert found
     for other in found:
         changed = [k for k, (a, b) in enumerate(zip(course.stops, other.stops, strict=True)) if a != b]

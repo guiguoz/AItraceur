@@ -2,7 +2,7 @@
  * Nouveau générateur (étape 6.8) : propositions, pas à pas, vérification d'un circuit dessiné.
  */
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { alternativesAt, buildCatalog, checkCourse, nextLegs, proposeCourses } from '../../services/apiV2.js'
 import {
   catalogTexts, courseRequest, drawnControls, editorControls, missingText, parseCount, progressText, totalsTexts,
@@ -53,9 +53,13 @@ export default function CoursePanel({ mapId, revision, circuit, paces, onAdopt, 
   // Autre carte, autre circuit ou autre niveau : les résultats ne valent plus rien.
   useEffect(forget, [mapId, revision, circuit.id, circuit.format, circuit.color, mode])
   useEffect(() => () => { run.current += 1 }, [])
+  // Un poste ajouté ou retiré : le verdict parlait d'un autre circuit.
+  useEffect(() => { if (mode === 'check') forget() }, [circuit.controls])
 
+  // Mémorisé : un nouvel objet à chaque rendu relancerait l'affichage sans fin.
+  const walked = useMemo(() => walk && walkedCourse(walk), [walk])
   const course = mode === 'propose' ? found?.result.courses[found.index]
-    : mode === 'check' ? checked : walk && walkedCourse(walk)
+    : mode === 'check' ? checked : walked
   const options = mode === 'step' ? walk?.options : null
   useEffect(() => { onDisplay(course ? { course, legIndex, options } : null) }, [course, legIndex, options, onDisplay])
   useEffect(() => () => onDisplay(null), [onDisplay])

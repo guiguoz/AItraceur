@@ -18,7 +18,7 @@ from aitraceur.levels.ffco import Color, level_spec
 from aitraceur.levels.formats import Format
 from aitraceur.levels.sites_filter import site_verdict
 from aitraceur.routes.context import PHYSICAL, build_context
-from aitraceur.routes.leg import analyze_leg
+from aitraceur.routes.leg import analyze_both_ways, analyze_leg
 from aitraceur.sites.extract import extract_sites
 from aitraceur.terrain.reach import compute_reachability
 from tests.aitraceur.fixtures.maps import bois, village
@@ -158,3 +158,16 @@ def test_town_catalogue():
         config=CatalogConfig(max_sites=20, workers=0),
     )
     assert catalog.examined == len(catalog.legs) + sum(catalog.refused.values()) > 0
+
+
+def test_a_fixed_window_is_never_enlarged():
+    """Un mur presque aussi large que la carte : contourné par une jambe seule, trop loin pour le catalogue."""
+    pkg = bois()
+    add_object(pkg, 515000, "L", "Mur infranchissable", [[0, 260], [590, 260]])
+    w = world_of(pkg)
+    ctx = build_context(w.pkg, w.reading, w.terrain, [])
+    a, b = (100, 250), (100, 270)
+    assert analyze_leg(a, b, ctx).routes
+    ctx.fields.n_computed = 0
+    assert not analyze_both_ways(a, b, ctx, radius_m=100)[0].routes
+    assert ctx.fields.n_computed == 2

@@ -37,7 +37,7 @@ small{color:var(--soft);font-size:14px;display:block}
 .more{padding:0 8px 12px;display:grid;gap:8px}
 .row{display:flex;flex-wrap:wrap;gap:8px}
 p{margin:0}
-@media(max-width:760px){html,body{height:auto}body{display:block}#map{height:62vh;min-height:360px;border:0}aside{overflow:visible}}
+@media(max-width:760px){html,body{height:auto}body{display:block}#map{position:sticky;top:0;z-index:3;height:46vh;border:0}aside{overflow:visible}li{scroll-margin:47vh 0 8px}}
 </style>
 </head>
 <body>
@@ -89,12 +89,12 @@ function zoom(f,cx=box.clientWidth/2,cy=box.clientHeight/2){const k=Math.min(8,M
 
 function draw(){const c=C();$('in').replaceChildren(el('img',{alt:'Carte avec le circuit',src:c.image,width:c.size[0],height:c.size[1]}));$('in').insertAdjacentHTML('beforeend',svg())}
 function ways(){const k=$('key');k.hidden=leg===null;if(leg===null)return
-  k.replaceChildren(...C().legs[leg].routes.map((o,i)=>{const d=el('i');d.style.background=WAYS[i];return el('span',{},d,`${o.m} m, `+(i?o.more?`${o.more} % plus long en temps`:'aussi rapide':'le plus rapide'))}))}
+  k.replaceChildren(...C().legs[leg].routes.map((o,i)=>{const d=el('i');d.style.background=WAYS[i];return el('span',{},d,(C().town?`${o.m} m à courir, `:'')+(i?o.more?`${o.more} % plus long en temps`:'aussi rapide':'le plus rapide'))}))}
 function list(){
   $('legs').replaceChildren(...C().legs.map((l,k)=>{
     const a=mine().legs[k]||{},li=el('li'),on=leg===k,mark=el('span',{className:'mark',textContent:SAY[a.say]||(a.note?'Noté':'')})
     li.dataset.on=on
-    li.append(el('button',{onclick:()=>{leg=on?null:k;draw();ways();list();on?fit():near();if(!on)$('legs').children[k].scrollIntoView({block:'nearest'})}},el('b',{textContent:name(k)}),el('span',{},`${l.m} m`,l.tags.length?el('small',{textContent:l.tags.join(', ')}):''),mark))
+    li.append(el('button',{onclick:()=>{leg=on?null:k;draw();ways();list();on?fit():near();if(!on)$('legs').children[k].scrollIntoView({block:'nearest'})}},el('b',{textContent:name(k)}),el('span',{},C().town?`${l.routes[0].m} m à courir`:`${l.m} m`,...[C().town?`${l.m} m sous le trait`:'',...l.tags].filter(Boolean).map(x=>el('small',{textContent:x}))),mark))
     if(on){const set=v=>{const b=mine().legs[k]??={};b.say=b.say===v?undefined:v;keep();list()}
       const t=el('textarea',{id:'n'+k,rows:2,value:a.note||'',placeholder:'Votre remarque',oninput:e=>{(mine().legs[k]??={}).note=e.target.value;keep()}});t.setAttribute('aria-label','Remarque sur la jambe '+name(k))
       const say=v=>{const b=el('button',{textContent:SAY[v],onclick:()=>set(v)});b.setAttribute('aria-pressed',a.say===v);return b}
@@ -102,7 +102,9 @@ function list(){
     return li}))
 }
 function show(){const c=C();$('pick').value=S.at
-  $('facts').textContent=`${String(c.km).replace('.',',')} km sous le trait, ${c.points.length-2} postes`
+  // La distance à courir dit presque tout en ville, peu de chose en forêt (traceur, 24 décembre 2026).
+  const km=x=>x.toFixed(1).replace('.',',')+' km',run=c.town?`${km(c.legs.reduce((n,l)=>n+l.routes[0].m,0)/1000)} à courir, `:''
+  $('facts').textContent=`${run}${km(c.km)} sous le trait, ${c.points.length-2} postes`
   $('note').value=mine().note;draw();ways();list();fit()}
 const text=()=>D.courses.map((c,i)=>{const a=S.all[i];if(!a)return''
   const was=S.at;S.at=i

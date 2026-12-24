@@ -29,4 +29,5 @@ def test_routes_are_drawn_on_the_same_piece_of_map(tmp_path):
     route = found["legs"][0]["routes"][0]["xy"]
     assert all(0 <= x <= width and 0 <= y <= height for x, y in route)
     assert route[0] == pytest.approx(found["points"][0]) and route[-1] == pytest.approx(found["points"][1])
-    assert found["km"] == 0.3
+    assert found["km"] == 0.3 and not found["town"]
+    assert panel(raw | {"format": "sprint"}, course, legs, renders)["town"]

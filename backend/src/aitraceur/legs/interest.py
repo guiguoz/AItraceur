@@ -51,6 +51,7 @@ class Interest:
     score: float                    # 0 à 1
     parts: Mapping[str, float]      # chaque composante, 0 à 1
     reasons_fr: tuple[str, ...]     # de la plus importante à la moins importante, jamais vide
+    choice: float = 0.0             # vrai choix d'itinéraire, 0 à 1, même aux niveaux où il ne compte pas
 
 
 def leg_interest(
@@ -75,7 +76,7 @@ def leg_interest(
     reasons = tuple(found[name][1] for name in order if parts[name] >= 0.5 and found[name][1])
     return Interest(
         score=sum(weights[name] * parts[name] for name in weights), parts=parts,
-        reasons_fr=reasons or ("jambe de liaison",),
+        reasons_fr=reasons or ("jambe de liaison",), choice=_choice(leg, choice_eps, config)[0],
     )
 
 

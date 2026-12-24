@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 from dataclasses import replace
+from itertools import combinations
 from pathlib import Path
 
 import pytest
@@ -26,6 +27,7 @@ from aitraceur.legs.catalog import (
     finish_entry,
     guided_for,
     leg_window,
+    place,
 )
 from aitraceur.legs.fit import leg_conformity
 from aitraceur.levels.ffco import Color, level_spec, load_levels
@@ -243,11 +245,29 @@ def test_leftover_fields_are_swept(tmp_path, monkeypatch):
 def test_the_run_in_follows_a_path_when_there_is_one(yellow, yellow_catalog):
     """Des postes au bord d'un chemin sont ajoutés près de l'arrivée, et le couloir suit ce chemin."""
     few = yellow.catalog(CatalogConfig(max_sites=2, workers=0))
-    near = [s for s in few.sites[2:] if 60 <= math.dist(s.xy, (300, 200)) <= 300]
-    assert len(near) >= 3 and any(yellow.lines.nearest(s.xy, ("L1",), 5) for s in near)
+    near = [s for s in few.sites[2:] if 30 <= math.dist(s.xy, (300, 200)) <= 150]
+    assert near and any(yellow.lines.nearest(s.xy, ("L1",), 5) for s in near)
     leg = analyze_leg((300, 390), (300, 200), yellow.ctx)
     along = max(r.on_line_m(("L1", "L2")) / r.length_m for r in leg.routes)
     assert finish_entry(2, leg, yellow.spec).line_share == pytest.approx(along)
+
+
+def test_the_nearest_controls_replace_a_missing_run_in():
+    sites = [replace(place(f"p{k}", "rocher", (300.0 + 40 * k, 0.0)), family="point") for k in range(6)]
+    kept = catalog_module._run_in(sites, (0.0, 0.0), None, CatalogConfig())
+    assert [s.id for s in kept] == ["p0", "p1", "p2"]
+
+
+def test_small_areas_with_several_features_are_kept_for_a_group():
+    """Un parc avec cinq éléments passe avant les coins d'un bâtiment ; deux éléments seuls ne font pas un amas."""
+    def around(name, x, family, n):
+        return [replace(place(f"{name}{k}", name, (x + 20.0 * (k % 3), 20.0 * (k // 3))), family=family) for k in range(n)]
+
+    sites = [*around("coin", 0.0, "batiment", 4), *around("arbre", 1000.0, "vegetation", 5), *around("seul", 2000.0, "point", 2)]
+    found = catalog_module._nests(sites, 15.0, catalog_module.TOWN)
+    assert [{s.label_fr for s in nest} for nest in found] == [{"arbre"}, {"coin"}]
+    assert all(math.dist(a.xy, b.xy) >= 15 for nest in found for a, b in combinations(nest, 2))
+    assert catalog_module._nests(sites, 15.0, CatalogConfig()) == []         # pas en forêt
 
 
 def test_a_line_that_leaves_the_map_is_not_proposed(yellow):

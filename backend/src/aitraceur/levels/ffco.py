@@ -156,6 +156,7 @@ class CourseRules:
     min_turn_back_deg: CourseRule        # entre l'arrivée à un poste et le départ de ce poste
     cluster_radius_m: CourseRule
     max_cluster: CourseRule              # postes dans ce rayon autour d'un poste, lui compris
+    max_group: CourseRule                # postes qui se suivent dans un même petit amas, permis une fois par circuit
     max_crossings: CourseRule            # entre jambes qui ne se suivent pas
 
 

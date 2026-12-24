@@ -102,7 +102,7 @@ def check_course(
         # Un poste sans élément n'a pas de nature : le reste du jugement sur ce poste n'aurait pas de sens.
         problems += [v.detail_fr for v in verdict.violations if not (k in unknown and v.param.startswith("site_"))]
         interest = leg_interest(found, two, spec, ctx.routes.choice_eps)
-        legs[a, b] = leg_entry(a, b, found, spec, interest.score, interest.reasons_fr)
+        legs[a, b] = leg_entry(a, b, found, spec, interest)
         checks.append(LegCheck(not problems, tuple(dict.fromkeys(problems)), legs[a, b]))
     drawn = LegCatalog(
         spec=spec, sites=sites, legs=legs, to_finish=to_finish, examined=len(legs), refused={},

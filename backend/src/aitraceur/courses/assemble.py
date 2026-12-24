@@ -10,9 +10,9 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 from aitraceur.courses.constraints import (
+    AFTER_LONG_SHARE,
     LONG_BEFORE_SHORT_M,
     MAX_SHORT_LEGS,
-    MIN_LINE_ANGLE_DEG,
     Rulebook,
 )
 from aitraceur.courses.model import Course, CourseBrief
@@ -36,6 +36,8 @@ class AssembleConfig:
     long_leg_cost: float = 2.0       # note retirée à un état dont les jambes sont trop longues en moyenne
     open_cost: float = 1.0           # note retirée par part manquante de postes sans ligne d'arrêt (violet)
     drawing_cost: float = 0.02       # note retirée par défaut du tracé (`Rulebook.n_flaws`)
+    asset_gain: float = 0.06         # note ajoutée par atout (`Rulebook.n_assets`)
+    asset_pull: float = 0.3          # intérêt ajouté à une jambe qui en apporte un, pour qu'elle soit essayée
     max_candidates: int = 400
 
 
@@ -60,6 +62,8 @@ class _State:
     n_crossings: int                 # entre itinéraires, pour la règle
     n_flaws: int                     # défauts du tracé (`Rulebook.n_flaws`)
     n_short: int                     # jambes très courtes
+    n_long: int                      # longues jambes à vrai choix
+    has_group: bool                  # a déjà son petit amas de postes
     cells: frozenset[int]
 
 
@@ -73,6 +77,9 @@ class _Exits:
         self.interest = np.array([leg.interest for leg in legs], float)
         self.open = np.array([not leg.has_catching for leg in legs], bool)
         self.short = np.array([book.is_short(leg) for leg in legs], bool)
+        self.straight_m = np.array([leg.straight_m for leg in legs], float)
+        self.long = np.array([book.is_long(leg) for leg in legs], bool)
+        self.strategic = np.array([book.is_strategic(leg) for leg in legs], bool)
         last = [book.catalog.to_finish[leg.b] if leg.b in book.homes else None for leg in legs]
         self.home_cost = np.array([math.nan if leg is None else cost(leg) for leg in last], float)
         self.exit_deg = np.array([leg.exit_bearing_deg for leg in legs], float)
@@ -94,6 +101,10 @@ class Assembler:
         self.reached = 0.0
         few = book.brief.n_controls
         self.max_mean_leg_m = book.target.max_length_m / (few[0] + 1) if few else book.spec.mean_leg_m[1]
+        crowded = book.neighbours.sum(axis=1) > book.max_cluster
+        self.n_long_wanted = book.long_legs.wanted if book.long_legs else 0
+        self.max_long = book.long_legs.at_most if book.long_legs else None
+        self.groups = book.neighbours & crowded & crowded[:, None]      # paires d'où un petit amas peut naître
         self.avoided = {i for i, s in enumerate(self.catalog.sites) if s.id in set(book.brief.avoid_ids)}
 
     def _to_go(self) -> list[np.ndarray]:
@@ -110,7 +121,7 @@ class Assembler:
         n = len(self.catalog.sites)
         blocked = self.book.too_close[START].copy()
         blocked[[START, FINISH, *self.avoided]] = True
-        beam = [_State((START,), (), 0.0, blocked, np.zeros(n, int), 0, 0, 0, 0, 0, frozenset())]
+        beam = [_State((START,), (), 0.0, blocked, np.zeros(n, int), 0, 0, 0, 0, 0, 0, False, frozenset())]
         found: dict[frozenset[int], tuple[float, tuple[int, ...]]] = {}
         limit = self.book.brief.n_controls[1] if self.book.brief.n_controls else n
         while beam and len(beam[0].stops) <= limit:
@@ -119,7 +130,7 @@ class Assembler:
             for note, _, state in noted:
                 if (stops := self._finish(state)) is not None:
                     key, home = frozenset(stops), self.catalog.to_finish[stops[-2]]
-                    total = note - self.config.drawing_cost * sum(self.book.lines_cross(leg, home) for leg in state.legs)
+                    total = note - self.config.drawing_cost * sum(self.book.untidy(leg, home) for leg in state.legs)
                     if key not in found or found[key][0] < total:
                         found[key] = total, stops
             beam = self._keep(noted)
@@ -132,6 +143,7 @@ class Assembler:
         if extra > 0:
             note -= self.config.long_leg_cost * extra
         note -= self.config.open_cost * self._late(state) + self.config.drawing_cost * state.n_flaws
+        note += self.config.asset_gain * (min(state.n_long, self.n_long_wanted) + state.has_group)
         if used:
             note -= self.config.reuse_cost * sum(used[i] > 0 for i in state.stops[1:]) / (len(state.stops) - 1)
         return note
@@ -162,9 +174,15 @@ class Assembler:
             back = np.abs((exits.exit_deg - state.legs[-1].approach_bearing_deg) % 360 - 180)
             ok &= back >= book.rules.min_turn_back_deg.value
             line = np.abs((book.bearing[last, exits.to] - book.bearing[last, state.stops[-2]] + 180) % 360 - 180)
-            ok &= line >= MIN_LINE_ANGLE_DEG
+            ok &= line >= book.min_line_angle_deg
             if state.n_short == MAX_SHORT_LEGS or state.legs[-1].straight_m < LONG_BEFORE_SHORT_M:
                 ok &= ~exits.short
+        if book.picky:
+            room = bool(state.legs) and (self.max_long is None or state.n_long < self.max_long)
+            fine = ~exits.long | (exits.strategic & room)
+            if state.legs and book.is_long(state.legs[-1]):
+                fine &= exits.straight_m <= AFTER_LONG_SHARE * state.legs[-1].straight_m
+            ok &= fine | np.isin(exits.to, book.required)
         rank = np.flatnonzero(ok)
         if not len(rank):
             return []
@@ -172,6 +190,10 @@ class Assembler:
         value = exits.interest[rank] + config.novelty * fresh
         if state.legs and self._late(state) > 0:
             value = value + config.open_cost * exits.open[rank]
+        if state.n_long < self.n_long_wanted:
+            value = value + config.asset_pull * exits.strategic[rank]
+        if book.max_group and not state.has_group:
+            value = value + config.asset_pull * self.groups[last, exits.to[rank]]
         if config.temperature > 0:                         # tirage de Gumbel : proba ∝ exp(valeur ÷ T)
             value = value / config.temperature + rng.gumbel(size=len(value))
         chosen, per_sector = [], Counter()
@@ -203,20 +225,30 @@ class Assembler:
             crossed += book.crossings(old, leg)
             if crossed > book.max_crossings:
                 return None
-        flaws = state.n_flaws + leg.easy + sum(book.lines_cross(old, leg) for old in state.legs[:-1])
+        flaws = state.n_flaws + book.is_dull(leg) + sum(book.untidy(old, leg) for old in state.legs[:-1])
         if state.legs:
             flaws += book.goes_straight(*state.stops[-2:], b)
         near = state.near + book.neighbours[b]
-        blocked = state.blocked | book.too_close[b] | (near >= book.max_cluster)
+        blocked = state.blocked | book.too_close[b]
         blocked[b] = True
-        for old in (*state.stops[1:], b):                  # un amas complet ne reçoit plus personne
-            if near[old] > book.max_cluster:
-                return None
-            if near[old] == book.max_cluster:
-                blocked |= book.neighbours[old]
+        grouped = False
+        if book.max_group:
+            if near[b] > 1:                                # sinon, rien de nouveau
+                places, allowed = book.crowd((*state.stops[1:], b))
+                if not allowed:
+                    return None
+                grouped = bool(places)
+        else:
+            blocked |= near >= book.max_cluster
+            for old in (*state.stops[1:], b):              # un amas complet ne reçoit plus personne
+                if near[old] > book.max_cluster:
+                    return None
+                if near[old] == book.max_cluster:
+                    blocked |= book.neighbours[old]
         return _State(
             (*state.stops, b), (*state.legs, leg), state.cost + cost, blocked, near,
             state.n_required + (b == due), changes, crossed, flaws, state.n_short + book.is_short(leg),
+            state.n_long + book.is_strategic(leg), state.has_group or grouped,
             state.cells | {int(book.cell[b])},
         )
 

@@ -227,7 +227,7 @@ def test_proposals_have_nothing_unwanted(seed):
     for course in result.courses:
         assert book.n_unwanted(course.stops) == 0
         assert sum(leg.straight_m < 150 for leg in course.legs[:-1]) <= 2
-        assert course.legs[-1].line_share == 1.0
+        assert course.controls[-1] in book.homes
 
 
 def test_a_small_map_still_gives_a_course_and_says_why():

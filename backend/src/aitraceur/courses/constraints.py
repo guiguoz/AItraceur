@@ -16,6 +16,7 @@ from shapely.geometry import LineString
 from aitraceur.courses.model import Course, CourseBrief, Target, target_of
 from aitraceur.legs.catalog import FINISH, START, LegCatalog, LegEntry
 from aitraceur.levels.ffco import Color, Levels, course_rules, load_levels
+from aitraceur.levels.formats import Format
 
 # Règles, telles qu'elles sont nommées dans un refus.
 LEG, SPACING, RUN, TURN_BACK, CLUSTER, CROSSINGS, LENGTH, COUNT, MAX_TIME, LINE_CHANGES, CATCHING, REQUIRED = (
@@ -46,6 +47,22 @@ MIN_LINE_ANGLE_DEG = 45.0
 chiffre (Principes de traçage, p. 3 et 10) ; un traceur a jugé trop aigus des angles de 33 et 35° (23 décembre
 2026). La valeur est source="implementation"."""
 
+MIN_LINE_ANGLE_TOWN_DEG = 30.0
+"""En ville, un angle plus serré peut poser un vrai problème de sortie de poste (IOF, Guidelines for Sprint Course
+Planning, 2020-2022, p. 16 et 25), du moment qu'on repart par une autre rue : « l'orienteur n'aime pas les allers et
+retours » (traceur, 24 décembre 2026 ; `comes_back`). La valeur est source="implementation"."""
+
+DULL_CHOICE = 0.2
+DULL_EXIT_DEG = 45.0
+"""Une jambe de sprint sans question : pas de choix d'itinéraire, et on sort du poste vers le suivant. Il faut en mettre
+le moins possible (même guide, p. 11), et « the most obvious way out from a control should not necessarily be the most
+favourable one » (p. 8). Les valeurs sont source="implementation"."""
+
+HALF_LONG_M = 400.0
+"""En forêt, à partir d'orange : « undvik tråkiga halvlånga sträckor utan vägval », éviter les jambes à moitié longues
+et sans choix (fédération suédoise, formation de traceur 2026, 2e rencontre). Une jambe de lecture fine fait en général
+moins de 400 m (fédération danoise, cours de traçage 2018, diapositive 53)."""
+
 STRAIGHT_ON_DEG = 20.0
 """En dessous, le trait ne change pas de direction au poste. « Each control in a Middle Distance course should
 have an angle forcing the athlete to change direction » (IOF, Guidelines for Forest Course Planning, juin 2020,
@@ -53,14 +70,42 @@ p. 9) ; le guide britannique admet trois postes alignés s'il y a une raison (p.
 refus. La valeur est source="implementation"."""
 
 
-# Ce que l'application évite dans les circuits qu'elle propose en forêt, à la demande de deux traceurs (23 décembre
-# 2026). Dans un circuit du traceur, ce ne sont pas des fautes.
+# Ce que l'application évite dans les circuits qu'elle propose, à la demande de deux traceurs (23 et 24 décembre 2026).
+# Dans un circuit du traceur, ce ne sont pas des fautes.
 SHORT_LEG_M = 150.0
 MAX_SHORT_LEGS = 2                   # « Ok pour des postes proches pour déboussoler le coureur, mais pas autant »
 LONG_BEFORE_SHORT_M = 300.0          # une jambe courte sert à casser le rythme d'une jambe plus longue (implementation)
 SAME_WAY_M = 20.0                    # arriver et repartir à moins de cela, à `GATE_M` du poste : même chemin (implementation)
-RUN_IN_MAX_M = 300.0                 # du dernier poste à l'arrivée (implementation)
+RUN_IN_M = (20.0, 150.0)
+"""Du dernier poste à l'arrivée. Le règlement ne fixe pas de longueur : itinéraire balisé, « les 20 derniers mètres
+en ligne droite » (règlement des compétitions 2027, p. 22). 300 m a été jugé « beaucoup trop long » par le traceur
+(24 décembre 2026) ; 150 m est source="implementation"."""
+NEAREST_HOMES = 3                    # derniers postes admis si aucun n'est à cette distance (implementation)
 RUN_IN_LINE_SHARE = 0.8              # part de ce couloir qui suit une main courante (implementation)
+
+
+@dataclass(frozen=True)
+class LongLegs:
+    """Les longues jambes d'un format : celles qui portent les grands choix de l'épreuve."""
+
+    from_m: float                    # longueur à partir de laquelle une jambe est longue
+    share: float                     # ou cette part du circuit, s'il est court (implementation)
+    wanted: int                      # combien l'application en cherche
+    at_most: int | None              # combien elle en propose au plus
+
+
+LONG_LEGS = {
+    Format.MD: LongLegs(from_m=800.0, share=0.15, wanted=1, at_most=1),
+    Format.LD: LongLegs(from_m=1500.0, share=0.12, wanted=2, at_most=None),
+}
+MIN_CHOICE = 0.5
+AFTER_LONG_SHARE = 0.5
+"""Moyenne distance : « suivant les possibilités […] un poste à poste plus long (800 à 1000 m) proposant des choix
+d'itinéraires afin de rompre la monotonie technique » (FFCO, Principes de traçage, p. 13) ; une seule, et seulement si
+la carte s'y prête (traceur, 24 décembre 2026).
+Longue distance : deux longues jambes ou plus, de 1,5 à 3,5 km selon le terrain, 10 à 15 % du circuit chacune ; pas
+dès le départ ; des jambes plus courtes ensuite (IOF, Guidelines for Forest Course Planning, p. 10 à 12).
+Le choix minimal (`LegEntry.choice`) et « deux fois plus courte ensuite » sont source="implementation"."""
 
 
 @dataclass(frozen=True)
@@ -86,6 +131,8 @@ class Rulebook:
         self.target: Target = target_of(brief, self.spec, self.levels)
         self.rules = course_rules(self.spec.fmt)
         self.max_cluster = brief.max_cluster if brief.max_cluster is not None else self.rules.max_cluster.value
+        # Un petit amas est permis une fois en sprint, sauf si le traceur a fixé lui-même la limite.
+        self.max_group = self.rules.max_group.value if brief.max_cluster is None else None
         self.max_crossings = brief.max_crossings if brief.max_crossings is not None else self.rules.max_crossings.value
         self.required = self._ranks(brief.required_ids)
         self._crossings: dict[tuple[tuple[int, int], tuple[int, int]], int] = {}
@@ -138,10 +185,14 @@ class Rulebook:
         gap = angle(leaving.exit_bearing_deg, arriving.approach_bearing_deg + 180)
         return gap < self.rules.min_turn_back_deg.value
 
+    @property
+    def min_line_angle_deg(self) -> float:
+        return MIN_LINE_ANGLE_DEG if self._forest else MIN_LINE_ANGLE_TOWN_DEG
+
     def folds_back(self, a: int, b: int, c: int) -> bool:
         """Au poste `b`, le trait repart presque par où il est arrivé, même si les itinéraires diffèrent.
         L'application ne le propose pas ; dans un circuit du traceur, ce n'est pas une faute."""
-        return c != FINISH and angle(self.bearing[b, a], self.bearing[b, c]) < MIN_LINE_ANGLE_DEG
+        return c != FINISH and angle(self.bearing[b, a], self.bearing[b, c]) < self.min_line_angle_deg
 
     def goes_straight(self, a: int, b: int, c: int) -> bool:
         """Le trait passe le poste `b` presque sans tourner."""
@@ -150,7 +201,7 @@ class Rulebook:
     def comes_back(self, arriving: LegEntry, leaving: LegEntry) -> bool:
         """Peut-on, sans y perdre, repartir par le chemin où l'on est arrivé ? `turns_back` ne regarde que
         l'itinéraire le plus rapide ; ici comptent aussi ceux qui le valent presque."""
-        return self.picky and self._forest and leaving.b != FINISH and any(
+        return self.picky and leaving.b != FINISH and any(
             math.dist(p, q) < SAME_WAY_M for p in arriving.arrives_by for q in leaving.leaves_by
         )
 
@@ -164,14 +215,59 @@ class Rulebook:
 
     @cached_property
     def homes(self) -> frozenset[int]:
-        """Derniers postes possibles : ceux d'où une main courante mène à l'arrivée, s'il y en a. Le dernier
-        poste « doit » mener à l'arrivée par un itinéraire balisé (FFCO, Principes de traçage, p. 10)."""
+        """Derniers postes possibles : assez près de l'arrivée et, en forêt, au départ d'une main courante qui y
+        mène ; à défaut de main courante, assez près ; à défaut, les plus proches."""
         every = self.catalog.to_finish
-        along = frozenset(
-            a for a, leg in every.items() if leg.line_share >= RUN_IN_LINE_SHARE and leg.straight_m <= RUN_IN_MAX_M
+        if not self.picky:
+            return frozenset(every)
+        low, high = RUN_IN_M
+        near = {a for a, leg in every.items() if low <= leg.straight_m <= high}
+        along = {a for a in near if every[a].line_share >= RUN_IN_LINE_SHARE} if self._forest else set()
+        beyond = sorted((leg.straight_m, a) for a, leg in every.items() if leg.straight_m > high)
+        nearest = {a for _, a in beyond[:NEAREST_HOMES]} or set(every)
+        return frozenset((along or near or nearest) | (every.keys() & set(self.required[-1:])))
+
+    @cached_property
+    def long_legs(self) -> LongLegs | None:
+        """None en sprint et aux niveaux où l'on ne cherche pas encore de grands choix d'itinéraires."""
+        return LONG_LEGS.get(self.spec.fmt) if self.spec.color in (Color.ORANGE, Color.VIOLET, Color.NOIR) else None
+
+    def is_long(self, leg: LegEntry) -> bool:
+        kind = self.long_legs
+        return kind is not None and leg.straight_m >= min(kind.from_m, kind.share * self.target.max_length_m)
+
+    def is_strategic(self, leg: LegEntry) -> bool:
+        """Longue, et avec un vrai choix d'itinéraire qui ne se résume pas à suivre un chemin."""
+        return self.is_long(leg) and leg.choice >= MIN_CHOICE and not leg.easy
+
+    def misplaced_long(self, legs: Sequence[LegEntry]) -> int:
+        """Longues jambes de trop, sans vrai choix, placées dès le départ ou suivies d'une jambe presque aussi longue.
+        `legs` : sans la liaison vers l'arrivée. Un poste imposé peut en demander une."""
+        if self.long_legs is None or not self.picky:
+            return 0
+        long = [self.is_long(leg) and leg.b not in self.required for leg in legs]
+        good = [self.is_strategic(leg) for leg in legs]
+        limit = self.long_legs.at_most
+        return (
+            sum(is_long and not is_good for is_long, is_good in zip(long, good, strict=True))
+            + (0 if limit is None else max(0, sum(good) - limit))
+            + sum(long[:1])
+            + sum(two.straight_m > AFTER_LONG_SHARE * one.straight_m for (one, two), is_long in zip(pairwise(legs), long, strict=False) if is_long)
         )
-        last = every.keys() & set(self.required[-1:])
-        return along | last if along and self.picky and self._forest else frozenset(every)
+
+    def crowd(self, controls: Sequence[int]) -> tuple[set[int], bool]:
+        """Places des postes trop groupés, et si ce groupe est permis : en sprint, une fois, des postes qui se suivent."""
+        close = self.neighbours[np.ix_(controls, controls)]
+        places = set(np.flatnonzero(close[close.sum(axis=1) > self.max_cluster].any(axis=0)).tolist())
+        allowed = self.max_group is not None and max(places, default=0) - min(places, default=0) < self.max_group
+        return places, not places or allowed
+
+    def n_assets(self, stops: Sequence[int]) -> int:
+        """Ce que l'application cherche à offrir quand la carte s'y prête : les longues jambes à vrai choix en
+        forêt, le petit amas d'un sprint."""
+        places, allowed = self.crowd(stops[1:-1])
+        long = sum(self.is_strategic(self.leg(a, b)) for a, b in pairwise(stops[:-1]))
+        return min(long, self.long_legs.wanted if self.long_legs else 0) + bool(places and allowed)
 
     def n_unwanted(self, stops: Sequence[int]) -> int:
         """Combien de choses l'application évite de proposer dans ce circuit, dont toutes les jambes existent."""
@@ -182,6 +278,7 @@ class Rulebook:
             + max(0, sum(short) - MAX_SHORT_LEGS)
             + sum(two and one.straight_m < LONG_BEFORE_SHORT_M for one, two in zip(legs, short[1:], strict=False))
             + (stops[-2] not in self.homes)
+            + self.misplaced_long(legs[:-1])
         )
 
     @cached_property
@@ -197,11 +294,24 @@ class Rulebook:
         a, b, c, d = (self.xy[i].tolist() for i in (one.a, one.b, two.a, two.b))
         return _side(a, b, c) != _side(a, b, d) and _side(c, d, a) != _side(c, d, b)
 
+    def untidy(self, one: LegEntry, two: LegEntry) -> bool:
+        """En forêt, deux traits qui se coupent gênent la lecture. En sprint, de petites boucles qui se croisent
+        sont bienvenues (IOF, Guidelines for Sprint Course Planning, p. 25)."""
+        return self._forest and self.lines_cross(one, two)
+
+    def is_dull(self, leg: LegEntry) -> bool:
+        """En forêt : trop facile pour le niveau, ou assez longue et sans choix. En sprint : ni choix, ni sortie de
+        poste trompeuse."""
+        if self._forest or leg.b == FINISH:
+            plain = self.long_legs is not None and leg.b != FINISH and leg.straight_m >= HALF_LONG_M
+            return leg.easy or (plain and leg.choice < DULL_CHOICE)
+        return leg.choice < DULL_CHOICE and angle(leg.exit_bearing_deg, self.bearing[leg.a, leg.b]) < DULL_EXIT_DEG
+
     def n_flaws(self, legs: Sequence[LegEntry]) -> int:
-        """Traits qui se croisent, postes sans changement de direction, jambes trop faciles pour le niveau."""
-        crossed = sum(self.lines_cross(one, two) for k, one in enumerate(legs) for two in legs[k + 2:])
+        """Traits qui se croisent, postes sans changement de direction, jambes sans intérêt pour le niveau."""
+        crossed = sum(self.untidy(one, two) for k, one in enumerate(legs) for two in legs[k + 2:])
         straight = sum(self.goes_straight(one.a, one.b, two.b) for one, two in pairwise(legs))
-        return crossed + straight + sum(leg.easy for leg in legs)
+        return crossed + straight + sum(map(self.is_dull, legs))
 
     def crossings(self, one: LegEntry, two: LegEntry) -> int:
         """Combien de fois deux itinéraires passent d'un côté à l'autre l'un de l'autre."""
@@ -256,6 +366,7 @@ class Rulebook:
                         r.min_run_m.source_fr, i, j,
                     )
 
+        crowds = {}
         for k in range(1, len(stops) - 1):
             before, after = legs[k - 1], legs[k]
             # Le balisage vers l'arrivée impose la sortie du dernier poste : rien à y redire.
@@ -268,9 +379,14 @@ class Rulebook:
                 if math.dist(self.catalog.sites[stops[m]].xy, self.catalog.sites[stops[k]].xy) <= r.cluster_radius_m.value
             ]
             if len(around) > self.max_cluster:
+                crowds[k] = around
+        group = sorted({m for around in crowds.values() for m in around})
+        if group and not (self.max_group and group[-1] - group[0] < self.max_group):
+            once = f", sauf une fois {self.max_group} postes qui se suivent" if self.max_group else ""
+            for k, around in crowds.items():
                 refuse(
                     CLUSTER, f"{len(around)} postes à moins de {r.cluster_radius_m.value} m du {_name(k).lower()} : "
-                    f"{self.max_cluster} au plus.", r.max_cluster.source_fr, *around,
+                    f"{self.max_cluster} au plus{once}.", r.max_cluster.source_fr, *around,
                 )
 
         drawn = [(k, leg) for k, leg in enumerate(legs) if leg is not None]

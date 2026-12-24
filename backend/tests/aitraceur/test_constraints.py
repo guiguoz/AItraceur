@@ -1,5 +1,7 @@
 """Règles d'un circuit entier (étape 6.5), sur des catalogues dessinés à la main."""
 
+from dataclasses import replace
+
 import pytest
 from shapely.geometry import LineString
 
@@ -205,11 +207,11 @@ def test_a_control_should_change_the_direction():
 
 def test_what_the_app_avoids_proposing():
     """Jambes très courtes, retour par un chemin presque aussi rapide, dernier poste loin d'une ligne."""
-    points = [(0, 0), (900, 900), (400, 0), (400, 100), (400, 500), (500, 520), (800, 900)]
+    points = [(0, 0), (800, 1040), (400, 0), (400, 100), (400, 500), (500, 520), (700, 950)]
     black = CourseBrief(Color.NOIR, Format.MD)
     book = Rulebook(catalog(points, color=Color.NOIR), black)
     assert book.is_short(book.leg(2, 3)) and not book.is_short(book.leg(3, 4))
-    assert book.n_unwanted([START, 2, 3, 5, FINISH]) == 0              # courte, mais après une longue
+    assert book.n_unwanted([START, 2, 3, 4, 6, FINISH]) == 0           # courte, mais après une longue
     assert book.n_unwanted([START, 4, 5, 6, FINISH]) == 0
     near = [(0, 0), (900, 900), (0, 100), (100, 100), (100, 200), (600, 200)]
     crowded = Rulebook(catalog(near, color=Color.NOIR), black)
@@ -229,11 +231,111 @@ def test_coming_back_by_a_route_that_is_almost_as_fast():
     assert book.n_unwanted([START, 2, 3, FINISH]) == 1
 
 
+def black(points, **options):
+    return Rulebook(catalog(points, color=Color.NOIR, **options), CourseBrief(Color.NOIR, Format.MD, distance_km=(6.0, 8.0)))
+
+
 def test_the_last_control_leads_home_along_a_line():
-    points = [(0, 0), (900, 900), (400, 0), (800, 800), (900, 600), (900, 500)]
+    points = [(0, 0), (900, 900), (400, 0), (800, 820), (900, 780), (900, 500)]
     along = {(3, FINISH): {"line_share": 0.9}, (5, FINISH): {"line_share": 1.0}}
-    book = Rulebook(catalog(points, color=Color.NOIR, changes=along), CourseBrief(Color.NOIR, Format.MD))
+    book = black(points, changes=along)
     assert book.homes == {3}                                           # 5 est à 400 m de l'arrivée
-    assert book.n_unwanted([START, 2, 4, FINISH]) == 1
-    without = Rulebook(catalog(points, color=Color.NOIR), CourseBrief(Color.NOIR, Format.MD))
-    assert without.homes == {2, 3, 4, 5}
+    assert book.n_unwanted([START, 4, FINISH]) - book.n_unwanted([START, 3, FINISH]) == 1
+    assert black(points).homes == {3, 4}                               # sans ligne : ceux qui sont assez près
+
+
+def test_the_run_in_is_never_longer_than_needed():
+    """Aucun poste à moins de 150 m de l'arrivée : seulement les trois plus proches, même si un plus lointain suit un chemin."""
+    points = [(0, 0), (900, 900), (400, 0), (700, 900), (900, 690), (680, 900), (900, 500)]
+    assert black(points, changes={(6, FINISH): {"line_share": 1.0}}).homes == {3, 4, 5}
+
+
+def test_a_sprint_run_in_is_short_too():
+    points = [(0, 0), (900, 900), (400, 0), (900, 800), (900, 600)]
+    cat = catalog(points, color=Color.ORANGE, fmt=Format.SPRINT)
+    assert Rulebook(cat, CourseBrief(Color.ORANGE, Format.SPRINT)).homes == {3}
+
+
+LONG = [(0, 0), (0, 1200), (300, 0), (300, 900), (0, 900), (0, 1100), (900, 900)]
+
+
+def test_the_long_leg_needs_a_real_choice():
+    """« Ce n'est que si la carte s'y prête » : sans vrai choix d'itinéraire, la longue jambe est à éviter."""
+    stops = [START, 2, 3, 4, 5, FINISH]
+    plain, rich = black(LONG), black(LONG, changes={(2, 3): {"choice": 0.8}})
+    assert plain.is_long(plain.leg(2, 3)) and not plain.is_long(plain.leg(3, 4))
+    assert plain.n_assets(stops) == 0 and plain.n_unwanted(stops) == 1
+    assert rich.n_assets(stops) == 1 and rich.n_unwanted(stops) == 0
+    road = black(LONG, changes={(2, 3): {"choice": 0.8, "easy": True}})      # suivre un chemin n'est pas un vrai choix
+    assert road.n_assets(stops) == 0 and road.n_unwanted(stops) == 1
+
+
+def test_the_long_leg_breaks_the_rhythm():
+    """Une seule, pas au départ, et suivie d'une jambe deux fois plus courte."""
+    choice = {(a, b): {"choice": 0.8} for a in range(7) for b in range(2, 7)}
+    book = black(LONG, changes=choice)
+    legs = [book.leg(a, b) for a, b in ((START, 2), (2, 3), (3, 4))]
+    assert book.misplaced_long(legs) == 0
+    assert book.misplaced_long(legs[1:]) == 1                                # dès le départ
+    assert book.misplaced_long([legs[0], legs[1], book.leg(3, 6)]) == 1      # 600 m après 900 m
+    assert book.misplaced_long([*legs, book.leg(4, 6), book.leg(6, 3)]) >= 1 # une deuxième
+
+
+def test_a_long_distance_race_wants_two_long_legs():
+    points = [(0, 0), (0, 300), (100, 0), (1700, 0), (1700, 400), (100, 400)]
+    choice = {(a, b): {"choice": 0.8} for a in range(6) for b in range(2, 6)}
+    cat = catalog(points, color=Color.NOIR, fmt=Format.LD, changes=choice)
+    book = Rulebook(cat, CourseBrief(Color.NOIR, Format.LD, distance_km=(10, 14)))
+    stops = [START, 2, 3, 4, 5, FINISH]
+    assert book.n_assets(stops) == 2 and book.misplaced_long([book.leg(a, b) for a, b in zip(stops, stops[1:5], strict=False)]) == 0
+
+
+def test_easy_levels_and_sprint_have_no_long_leg():
+    green = Rulebook(catalog(LONG, color=Color.VERT), CourseBrief(Color.VERT, Format.MD))
+    town = Rulebook(catalog(LONG, color=Color.ORANGE, fmt=Format.SPRINT), CourseBrief(Color.ORANGE, Format.SPRINT))
+    assert not green.is_long(green.leg(2, 3)) and not town.is_long(town.leg(2, 3))
+
+
+PARK = [(0, 0), (900, 0), (300, 0), (400, 300), (430, 300), (400, 330), (430, 330), (415, 260), (600, 0), (630, 0), (600, 30)]
+
+
+def test_one_small_group_of_controls_is_allowed_in_sprint():
+    """« Un petit amas de postes rapprochés (3 voire 4) dans une zone assez petite » : une fois, et à la suite."""
+    town = catalog(PARK, color=Color.ORANGE, fmt=Format.SPRINT)
+    assert c.CLUSTER not in broken(town, [START, 2, 3, 4, 6, 5, 8, FINISH], max_crossings=9)
+    assert c.CLUSTER in broken(town, [START, 2, 7, 3, 4, 6, 5, 8, FINISH], max_crossings=9)               # cinq
+    assert c.CLUSTER in broken(town, [START, 3, 4, 2, 8, 6, 5, FINISH], max_crossings=9)                  # pas à la suite
+    assert c.CLUSTER in broken(town, [START, 3, 4, 6, 8, 9, 10, FINISH], max_crossings=9)                 # deux groupes
+    assert c.CLUSTER in broken(town, [START, 2, 3, 4, 6, 8, FINISH], max_crossings=9, max_cluster=2)      # limite du traceur
+    forest = catalog([(2 * x, 2 * y) for x, y in PARK])
+    assert c.CLUSTER in broken(forest, [START, 2, 3, 4, 6, 8, FINISH], max_crossings=9)
+    book = Rulebook(town, CourseBrief(Color.ORANGE, Format.SPRINT))
+    assert book.n_assets([START, 2, 3, 4, 6, 8, FINISH]) == 1 and book.n_assets([START, 2, 3, 4, 8, FINISH]) == 0
+
+
+def test_town_and_forest_do_not_share_the_same_spirit():
+    """En ville : un angle serré et des boucles qui se croisent vont bien ; une jambe sans question, non."""
+    points = [(0, 0), (0, 50), (100, 100), (100, 0), (0, 100), (15, 0)]
+    town = Rulebook(catalog(points, color=Color.ORANGE, fmt=Format.SPRINT), CourseBrief(Color.ORANGE, Format.SPRINT))
+    forest = Rulebook(catalog(points), CourseBrief(Color.JAUNE, Format.MD))
+    assert forest.folds_back(3, 4, 5) and not town.folds_back(3, 4, 5)
+    one, two = town.leg(START, 2), town.leg(3, 4)
+    assert forest.untidy(one, two) and not town.untidy(one, two)
+    assert town.is_dull(one)
+    assert not town.is_dull(replace(one, choice=0.5))
+    assert not town.is_dull(replace(one, exit_bearing_deg=200.0))            # il faut sortir dans l'autre sens
+
+
+def test_a_half_long_leg_without_choice_is_dull():
+    book = black([(0, 0), (900, 0), (0, 350), (450, 350)])
+    assert book.is_dull(book.leg(2, 3)) and not book.is_dull(book.leg(START, 2))
+    assert not book.is_dull(replace(book.leg(2, 3), choice=0.4))
+    assert book.is_dull(replace(book.leg(START, 2), easy=True))
+
+
+def test_coming_back_the_same_way_is_avoided_in_town_too():
+    points = [(0, 0), (0, 900), (400, 0), (400, 400)]
+    same = {(START, 2): {"arrives_by": ((340, 0),)}, (2, 3): {"leaves_by": ((345, 5),)}}
+    cat = catalog(points, color=Color.ORANGE, fmt=Format.SPRINT, changes=same)
+    book = Rulebook(cat, CourseBrief(Color.ORANGE, Format.SPRINT))
+    assert book.comes_back(book.leg(START, 2), book.leg(2, 3))

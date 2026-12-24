@@ -77,6 +77,7 @@
       "min_turn_back_deg":      { "value": 30, "source": "plan" },
       "cluster_radius_m":       { "value": 150, "source": "plan" },
       "max_cluster":            { "value": 2, "source": "plan" },
+      "max_group":              { "value": null, "source": "plan" },
       "max_crossings":          { "value": 1, "source": "plan" }
     },
     "sprint": {
@@ -86,6 +87,7 @@
       "min_turn_back_deg":      { "value": 30, "source": "plan" },
       "cluster_radius_m":       { "value": 60, "source": "plan" },
       "max_cluster":            { "value": 2, "source": "plan" },
+      "max_group":              { "value": 4, "source": "plan" },
       "max_crossings":          { "value": 3, "source": "plan" }
     },
     "why": { "min_turn_back_deg": "TP_SAME_WAY", "max_crossings": "TP_CROSSING", "finish": "RC_FINISH" }
@@ -367,7 +369,7 @@
       "distance_km":  { "vert": [2, 2.5], "bleu": [2, 3], "jaune": [2, 4], "orange": [3, 4], "violet": [4, 6], "noir": [4, 6] },
       "mean_leg_source": "plan", "mean_leg_m": [150, 350],
       "leg_length_source": "plan",
-      "leg_length_m": { "vert": [60, 300], "bleu": [80, 450], "jaune": [80, 700], "orange": [80, 900], "violet": [60, 900], "noir": [60, 900] }
+      "leg_length_m": { "vert": [60, 300], "bleu": [80, 450], "jaune": [80, 700], "orange": [80, 1000], "violet": [60, 1000], "noir": [60, 1000] }
     },
     "sprint": {
       "label_fr": "Sprint", "emphasis": "choix_sous_pression", "emphasis_source": "GC_FORMATS",

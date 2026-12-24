@@ -64,7 +64,7 @@ def legs_of(bench: Bench, points: list[tuple[float, float]]) -> list[dict]:
             tags.append("l'application la trouve faible")
         legs.append({
             "m": round(leg.straight_m), "to": two.label_fr, "tags": tags,
-            "why": "" if b == FINISH else " ; ".join(leg.reasons_fr),
+            "why": "" if b == FINISH else " ; ".join(book.reasons_fr(checked.course.stops, k - 1)),
             "routes": [{"xy": [bench.to_wgs(*p) for p in r.xy], "m": round(r.length_m), "more": round(100 * (r.time_s / best - 1))}
                        for r in found.routes[:MAX_ROUTES]],
         })

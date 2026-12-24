@@ -274,6 +274,48 @@ def test_the_course_does_not_pass_the_finish_before_the_last_control():
     assert black(points, changes=same).n_unwanted([START, 4, 3, FINISH]) == book.n_unwanted([START, 4, 3, FINISH]) + 1
 
 
+def test_a_leg_does_not_pass_by_another_control():
+    """Forêt de Caen, jaune : « 5 → 6, on repasse près de la 4, on a donc l'impression de faire un aller et retour »."""
+    points = [(0, 0), (900, 900), (400, 0), (400, 300), (300, 280), (700, 250)]
+    straight = black(points)
+    assert not straight.passes_by([straight.leg(2, 3)], straight.leg(3, 5))
+    book = black(points, routes={(4, 5): [(400, 268)]})
+    assert book.passes_by([book.leg(3, 4)], book.leg(4, 5))                    # l'itinéraire passe à 32 m du poste 3
+    assert not book.relaxed().passes_by([book.leg(3, 4)], book.leg(4, 5))
+    later = [(0, 0), (900, 900), (400, 0), (400, 600), (800, 600), (430, 300)]
+    book = black(later)
+    assert book.passes_by([book.leg(2, 3), book.leg(3, 4)], book.leg(4, 5))    # le 5 est au bord du trait 2 → 3
+    kept = Rulebook(book.catalog, CourseBrief(Color.NOIR, Format.MD, distance_km=(6.0, 8.0), required_ids=("p5",)))
+    assert not kept.passes_by([kept.leg(2, 3), kept.leg(3, 4)], kept.leg(4, 5))
+
+
+def test_a_complex_leg_may_use_another_control():
+    """« Sur un interposte très complexe, passer par une balise (déjà prise ou à prendre plus tard) »."""
+    points = [(0, 0), (900, 900), (500, 0), (500, 400), (0, 800), (1000, 800), (900, 300)]
+    through = {(4, 5): [(500, 440)]}                                           # l'itinéraire passe à 40 m du poste 3, le trait à 400 m
+    done = [(2, 3), (3, 6), (6, 4)]
+    plain = black(points, routes=through)
+    assert plain.passes_by([plain.leg(*k) for k in done], plain.leg(4, 5))
+    book = black(points, routes=through, changes={(4, 5): {"choice": 0.8}})
+    assert book.is_strategic(book.leg(4, 5))
+    assert not book.passes_by([book.leg(*k) for k in done], book.leg(4, 5))    # déjà pris
+    assert not book.passes_by([book.leg(4, 5), book.leg(5, 6)], book.leg(6, 3))   # à prendre plus tard
+    assert book.passes_by([book.leg(3, 4)], book.leg(4, 5))                    # le poste d'avant : un aller et retour
+    assert book.passes_by([book.leg(4, 5)], book.leg(5, 3))                    # celui d'après aussi
+    stops = (0, 2, 3, 6, 4, 5, 1)
+    assert book.landmarks(stops, 4) == (2,) and plain.landmarks(stops, 4) == ()
+    assert book.reasons_fr(stops, 4)[0].startswith("passe près du poste 2, déjà pris")
+    under = black([*points[:3], (500, 790), *points[4:]], changes={(4, 5): {"choice": 0.8}})
+    assert under.passes_by([under.leg(*k) for k in done], under.leg(4, 5))     # un poste sous le trait reste refusé
+
+
+def test_in_town_only_the_control_before_counts():
+    points = [(0, 0), (900, 900), (400, 0), (400, 300), (700, 300), (410, 150)]
+    book = Rulebook(catalog(points, color=Color.ORANGE, fmt=Format.SPRINT), CourseBrief(Color.ORANGE, Format.SPRINT))
+    assert book.passes_by([book.leg(2, 3)], book.leg(3, 5))
+    assert not book.passes_by([book.leg(2, 3), book.leg(3, 4)], book.leg(4, 5))
+
+
 LONG = [(0, 0), (0, 1200), (300, 0), (300, 900), (0, 900), (0, 1100), (900, 900)]
 
 

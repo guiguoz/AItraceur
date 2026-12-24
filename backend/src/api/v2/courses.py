@@ -331,7 +331,10 @@ def _course_out(course: Course, book: Rulebook, stored: StoredCatalog) -> dict:
     convert = lnglat_converter(stored.epsg)
     return {
         "controls": [_site_out(stored.catalog.sites[i], convert) for i in course.stops],
-        "legs": [_leg_out(leg, book, stored) for leg in course.legs],
+        "legs": [
+            _leg_out(leg, book, stored) | {"reasons_fr": list(book.reasons_fr(course.stops, k))}
+            for k, leg in enumerate(course.legs)
+        ],
         "score": round(course.score, 3), "parts": {k: round(v, 3) for k, v in course.parts.items()},
         **_totals(course),
     }

@@ -215,7 +215,7 @@ class Assembler:
 
     def _add(self, state: _State, leg: LegEntry, cost: float, due: int | None) -> _State | None:
         book, b = self.book, leg.b
-        if state.legs and book.comes_back(state.legs[-1], leg):
+        if state.legs and (book.comes_back(state.legs[-1], leg) or book.passes_by(state.legs, leg)):
             return None
         changes = state.n_changes + leg.n_midleg_line_changes
         if book.max_line_changes is not None and changes > book.max_line_changes:
@@ -258,7 +258,7 @@ class Assembler:
         book, n = self.book, len(state.stops) - 1
         if last is None or state.stops[-1] not in book.homes or state.n_required < len(book.required):
             return None
-        if book.folds_back(*state.stops[-2:], FINISH) or book.comes_back(state.legs[-1], last):
+        if book.folds_back(*state.stops[-2:], FINISH) or book.comes_back(state.legs[-1], last) or book.passes_by(state.legs, last):
             return None
         total = state.cost + self.cost(last)
         if not book.target.low <= total <= book.target.high:

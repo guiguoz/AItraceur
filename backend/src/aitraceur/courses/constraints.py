@@ -76,6 +76,15 @@ SHORT_LEG_M = 150.0
 MAX_SHORT_LEGS = 2                   # « Ok pour des postes proches pour déboussoler le coureur, mais pas autant »
 LONG_BEFORE_SHORT_M = 300.0          # une jambe courte sert à casser le rythme d'une jambe plus longue (implementation)
 SAME_WAY_M = 20.0                    # arriver et repartir à moins de cela, à `GATE_M` du poste : même chemin (implementation)
+PASS_BY_M = 60.0
+PASS_BY_TOWN_M = 20.0
+"""Ne pas repasser près d'un poste du circuit : « on a donc l'impression de faire un aller et retour » (traceur, 24 décembre
+2026, itinéraire à 32 m du poste précédent). En forêt, vaut pour tous les postes, déjà pris ou à venir : dans 21 circuits
+de championnats de ligue (2025 et 2026), aucun trait ne passe à moins de 60 m d'un autre poste (`A5_conseils_de_tracage.md` §6).
+En ville, seulement pour le poste d'avant et celui d'après ; 20 m est source="implementation".
+Exception : « sur un interposte très complexe, passer par une balise (déjà prise ou à prendre plus tard) pour construire
+l'itinéraire » (traceur, 24 décembre 2026). « Très complexe » est lu comme `is_strategic`, longue et à vrai choix ; le trait
+et les postes d'avant et d'après restent interdits (implementation)."""
 RUN_IN_M = (20.0, 150.0)
 """Du dernier poste à l'arrivée : au moins tant à vol d'oiseau, au plus tant à courir. Le règlement ne fixe pas de longueur : itinéraire balisé, « les 20 derniers mètres
 en ligne droite » (règlement des compétitions 2027, p. 22). 300 m a été jugé « beaucoup trop long » par le traceur
@@ -207,6 +216,67 @@ class Rulebook:
         )
 
     @cached_property
+    def _near_routes(self) -> dict[tuple[int, int], frozenset[int]]:
+        """Postes près desquels passe l'itinéraire de chaque jambe."""
+        return self._near([leg.route_xy for leg in self._all_legs])
+
+    @cached_property
+    def _near_lines(self) -> dict[tuple[int, int], frozenset[int]]:
+        """Postes près desquels passe le trait de chaque jambe ; en ville, le trait traverse les murs et ne compte pas."""
+        return self._near([self.xy[[leg.a, leg.b]] for leg in self._all_legs]) if self._forest else dict.fromkeys(self._near_routes, frozenset())
+
+    @cached_property
+    def _all_legs(self) -> list[LegEntry]:
+        return [*self.catalog.legs.values(), *self.catalog.to_finish.values()]
+
+    def _near(self, lines: Sequence) -> dict[tuple[int, int], frozenset[int]]:
+        found: list[set[int]] = [set() for _ in lines]
+        near = PASS_BY_M if self._forest else PASS_BY_TOWN_M
+        met = shapely.STRtree(shapely.points(self.xy)).query([shapely.linestrings(xy) for xy in lines], predicate="dwithin", distance=near)
+        for k, site in zip(*met.tolist(), strict=True):
+            found[k].add(site)
+        return {(leg.a, leg.b): frozenset(sites - {START, FINISH, leg.a, leg.b}) for leg, sites in zip(self._all_legs, found, strict=True)}
+
+    def _shunned(self, leg: LegEntry) -> frozenset[int]:
+        """Postes que cette jambe ne doit pas approcher, hors du poste d'avant et de celui d'après. Sur le grand choix du
+        circuit, l'itinéraire peut passer par un poste : le coureur s'en sert pour construire sa route."""
+        lines = self._near_lines[leg.a, leg.b]
+        return lines if self.is_strategic(leg) else lines | self._near_routes[leg.a, leg.b]
+
+    def passes_by(self, done: Sequence[LegEntry], leg: LegEntry) -> bool:
+        """Cette jambe passe-t-elle près d'un poste déjà pris, ou son but est-il près d'une jambe déjà faite ?"""
+        if not self.picky or not done:
+            return False
+        last = done[-1]
+        both = [(leg, last.a), (last, leg.b)]
+        if any(site in self._near_routes[one.a, one.b] | self._near_lines[one.a, one.b] for one, site in both if site not in self.required):
+            return True
+        if not self._forest:
+            return False
+        shunned = self._shunned(leg)
+        return any(
+            (old.a in shunned and old.a not in self.required) or (leg.b in self._shunned(old) and leg.b not in self.required)
+            for old in done
+        )
+
+    def landmarks(self, stops: Sequence[int], place: int) -> tuple[int, ...]:
+        """Places des postes par lesquels on peut construire l'itinéraire de la jambe `place` (0 : du départ au 1),
+        si c'est le grand choix du circuit."""
+        a, b = stops[place], stops[place + 1]
+        if not self._forest or b == FINISH or not self.is_strategic(self.leg(a, b)):
+            return ()
+        near = self._near_routes[a, b]
+        return tuple(k for k, site in enumerate(stops) if site in near)
+
+    def reasons_fr(self, stops: Sequence[int], place: int) -> tuple[str, ...]:
+        """Raisons de la jambe, avec celles qui dépendent du reste du circuit."""
+        told = tuple(
+            f"passe près du poste {k}, {'déjà pris' if k < place else 'à prendre plus tard'} : un repère pour construire l'itinéraire"
+            for k in self.landmarks(stops, place)
+        )
+        return told + self.leg(stops[place], stops[place + 1]).reasons_fr
+
+    @cached_property
     def limits_short_legs(self) -> bool:
         """En vert et en bleu, les jambes courtes sont la règle ; un nombre de postes imposé peut en demander."""
         return self.picky and self._forest and self.spec.color not in (Color.VERT, Color.BLEU) and self.brief.n_controls is None
@@ -280,6 +350,7 @@ class Rulebook:
             + sum(two and one.straight_m < LONG_BEFORE_SHORT_M for one, two in zip(legs, short[1:], strict=False))
             + (stops[-2] not in self.homes)
             + self.misplaced_long(legs[:-1])
+            + sum(self.passes_by(legs[:k], leg) for k, leg in enumerate(legs))
         )
 
     @cached_property

@@ -131,6 +131,7 @@ ni avis sur les jambes. Le fichier reste hors du dépôt.
 | Ne pas passer devant l'arrivée avant le dernier poste | Jamais | d'accord |
 | Angle d'au moins 45° à un poste | 17 circuits sur 18 ; un seul angle plus fermé, 40°, sur un circuit loisir | d'accord |
 | Deux jambes de moins de 150 m au plus, à partir d'orange | Aucune sur les trois plus longs ; 0 à 2 ensuite, 3 sur l'orange | d'accord, sauf l'orange |
+| Ne pas repasser près d'un autre poste du circuit (règle ajoutée le même jour) | Aucun trait à moins de 60 m d'un autre poste | seuil tiré de là, en forêt |
 | Montée de 4 % au plus | 2,0 à 3,6 % (montées écrites par le traceur du championnat) | d'accord |
 | Longue distance : deux jambes de 1,5 km ou plus | Une seule (1662 et 1583 m) sur les deux plus longs, puis d'autres vers 1000 m | trop exigeant ici |
 | Longueur maximale d'une jambe en longue distance : 300 m en vert, 450 m en bleu (choix du plan) | 387 et 553 m | trop strict |
@@ -140,7 +141,16 @@ Temps des vainqueurs (résultats publics du club, 24 catégories) : avec la dist
 catégorie, l'erreur médiane est de 9 %, une fois l'allure générale du jour réglée sur ces mêmes temps. H21 : 84 min pour 80 au règlement. Les catégories
 qui partagent un circuit s'en éloignent beaucoup plus. Beaucoup de catégories ont moins de cinq classés.
 
-C'est un seul championnat et un seul terrain : aucune règle n'a été changée (V44).
+Trois circuits de l'édition précédente (27 avril 2025, circuits C, D et G : 7,1, 5,7 et 4,5 km sous le trait), sur la même
+carte, mesurés sur des scans fournis par le traceur (échelle tirée des lignes de nord, vérifiée sur la carte IGN) :
+poste le plus proche d'un autre trait à 75, 88 et 90 m ; dernier poste à 67, 66 et 64 m de l'arrivée ; angle le plus fermé
+81, 96 et 80° ; 1, 3 et 0 traits croisés ; jambe la plus longue 1127, 1023 et 862 m. Les trois premières règles sont confirmées,
+les deux dernières contredites une seconde fois.
+
+Le passage par un poste sur un interposte très complexe (traceur, 24 décembre 2026) n'a pas été trouvé dans les manuels lus
+ni par une recherche rapide sur le web : la règle qui le permet repose sur la seule parole du traceur.
+
+Deux éditions, mais un seul terrain : les règles contredites n'ont pas encore été changées (V44).
 
 ## 7. Non lus, ou dépassés
 

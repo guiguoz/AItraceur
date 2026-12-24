@@ -79,13 +79,14 @@ class CatalogConfig:
     nest_radius_m: float = 35.0
     nest_gap_m: float = 200.0       # entre deux de ces zones
     run_in_per_stratum: int = 4     # jambes qui y mènent, par direction et par longueur
+    from_homes_m: float = 0.0       # distance à garder autour des maisons et de leurs jardins
     max_off_map_m: float = 30.0     # longueur du trait hors de la carte
     finish_candidates: int = 40     # postes les plus proches de l'arrivée, seuls derniers postes possibles
     workers: int | None = None      # None : tous les cœurs sauf un, six au plus ; 0 : sans processus à part
 
 
 TOWN = CatalogConfig(max_sites=140, max_leg_share=0.10, max_detour=2.0, reach_share=0.35, nests=6)
-FOREST = CatalogConfig()
+FOREST = CatalogConfig(from_homes_m=50.0)      # choix du plan : aucun texte ne donne de distance
 
 
 @dataclass(frozen=True)
@@ -183,6 +184,7 @@ def build_catalog(
     close = [
         s for s in allowed if s.id not in imposed
         and math.dist(start_xy, s.xy) + math.dist(s.xy, finish_xy) <= config.reach_share * max_course_m
+        and not (config.from_homes_m and ctx.homes.distance(shapely.Point(s.xy)) < config.from_homes_m)
     ]
     fixed = (*ends, *required)
     spread = _spread(close, [s.xy for s in fixed], config.max_sites, rng)

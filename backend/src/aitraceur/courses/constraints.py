@@ -77,7 +77,7 @@ MAX_SHORT_LEGS = 2                   # « Ok pour des postes proches pour débou
 LONG_BEFORE_SHORT_M = 300.0          # une jambe courte sert à casser le rythme d'une jambe plus longue (implementation)
 SAME_WAY_M = 20.0                    # arriver et repartir à moins de cela, à `GATE_M` du poste : même chemin (implementation)
 RUN_IN_M = (20.0, 150.0)
-"""Du dernier poste à l'arrivée. Le règlement ne fixe pas de longueur : itinéraire balisé, « les 20 derniers mètres
+"""Du dernier poste à l'arrivée : au moins tant à vol d'oiseau, au plus tant à courir. Le règlement ne fixe pas de longueur : itinéraire balisé, « les 20 derniers mètres
 en ligne droite » (règlement des compétitions 2027, p. 22). 300 m a été jugé « beaucoup trop long » par le traceur
 (24 décembre 2026) ; 150 m est source="implementation"."""
 NEAREST_HOMES = 3                    # derniers postes admis si aucun n'est à cette distance (implementation)
@@ -221,9 +221,9 @@ class Rulebook:
         if not self.picky:
             return frozenset(every)
         low, high = RUN_IN_M
-        near = {a for a, leg in every.items() if low <= leg.straight_m <= high}
+        near = {a for a, leg in every.items() if leg.straight_m >= low and leg.route_m <= high}
         along = {a for a in near if every[a].line_share >= RUN_IN_LINE_SHARE} if self._forest else set()
-        beyond = sorted((leg.straight_m, a) for a, leg in every.items() if leg.straight_m > high)
+        beyond = sorted((leg.route_m, a) for a, leg in every.items() if leg.route_m > high)
         nearest = {a for _, a in beyond[:NEAREST_HOMES]} or set(every)
         return frozenset((along or near or nearest) | (every.keys() & set(self.required[-1:])))
 

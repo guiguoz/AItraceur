@@ -37,6 +37,9 @@ from aitraceur.terrain.config import is_sprint
 from aitraceur.terrain.grid import Grid
 from aitraceur.terrain.layers import Terrain, usable_semantics
 
+HOME_GAP_M = 5.0
+"""Entre une maison et la zone interdite qui l'entoure. source="implementation" """
+
 PHYSICAL = "libre"            # clé du coût sans contrainte de ligne
 
 _RADII_M = tuple(round(200 * 1.5**k) for k in range(10))   # 200 m à 7,7 km
@@ -51,6 +54,7 @@ class LegContext:
     features: RouteContext
     multi_level: shapely.Geometry
     fields: FieldStore
+    homes: shapely.Geometry = field(default_factory=shapely.MultiPolygon)   # maisons et leurs jardins
     _zones: dict[str, np.ndarray] = field(default_factory=dict)
 
     @property
@@ -163,7 +167,16 @@ def build_context(
         ),
         multi_level=terrain.flagged_geom.get("multi_niveaux", shapely.MultiPolygon()),
         fields=FieldStore(terrain.grid, cost, None if cache_dir is None else cache_dir / digest),
+        homes=homes(terrain),
     )
+
+
+def homes(terrain: Terrain) -> shapely.MultiPolygon:
+    """Zones interdites qui touchent un bâtiment : maisons, fermes et leurs jardins. Un champ, une
+    clairière à protéger ou une cabane en pleine forêt n'en sont pas."""
+    buildings = terrain.building_geom
+    near = [zone for zone in terrain.forbidden_geom.geoms if not buildings.is_empty and zone.distance(buildings) <= HOME_GAP_M]
+    return shapely.MultiPolygon(near)
 
 
 def _plain(config: CostConfig) -> dict:

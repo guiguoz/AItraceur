@@ -54,6 +54,8 @@ extraits. À relire au début de chaque phase, avant de coder une règle.
 | Rester exigeant jusqu'au dernier poste | Même jury, 2023 ; IOF forêt p. 9 et 12 | non |
 | Une longue jambe ne donne pas d'office un bon choix : parfois « deux ou trois variantes ennuyeuses » | [Jury suisse, longue distance 2024](https://archiv.swiss-orienteering.ch/de/news/verband/2739-bahnlegungswettbewerb-2024-mit-konzept-zu-guten-bahnen.html) | en partie : il faut deux itinéraires séparés et presque aussi rapides ; leur intérêt n'est pas jugé (V39) |
 | Les jambes techniques ne doivent pas toutes être courtes | Radek Novotny, formation autrichienne de mars 2024 | en partie : longueurs réparties |
+| Pas de poste collé à une maison, une ferme ou un jardin | Bon sens : poste trouvé à 7 m d'une ferme sur Kûti, 24 décembre 2026 ; les propriétés privées sont interdites (RTS §4) | oui : 50 m au moins en forêt, choix du plan |
+| Nombre de postes d'une moyenne distance | Championnats du monde 2025, finale hommes : 5,8 km et 18 postes, soit un tous les 320 m ([bulletin 4](https://eventor.orienteering.org/Documents/Event/9242/1/Bulletin-4)) | oui, par la longueur des jambes : 21 à 25 postes pour 7 à 8 km |
 | Changer de direction à chaque poste | TP p. 8, IOF forêt p. 9 | oui |
 | Pas de postes si proches que l'un devient le point d'attaque du suivant | IOF forêt p. 9 | en partie : deux jambes de moins de 150 m au plus |
 | Mettre les moments décisifs en fin de course, quand la fatigue vient | IOF forêt p. 9 et 12, cours danois (diapositive 50) | non |
@@ -68,7 +70,7 @@ extraits. À relire au début de chaque phase, avant de coder une règle.
 | Conseil | Source | État |
 |---|---|---|
 | Couloir balisé et obligatoire, au moins 3 m de large, 20 derniers mètres en ligne droite | Règlement des compétitions 2027 p. 22, RTS 12/2025 §3.2.2 | humain ; aucun texte ne fixe de longueur maximale |
-| Couloir court | Traceur, 24 décembre 2026 : « beaucoup trop long » pour 300 m ; pratique suisse 100 à 500 m, Tasmanie et Écosse « le plus court possible » | oui : 150 m au plus, ou le poste le plus proche |
+| Couloir court | Traceur, 24 décembre 2026 : « beaucoup trop long » pour 300 m ; pratique suisse 100 à 500 m, Tasmanie et Écosse « le plus court possible » | oui : 150 m à courir au plus, ou le poste le plus proche |
 | Il suit une main courante | Deux traceurs, 23 décembre 2026 | oui, en forêt |
 | Légère montée, jamais de descente | RTS 12/2025 | non (V40) |
 

@@ -256,6 +256,13 @@ def test_a_sprint_run_in_is_short_too():
     assert Rulebook(cat, CourseBrief(Color.ORANGE, Format.SPRINT)).homes == {3}
 
 
+def test_the_run_in_counts_the_way_around_the_block():
+    """Bug du 24 décembre 2026 : 100 m à vol d'oiseau, mais tout un pâté de maisons à contourner."""
+    points = [(0, 0), (900, 900), (400, 0), (900, 800), (900, 760)]
+    cat = catalog(points, color=Color.ORANGE, fmt=Format.SPRINT, changes={(3, FINISH): {"route_m": 260.0}})
+    assert Rulebook(cat, CourseBrief(Color.ORANGE, Format.SPRINT)).homes == {4}
+
+
 LONG = [(0, 0), (0, 1200), (300, 0), (300, 900), (0, 900), (0, 1100), (900, 900)]
 
 

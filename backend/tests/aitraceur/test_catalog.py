@@ -295,3 +295,25 @@ def test_a_black_leg_that_suits_yellow_is_marked():
         one, two = found.sites[a], found.sites[b]
         there, _ = analyze_both_ways(one.stand_xy, two.stand_xy, black.ctx, radius_m=leg_window(black.spec, 4000, ALONE)[1])
         assert leg.easy == leg_conformity(there, one, two, easier, black.lines, a_is_start=a == START).ok
+
+
+def test_no_control_beside_a_house_but_a_field_is_no_house():
+    pkg = bois()
+    add_object(pkg, 520000, "A", "Zone interdite d'accès", [[[380, 240], [420, 240], [420, 280], [380, 280]]])
+    add_object(pkg, 520000, "A", "Zone interdite d'accès", [[[100, 100], [140, 100], [140, 140], [100, 140]]])
+    add_object(pkg, 521000, "A", "Bâtiment", [[[395, 255], [405, 255], [405, 265], [395, 265]]])
+    w = world_of(pkg)
+    spec = level_spec(Color.JAUNE, Format.MD)
+    sites = extract_sites(w.pkg, w.reading, w.terrain, compute_reachability(w.terrain))
+    ctx = build_context(w.pkg, w.reading, w.terrain, sites, guided=guided_for(spec))
+    house, field = shapely.box(380, 240, 420, 280), shapely.box(100, 100, 140, 140)
+    assert ctx.homes.covers(house.boundary) and ctx.homes.disjoint(field)
+
+    def near(config):
+        found = build_catalog(
+            ctx, w.lines, sites, spec, start_xy=(300, 100), finish_xy=(300, 200), max_course_m=4000, config=config,
+        ).sites[2:]
+        return [s for s in found if house.distance(shapely.Point(s.xy)) < 50]
+
+    assert near(replace(ALONE, from_homes_m=0.0))
+    assert not near(ALONE)

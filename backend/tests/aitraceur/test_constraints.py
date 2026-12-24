@@ -263,6 +263,17 @@ def test_the_run_in_counts_the_way_around_the_block():
     assert Rulebook(cat, CourseBrief(Color.ORANGE, Format.SPRINT)).homes == {4}
 
 
+def test_the_course_does_not_pass_the_finish_before_the_last_control():
+    """Vu à la forêt de Caen le 24 décembre 2026 : du nord vers un dernier poste au sud de l'arrivée, puis retour."""
+    points = [(0, 0), (900, 900), (890, 1200), (900, 800), (1200, 800)]
+    book = black(points)
+    assert book.folds_back(2, 3, FINISH) and not book.folds_back(4, 3, FINISH)
+    assert not book.relaxed().folds_back(2, 3, FINISH)
+    assert book.n_unwanted([START, 2, 3, FINISH]) - book.n_unwanted([START, 4, 3, FINISH]) == 1
+    same = {(4, 3): {"arrives_by": ((905, 850),)}, (3, FINISH): {"leaves_by": ((900, 850),)}}
+    assert black(points, changes=same).n_unwanted([START, 4, 3, FINISH]) == book.n_unwanted([START, 4, 3, FINISH]) + 1
+
+
 LONG = [(0, 0), (0, 1200), (300, 0), (300, 900), (0, 900), (0, 1100), (900, 900)]
 
 

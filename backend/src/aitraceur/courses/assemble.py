@@ -258,6 +258,8 @@ class Assembler:
         book, n = self.book, len(state.stops) - 1
         if last is None or state.stops[-1] not in book.homes or state.n_required < len(book.required):
             return None
+        if book.folds_back(*state.stops[-2:], FINISH) or book.comes_back(state.legs[-1], last):
+            return None
         total = state.cost + self.cost(last)
         if not book.target.low <= total <= book.target.high:
             return None

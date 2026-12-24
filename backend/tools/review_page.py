@@ -3,8 +3,9 @@
     python tools/review_page.py --briefs briefs.json --results ../runs/p6_v2/results.jsonl \\
         --packages cartes/ --renders rendus.json --out page.html
 
-Un circuit par demande : le mieux noté. `--briefs` : comme pour `blind_page.py` ; `--bench-briefs` : comme pour le banc. La page montre des cartes de club : ne pas
-la mettre dans le dépôt, qui est public.
+Un circuit par demande : le mieux noté. `--briefs` : comme pour `blind_page.py` ; `--bench-briefs` : comme pour le banc.
+Le `id` d'une demande rattache les remarques déjà écrites à son circuit : en donner un nouveau à un circuit refait.
+La page montre des cartes de club : ne pas la mettre dans le dépôt, qui est public.
 """
 
 from __future__ import annotations
@@ -80,7 +81,7 @@ def _catalog(bench: Bench, checked: CourseCheck) -> LegCatalog:
     )
 
 
-def panel(raw: dict, course: dict, legs: list[dict], renders: dict) -> dict:
+def panel(raw: dict, course: dict, legs: list[dict], renders: dict, course_id: int) -> dict:
     """Une demande prête à dessiner : le morceau de carte, et tout en pixels de cette image."""
     render, circle_m = Render(**renders[raw["package"]]), CIRCLE_M[raw["format"]]
     everything = [course["points"], *([p for r in leg["routes"] for p in r["xy"]] for leg in legs)]
@@ -90,7 +91,7 @@ def panel(raw: dict, course: dict, legs: list[dict], renders: dict) -> dict:
         return [[round((x - x0) * scale, 1), round((y - y0) * scale, 1)] for x, y in map(render.pixel, line)]
 
     return {
-        "name": raw["name"], "text": raw["label"], "km": round(course["length_m"] / 1000, 1),
+        "id": course_id, "name": raw["name"], "text": raw["label"], "km": round(course["length_m"] / 1000, 1),
         "town": raw["format"] == "sprint", "image": image, "size": size,
         "circle": round(circle_m / render.m_per_px * scale, 1), "points": place(course["points"]),
         "legs": [leg | {"routes": [r | {"xy": place(r["xy"])} for r in leg["routes"]]} for leg in legs],
@@ -107,13 +108,13 @@ def main() -> None:
     rows = [json.loads(line) for line in args.results.read_text(encoding="utf-8").splitlines()]
     renders, panels = json.loads(args.renders.read_text(encoding="utf-8")), []
     briefs: dict[str, BenchBrief] = {b.name: b for b in read_briefs(args.bench_briefs)}
-    for raw in raws:
+    for rank, raw in enumerate(raws):
         course = best_course(rows, raw["name"])
         if course is None:
             print(f"{raw['name']} : pas de circuit", file=sys.stderr)
             continue
         bench = Bench(args.packages / raw["package"], briefs[raw["name"]])
-        panels.append(panel(raw, course, legs_of(bench, course["points"]), renders))
+        panels.append(panel(raw, course, legs_of(bench, course["points"]), renders, raw.get("id", rank)))
         print(f"{raw['name']} : {len(panels[-1]['legs'])} jambes", flush=True)
     template = (Path(__file__).parent / "review_page.html").read_text(encoding="utf-8")
     data = json.dumps({"round": args.round, "courses": panels}, ensure_ascii=False).replace("</", "<\\/")

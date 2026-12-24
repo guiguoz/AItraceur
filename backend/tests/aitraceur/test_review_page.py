@@ -24,10 +24,11 @@ def test_routes_are_drawn_on_the_same_piece_of_map(tmp_path):
     raw = {"name": "bois", "label": "Moyenne distance noire", "package": "bois.json", "format": "md"}
     course = {"points": [[2.000, 48.000], [2.004, 48.000]], "length_m": 298.0}
     legs = [{"m": 298, "routes": [{"xy": [[2.000, 48.000], [2.002, 48.004], [2.004, 48.000]], "m": 940, "more": 0}]}]
-    found = panel(raw, course, legs, renders)
+    found = panel(raw, course, legs, renders, 7)
     width, height = found["size"]
     route = found["legs"][0]["routes"][0]["xy"]
     assert all(0 <= x <= width and 0 <= y <= height for x, y in route)
     assert route[0] == pytest.approx(found["points"][0]) and route[-1] == pytest.approx(found["points"][1])
     assert found["km"] == 0.3 and not found["town"]
-    assert panel(raw | {"format": "sprint"}, course, legs, renders)["town"]
+    assert found["id"] == 7                                              # les remarques suivent le circuit, pas sa place
+    assert panel(raw | {"format": "sprint"}, course, legs, renders, 0)["town"]

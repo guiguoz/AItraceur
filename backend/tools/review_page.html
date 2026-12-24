@@ -59,7 +59,7 @@ const S={at:0,all:{}}
 try{Object.assign(S,JSON.parse(localStorage.getItem(KEY))||{})}catch{}
 const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}}
 let V={x:0,y:0,k:1},leg=null
-const box=$('map'),C=()=>D.courses[S.at],mine=()=>S.all[S.at]??={note:'',legs:{}}
+const box=$('map'),C=()=>D.courses[S.at],mine=()=>S.all[C().id]??={note:'',legs:{}}
 const el=(t,p={},...kids)=>{const e=Object.assign(document.createElement(t),p);e.append(...kids);return e}
 const name=k=>{const n=C().legs.length;return `${k?k:'Départ'} → ${k===n-1?'arrivée':k+1}`}
 
@@ -106,7 +106,7 @@ function show(){const c=C();$('pick').value=S.at
   const km=x=>x.toFixed(1).replace('.',',')+' km',run=c.town?`${km(c.legs.reduce((n,l)=>n+l.routes[0].m,0)/1000)} à courir, `:''
   $('facts').textContent=`${run}${km(c.km)} sous le trait, ${c.points.length-2} postes`
   $('note').value=mine().note;draw();ways();list();fit()}
-const text=()=>D.courses.map((c,i)=>{const a=S.all[i];if(!a)return''
+const text=()=>D.courses.map((c,i)=>{const a=S.all[c.id];if(!a)return''
   const was=S.at;S.at=i
   const l=Object.entries(a.legs).filter(([,x])=>x.say||x.note).map(([k,x])=>`  ${name(+k)} : ${[SAY[x.say],x.note].filter(Boolean).join(', ')}`)
   S.at=was;if(a.note)l.push('  Circuit entier : '+a.note)

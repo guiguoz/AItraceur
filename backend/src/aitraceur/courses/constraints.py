@@ -191,8 +191,9 @@ class Rulebook:
 
     def folds_back(self, a: int, b: int, c: int) -> bool:
         """Au poste `b`, le trait repart presque par où il est arrivé, même si les itinéraires diffèrent.
-        L'application ne le propose pas ; dans un circuit du traceur, ce n'est pas une faute."""
-        return c != FINISH and angle(self.bearing[b, a], self.bearing[b, c]) < self.min_line_angle_deg
+        L'application ne le propose pas ; dans un circuit du traceur, ce n'est pas une faute. Vers l'arrivée aussi :
+        sinon on passe devant elle pour aller au dernier poste, et on en revient."""
+        return (c != FINISH or self.picky) and angle(self.bearing[b, a], self.bearing[b, c]) < self.min_line_angle_deg
 
     def goes_straight(self, a: int, b: int, c: int) -> bool:
         """Le trait passe le poste `b` presque sans tourner."""
@@ -201,7 +202,7 @@ class Rulebook:
     def comes_back(self, arriving: LegEntry, leaving: LegEntry) -> bool:
         """Peut-on, sans y perdre, repartir par le chemin où l'on est arrivé ? `turns_back` ne regarde que
         l'itinéraire le plus rapide ; ici comptent aussi ceux qui le valent presque."""
-        return self.picky and leaving.b != FINISH and any(
+        return self.picky and any(
             math.dist(p, q) < SAME_WAY_M for p in arriving.arrives_by for q in leaving.leaves_by
         )
 

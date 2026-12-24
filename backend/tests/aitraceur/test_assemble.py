@@ -56,6 +56,17 @@ def test_finds_the_best_course():
     assert free[0].score == pytest.approx(max(book.course(stops).score for stops in allowed))
 
 
+def test_the_last_leg_does_not_run_past_the_finish():
+    """Le meilleur circuit irait au dernier poste 3 en passant devant l'arrivée ; on y va par le 4."""
+    points = [(0, 0), (900, 900), (700, 1300), (900, 790), (1200, 500)]
+    changes = {(2, 3): {"interest": 0.99}, (START, 2): {"interest": 0.9}}
+    cat = catalog(points, changes=changes)
+    ask = brief(1.0, 4.0, n_controls=(2, 2), n_proposals=1)
+    book = Rulebook(cat, ask)
+    stops = assemble(cat, ask).courses[0].stops
+    assert stops == (START, 4, 3, FINISH) and book.folds_back(2, 3, FINISH)
+
+
 @pytest.mark.parametrize("seed", range(4))
 def test_proposals_respect_every_rule_and_differ(seed):
     cat = scattered(28, seed, side=1500)

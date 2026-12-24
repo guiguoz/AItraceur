@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from aitraceur.routes import timefield
 from aitraceur.routes.timefield import Route, polyline_length
 from aitraceur.terrain.grid import Grid
 
@@ -52,6 +53,8 @@ def _times(starts: np.ndarray, ends: np.ndarray, cost: np.ndarray, grid: Grid) -
     """
     row0, row1 = (grid.y0 - starts[:, 1]) / grid.res_m, (grid.y0 - ends[:, 1]) / grid.res_m
     col0, col1 = (starts[:, 0] - grid.x0) / grid.res_m, (ends[:, 0] - grid.x0) / grid.res_m
+    if timefield.fast is not None:
+        return timefield.fast.fast_times(row0, col0, row1, col1, np.asarray(cost), grid.res_m, _CRUMB_CELLS)
     d_row, d_col = row1 - row0, col1 - col0
     n_legs = len(starts)
     every = np.arange(n_legs)

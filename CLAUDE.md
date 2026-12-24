@@ -207,6 +207,8 @@ GA génère circuit
 - `POST /api/v2/maps/{id}/prepare` (tâche de fond) puis `POST /api/v2/maps/{id}/leg` ; une seule carte en mémoire
   (`leg_store.py`), champs rangés dans `fields/` du dossier de la carte.
 - Interface : `LegInspector.jsx`, `LegOverlay.jsx`, `services/legs.js`. Des mesures, aucun avis sur la jambe.
+- `routes/fastfield.py` : champ de temps, tracé et temps en ligne droite compilés par numba, huit fois plus vite. Sans numba,
+  les versions de scikit-image et de numpy servent, avec les mêmes résultats : garder les deux d'accord (`test_fastfield.py`).
 - Les temps servent à comparer deux itinéraires : la vitesse de base n'est pas calée sur de vraies courses.
 - Relief : `relief/` (dalles, montées, contrôle de la place de la carte) et `api/v2/relief.py`, seul endroit qui
   télécharge (IGN, à la demande du traceur, dans `{DATA_DIR}/dtm/`). Sans dalles, ou si les courbes de la carte ne

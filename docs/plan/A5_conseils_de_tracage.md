@@ -1,0 +1,87 @@
+# Annexe A5 — Conseils des guides, des coureurs et des traceurs
+
+Relevé fait le 24 décembre 2026, à la demande du traceur : « normalement tu aurais dû trouver ces astuces toi-même ».
+Guides du dépôt relus en entier pour le traçage (TP, TAP, guides IOF forêt et sprint, manuel britannique) ; pages web lues par
+extraits. À relire au début de chaque phase, avant de coder une règle.
+
+État : **oui** = appliqué et testé ; **en partie** ; **non** ; **humain** = se juge sur le terrain, pas sur la carte.
+
+## 1. Ville et forêt n'ont pas le même esprit
+
+| | Sprint en ville | Forêt |
+|---|---|---|
+| Ce qui prime | « choix d'itinéraire sous une charge mentale et une pression du temps important » (GC p. 3) | Moyenne distance : « la recherche de postes » ; longue distance : « les choix d'itinéraire » (GC p. 3) |
+| Trouver le poste | Ne doit pas être la difficulté (IOF sprint p. 8) | Est le principal défi en moyenne distance (TP p. 13, IOF forêt p. 8) |
+| Lignes, points d'attaque et d'arrêt | Peu utiles : on lit rues, passages et murs | « La plupart des itinéraires » s'appuient dessus (TP p. 5) ; offerts aux jeunes, rendus discrets pour les confirmés |
+| Limite | « Neither a puzzle, nor just track running » (IOF sprint p. 13), « no traps by intention » (p. 16) | Pas de poste caché ni de poste « bingo » (TP §3.5.4, manuel britannique p. 12-13) |
+
+## 2. Conseils pour la ville
+
+| Conseil | Source | État |
+|---|---|---|
+| Le moins possible de jambes où tout le monde passe au même endroit | IOF sprint p. 11 et 25 | oui : une jambe sans choix ni sortie trompeuse coûte (`is_dull`) |
+| La sortie la plus évidente ne doit pas toujours être la bonne | IOF sprint p. 8, TP p. 12 | en partie : une telle jambe échappe à la pénalité, sans être recherchée |
+| Changements de direction fréquents, petites boucles qui se croisent | IOF sprint p. 25 | oui : un trait croisé ne coûte plus en ville |
+| Un angle serré peut poser un vrai problème | IOF sprint p. 16 et 25 | oui, à partir de 30°, si l'on repart par une autre rue |
+| Pas d'aller-retour | Traceur, 24 décembre 2026 ; TP p. 10 | oui, en ville et en forêt (`comes_back`) |
+| Un petit amas de 3 ou 4 postes, dans un parc par exemple | Traceur, 24 décembre 2026 ; TP p. 12 admet de remettre en question les principes en sprint | oui : une fois, postes qui se suivent (`max_group`) |
+| Jambes de 120 à 180 m en moyenne | IOF sprint p. 25 | en partie : 100 à 220 m, choix du plan |
+| Une longue jambe seulement si l'on y décide sans cesse | IOF sprint p. 14 et 25 | non : le nombre de décisions n'est pas mesuré |
+| Jambes en diagonale des pâtés de maisons plutôt qu'à angle droit | IOF sprint p. 14 | non |
+| Un itinéraire en S, que les coureurs évitent, ou un peu plus court qu'il n'en a l'air | IOF sprint p. 15-16 | non |
+| Beaucoup de points de décision (un toutes les 6 à 9 s chez l'élite) | [Manuel britannique du sprint 2015](https://www.britishorienteering.org.uk/images/uploaded/downloads/officials_handbook_good%20sprint%20courses_2015.pdf) | non |
+| Un poste qui oblige à lire juste après une partie rapide | [RF Coach, mai 2026](https://rf-coach.com/2026/05/25/) | non |
+| Pas de passage illisible en courant (petit trou dans un mur, souterrain mal dessiné) | [Forum Attackpoint](http://www.attackpoint.org/discussionthread.jsp/message_815558) | en partie : largeur minimale de passage |
+
+## 3. Conseils pour la forêt
+
+| Conseil | Source | État |
+|---|---|---|
+| Moyenne distance : une longue jambe à choix, « suivant les possibilités », 800 à 1 000 m | TP p. 13 ; traceur | oui : une seule, si la carte offre un vrai choix |
+| Longue distance : deux longues jambes ou plus, 10 à 15 % du circuit chacune | TP p. 14, IOF forêt p. 10-12 | oui, mais pas encore essayé sur une vraie carte |
+| Pas de grande jambe à choix dès le départ | IOF forêt p. 12 (longue distance) | oui, aussi en moyenne distance |
+| Des jambes courtes après une longue | IOF forêt p. 12 | oui : la suivante est au moins deux fois plus courte |
+| Le chemin ne doit pas être nettement le plus rapide | TP p. 5, IOF forêt p. 12, cours danois (diapositive 120) | en partie : la jambe trop facile coûte, la nature des itinéraires n'est pas jugée (V39, V41) |
+| Éviter les jambes à moitié longues sans choix | Formation suédoise 2026 | oui, à partir de 400 m |
+| Le traceur lui-même doit hésiter entre les itinéraires d'une jambe à choix ; 500 m à 1 km | Cours danois (diapositive 40) | oui pour la longue jambe : deux itinéraires bien séparés et presque aussi rapides |
+| Changer de direction à chaque poste | TP p. 8, IOF forêt p. 9 | oui |
+| Pas de postes si proches que l'un devient le point d'attaque du suivant | IOF forêt p. 9 | en partie : deux jambes de moins de 150 m au plus |
+| Mettre les moments décisifs en fin de course, quand la fatigue vient | IOF forêt p. 9 et 12, cours danois (diapositive 50) | non |
+| Une jambe facile et rapide juste avant une difficile : « klassisk banläggningsfälla » | [Orienterare.nu](https://www.orienterare.nu/t/12631) ; TP p. 5 sur la survitesse en descente | non |
+| Lignes d'arrêt, points d'attaque et d'appui, main courante, course à flanc | TP p. 5 et 11, TAP p. 2 | en partie : bornes par niveau ; pas encore dans l'intérêt (V39) |
+| Ne pas monter une côte pour un seul poste et redescendre | Manuel britannique p. 10 | non : demande le relief |
+| Répartir les longueurs de jambe | TP p. 3 et 8, IOF forêt p. 25 | oui, dans la note |
+| Boucles papillon en longue distance | IOF forêt p. 11 | non |
+
+## 4. L'arrivée
+
+| Conseil | Source | État |
+|---|---|---|
+| Couloir balisé et obligatoire, au moins 3 m de large, 20 derniers mètres en ligne droite | Règlement des compétitions 2027 p. 22, RTS 12/2025 §3.2.2 | humain ; aucun texte ne fixe de longueur maximale |
+| Couloir court | Traceur, 24 décembre 2026 : « beaucoup trop long » pour 300 m ; pratique suisse 100 à 500 m, Tasmanie et Écosse « le plus court possible » | oui : 150 m au plus, ou le poste le plus proche |
+| Il suit une main courante | Deux traceurs, 23 décembre 2026 | oui, en forêt |
+| Légère montée, jamais de descente | RTS 12/2025 | non (V40) |
+
+## 5. Ce que disent les coureurs et les traceurs
+
+- « Just accept a leg on your course if you would like to run it yourself » : Tiago Romão, traceur du circuit de l'année
+  2013, environ 50 heures de travail. Thierry Gueorgiou, vainqueur : « I had almost forgotten that sprint races could be
+  fun sometimes » ([World of O](http://news.worldofo.com/2013/11/29/course-of-the-year-2013-monsanto-evening-sprint)).
+- Florian Howald, sur son meilleur circuit de 2017 : des choix intéressants « on almost every leg »
+  ([World of O](http://news.worldofo.com/2017/11/17/howald-about-course-of-the-year-2017/)).
+- Gueorgiou : quelques bonnes jambes à choix plutôt que beaucoup de postes, et technique dès le départ. Matthias Niggli
+  (Suisse) : partir de deux ou trois bonnes longues jambes ; un circuit doit aussi être beau, par son rythme, ses angles et
+  son nombre de postes ([formation autrichienne, mars 2024](https://www.oefol.at/wp-content/uploads/2024/03/Bahnlegung_Mittel_Langdistanz_Gernot.pdf)).
+- Un coureur suédois : « Rättvisa banor är mycket viktigare än svåra », un circuit juste compte plus qu'un circuit difficile
+  ([Orienterare.nu](https://www.orienterare.nu/t/12617)).
+- Le coureur doit dire « what a fun challenge! », pas « what was that? »
+  ([Attackpoint](http://www.attackpoint.org/discussionthread.jsp/message_815558)).
+
+## 6. Non lus
+
+Manuel suisse du traceur (`Bahnlegerhandbuch`, vendu sur papier) ; les forums français O-news et LBCO, et deux discussions
+d'Attackpoint sur le sprint, qui refusent la lecture automatique ; aucun guide norvégien de course à pied trouvé. Le
+« Handbok för banläggning » suédois parle d'orientation à VTT : ses longueurs (3 à 6 km) ne servent pas ici.
+
+Autres sources : [formation suédoise 2026, 2e rencontre](https://www.orientering.se/media/il3hidoy/introduktionsutbildning-banläggning-2026-träff-2.pdf) ;
+[cours danois 2018](https://do-f.dk/images/Uddannelse/Kort%20og%20baner/DOF%20akademiet%202018%20-Banelaegning%20C-staevner.pdf).

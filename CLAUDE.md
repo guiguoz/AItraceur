@@ -224,12 +224,14 @@ GA génère circuit
   guide. **Longueur annoncée** = sous le trait (`length_m`), **distance à courir** = par les itinéraires (`run_m`) :
   ne jamais comparer la seconde à une distance publiée.
 - Les poids de l'intérêt et de la note sont gelés pendant la phase 6.
+- Ville et forêt n'ont pas les mêmes règles de tracé : lire `docs/plan/A5_conseils_de_tracage.md` avant d'en changer une.
 - API : `api/v2/courses.py` et `course_store.py` ; quatre catalogues au plus, en mémoire, perdus au redémarrage. Un
   catalogue prend une à trois minutes et occupe tous les cœurs sauf un ; l'assemblage, quelques secondes.
 - Interface : `CoursePanel.jsx`, `CourseOverlay.jsx`, `LegCard.jsx`, `services/courses.js`, derrière le commutateur
   « Générateur actuel » / « Nouveau, à l'essai ». Le moteur v1 reste celui par défaut jusqu'à la porte K7.
 - Choix du traceur : `{DATA_DIR}/prefs/events.jsonl` (`learn/prefs.py`), ajout seul, sur ce poste.
-- Mesures : `python -m src.aitraceur.evalbench.run v2` ; comparaison à l'aveugle : `tools/blind_page.py`.
+- Mesures : `python -m src.aitraceur.evalbench.run v2` ; comparaison à l'aveugle : `tools/blind_page.py` ;
+  critique jambe par jambe : `tools/review_page.py`.
 
 ### Complétion de circuit + intercalation (App.jsx)
 

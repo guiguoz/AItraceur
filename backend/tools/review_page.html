@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Circuits à critiquer</title>
+<meta name="claude:search" content="Circuits de course d'orientation à relire jambe par jambe. Un circuit par carte, que l'on agrandit ; pour chaque jambe, ses itinéraires possibles, un avis et une remarque, puis on copie le tout.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1b1420);--ink:light-dark(#241a2b,#f3ecf6);--soft:light-dark(#6a5d72,#b9abc2);--line:light-dark(#d9cfdf,#46384f);--main:#8a2399;--card:light-dark(#fbf3e4,#2a2031)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Outfit,system-ui,sans-serif;display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 380px;overflow-x:clip}
+header{grid-column:1/-1;background:var(--main);color:#fff;padding:10px 16px;display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center}
+h1{font-size:22px;line-height:1.1;font-weight:600;margin:0}
+button,select,textarea{font:inherit;border-radius:8px;border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
+button,select{min-height:44px;padding:8px 14px;cursor:pointer}
+select{max-width:100%}
+textarea{width:100%;font-size:16px;padding:10px;display:block}
+:is(button,select,textarea):focus-visible{outline:3px solid #f0a020;outline-offset:2px}
+button[aria-pressed=true],button.go{background:var(--main);border-color:var(--main);color:#fff}
+#map{position:relative;overflow:hidden;background:#fff;touch-action:none;cursor:grab;border-inline-end:2px solid var(--line)}
+#in{position:absolute;left:0;top:0;transform-origin:0 0}
+#in img,#in svg{position:absolute;left:0;top:0;display:block;max-width:none;-webkit-user-drag:none;user-select:none;pointer-events:none}
+#tools{position:absolute;right:8px;top:8px;display:flex;gap:6px;z-index:2}
+#key{position:absolute;left:8px;bottom:8px;z-index:2;background:#fffd;color:#241a2b;border-radius:8px;padding:6px 10px;font-size:14px;pointer-events:none}
+#key span{display:block}#key i{display:inline-block;width:22px;height:5px;border-radius:3px;vertical-align:middle;margin-inline-end:8px}
+aside{overflow-y:auto;padding:12px 16px 20px;display:grid;gap:12px;align-content:start}
+ol{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+li{border-bottom:1px solid var(--line)}
+li>button{width:100%;text-align:start;border:0;border-radius:0;background:none;display:flex;gap:10px;align-items:baseline;padding:10px 4px}
+li[data-on=true]{background:var(--card)}
+b{font-weight:600;flex:none;width:92px}
+small{color:var(--soft);font-size:14px;display:block}
+.mark{margin-inline-start:auto;flex:none;font-weight:600}
+.more{padding:0 8px 12px;display:grid;gap:8px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+p{margin:0}
+@media(max-width:760px){html,body{height:auto}body{display:block}#map{height:62vh;min-height:360px;border:0}aside{overflow:visible}}
+</style>
+</head>
+<body>
+<header><h1>Circuits à critiquer</h1><select id="pick" aria-label="Circuit"></select><span id="facts"></span></header>
+<main id="map"><div id="in"></div><div id="tools"><button id="less" aria-label="Réduire la carte">−</button><button id="more" aria-label="Agrandir la carte">+</button><button id="all">Tout voir</button></div><div id="key" hidden></div></main>
+<aside>
+<p>Touchez une jambe pour la voir de près, avec ses itinéraires, et dire ce que vous en pensez.</p>
+<ol id="legs"></ol>
+<label for="note">Remarque sur le circuit entier</label><textarea id="note" rows="3"></textarea>
+<button id="copy" class="go">Copier toutes mes remarques</button>
+<textarea id="out" rows="5" readonly hidden aria-label="Mes remarques"></textarea>
+<small>Vos remarques restent dans ce navigateur : copiez-les, puis collez-les dans la conversation.</small>
+</aside>
+<script>
+{
+const D=/*DATA*/null
+const KEY='critique-circuits-'+D.round,$=id=>document.getElementById(id),INK='#a626b5',WAYS=['#0a6cf0','#e8590c','#0b8f4d'],SAY={bien:'Bien',revoir:'À revoir'}
+const S={at:0,all:{}}
+try{Object.assign(S,JSON.parse(localStorage.getItem(KEY))||{})}catch{}
+const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}}
+let V={x:0,y:0,k:1},leg=null
+const box=$('map'),C=()=>D.courses[S.at],mine=()=>S.all[S.at]??={note:'',legs:{}}
+const el=(t,p={},...kids)=>{const e=Object.assign(document.createElement(t),p);e.append(...kids);return e}
+const name=k=>{const n=C().legs.length;return `${k?k:'Départ'} → ${k===n-1?'arrivée':k+1}`}
+
+function svg(){
+  const {points:p,circle:r,size:[w,h]}=C(),q=r*1.15,cut=(a,b,end)=>{const d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d<2*q)return'';const u=[(b[0]-a[0])/d*q,(b[1]-a[1])/d*q]
+    return `<line x1="${a[0]+u[0]}" y1="${a[1]+u[1]}" x2="${b[0]-u[0]}" y2="${b[1]-u[1]}"${end?` stroke-dasharray="${r*.55} ${r*.3}"`:''}/>`}
+  const n=p.length-1,[sx,sy]=p[0],t=r*1.2,ways=leg===null?'':C().legs[leg].routes.map((o,i)=>`<polyline class="way" stroke="${WAYS[i]}" points="${o.xy.map(z=>z.join()).join(' ')}"/>`).reverse().join('')
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" fill="none" stroke="${INK}" stroke-linejoin="round" stroke-linecap="round"><g opacity=".75">${ways}</g>`
+    +p.slice(1).map((b,i)=>cut(p[i],b,i===n-1)).join('')
+    +`<path d="M${sx} ${sy-t}L${sx+t*.87} ${sy+t/2}H${sx-t*.87}Z"/>`
+    +p.slice(1,n).map(([x,y])=>`<circle cx="${x}" cy="${y}" r="${r}"/>`).join('')
+    +`<circle cx="${p[n][0]}" cy="${p[n][1]}" r="${r*.75}"/><circle cx="${p[n][0]}" cy="${p[n][1]}" r="${r*1.1}"/>`
+    +`<g id="nums" fill="${INK}" stroke="#fff" stroke-width="${r/4}" paint-order="stroke" font-family="Outfit,sans-serif" font-weight="600">`
+    +p.slice(1,n).map(([x,y],i)=>`<text x="${x+r}" y="${y-r*.8}">${i+1}</text>`).join('')+`</g></svg>`
+}
+// Vue de loin : le trait garde 2 pixels d'écran au moins et les numéros 14.
+const move=()=>{const r=C().circle,s=$('in').querySelector('svg');$('in').style.transform=`translate(${V.x}px,${V.y}px) scale(${V.k})`
+  s.setAttribute('stroke-width',Math.max(r/7,2/V.k));$('nums').setAttribute('font-size',Math.max(r*1.5,14/V.k))
+  for(const w of s.querySelectorAll('.way'))w.setAttribute('stroke-width',Math.max(r/3.5,4/V.k))}
+function fit(xs=[0,C().size[0]],ys=[0,C().size[1]]){
+  const w=Math.max(...xs)-Math.min(...xs),h=Math.max(...ys)-Math.min(...ys),k=Math.min(5,box.clientWidth/w,box.clientHeight/h)
+  V={k,x:box.clientWidth/2-k*(Math.max(...xs)+Math.min(...xs))/2,y:box.clientHeight/2-k*(Math.max(...ys)+Math.min(...ys))/2};move()
+}
+function near(){const o=C().legs[leg].routes.flatMap(x=>x.xy).concat([C().points[leg],C().points[leg+1]]),m=C().circle*5
+  const xs=o.map(z=>z[0]),ys=o.map(z=>z[1]);fit([Math.min(...xs)-m,Math.max(...xs)+m],[Math.min(...ys)-m,Math.max(...ys)+m])}
+function zoom(f,cx=box.clientWidth/2,cy=box.clientHeight/2){const k=Math.min(8,Math.max(.1,V.k*f)),g=k/V.k;V={k,x:cx-(cx-V.x)*g,y:cy-(cy-V.y)*g};move()}
+
+function draw(){const c=C();$('in').replaceChildren(el('img',{alt:'Carte avec le circuit',src:c.image,width:c.size[0],height:c.size[1]}));$('in').insertAdjacentHTML('beforeend',svg())}
+function ways(){const k=$('key');k.hidden=leg===null;if(leg===null)return
+  k.replaceChildren(...C().legs[leg].routes.map((o,i)=>{const d=el('i');d.style.background=WAYS[i];return el('span',{},d,`${o.m} m, `+(i?o.more?`${o.more} % plus long en temps`:'aussi rapide':'le plus rapide'))}))}
+function list(){
+  $('legs').replaceChildren(...C().legs.map((l,k)=>{
+    const a=mine().legs[k]||{},li=el('li'),on=leg===k,mark=el('span',{className:'mark',textContent:SAY[a.say]||(a.note?'Noté':'')})
+    li.dataset.on=on
+    li.append(el('button',{onclick:()=>{leg=on?null:k;draw();ways();list();on?fit():near();if(!on)$('legs').children[k].scrollIntoView({block:'nearest'})}},el('b',{textContent:name(k)}),el('span',{},`${l.m} m`,l.tags.length?el('small',{textContent:l.tags.join(', ')}):''),mark))
+    if(on){const set=v=>{const b=mine().legs[k]??={};b.say=b.say===v?undefined:v;keep();list()}
+      const t=el('textarea',{id:'n'+k,rows:2,value:a.note||'',placeholder:'Votre remarque',oninput:e=>{(mine().legs[k]??={}).note=e.target.value;keep()}});t.setAttribute('aria-label','Remarque sur la jambe '+name(k))
+      const say=v=>{const b=el('button',{textContent:SAY[v],onclick:()=>set(v)});b.setAttribute('aria-pressed',a.say===v);return b}
+      li.append(el('div',{className:'more'},el('small',{textContent:(k<C().legs.length-1?'Poste : '+l.to+'. ':'')+(l.why?'Selon l’application : '+l.why+'.':'')}),el('div',{className:'row'},say('bien'),say('revoir')),t))}
+    return li}))
+}
+function show(){const c=C();$('pick').value=S.at
+  $('facts').textContent=`${String(c.km).replace('.',',')} km sous le trait, ${c.points.length-2} postes`
+  $('note').value=mine().note;draw();ways();list();fit()}
+const text=()=>D.courses.map((c,i)=>{const a=S.all[i];if(!a)return''
+  const was=S.at;S.at=i
+  const l=Object.entries(a.legs).filter(([,x])=>x.say||x.note).map(([k,x])=>`  ${name(+k)} : ${[SAY[x.say],x.note].filter(Boolean).join(', ')}`)
+  S.at=was;if(a.note)l.push('  Circuit entier : '+a.note)
+  return l.length?c.name+'\n'+l.join('\n'):''}).filter(Boolean).join('\n\n')
+
+D.courses.forEach((c,i)=>$('pick').append(el('option',{value:i,textContent:`${c.name}, ${c.text.toLowerCase()}`})))
+$('pick').onchange=e=>{S.at=+e.target.value;leg=null;keep();show()}
+$('note').oninput=e=>{mine().note=e.target.value;keep()}
+$('more').onclick=()=>zoom(1.5);$('less').onclick=()=>zoom(1/1.5);$('all').onclick=()=>fit()
+$('copy').onclick=async()=>{const o=$('out');o.value=text()||'Aucune remarque pour l’instant.';o.hidden=false;o.select()
+  try{await navigator.clipboard.writeText(o.value);$('copy').textContent='Copié'}catch{$('copy').textContent='À copier ci-dessous'}
+  setTimeout(()=>{$('copy').textContent='Copier toutes mes remarques'},2500)}
+const P=new Map(),at=e=>{const b=box.getBoundingClientRect();return[e.clientX-b.left,e.clientY-b.top]}
+box.onpointerdown=e=>{if(e.target.closest('button'))return;box.setPointerCapture(e.pointerId);P.set(e.pointerId,at(e))}
+box.onpointermove=e=>{const old=P.get(e.pointerId);if(!old)return
+  const now=at(e),other=[...P].find(([id])=>id!==e.pointerId)?.[1]
+  if(other){const d=q=>Math.hypot(q[0]-other[0],q[1]-other[1]);zoom(d(now)/Math.max(1,d(old)),...other)}
+  else{V.x+=now[0]-old[0];V.y+=now[1]-old[1];move()}
+  P.set(e.pointerId,now)}
+box.onpointerup=box.onpointercancel=e=>P.delete(e.pointerId)
+box.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(-e.deltaY/400),...at(e))},{passive:false})
+S.at=Math.min(Math.max(0,S.at|0),D.courses.length-1)
+show()
+const watch=new ResizeObserver(()=>leg===null?fit():near());watch.observe(box)
+}
+</script>
+</body>
+</html>

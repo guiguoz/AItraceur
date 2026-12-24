@@ -31,6 +31,9 @@ extraits. À relire au début de chaque phase, avant de coder une règle.
 | Un itinéraire en S, que les coureurs évitent, ou un peu plus court qu'il n'en a l'air | IOF sprint p. 15-16 | non |
 | Beaucoup de points de décision (un toutes les 6 à 9 s chez l'élite) | [Manuel britannique du sprint 2015](https://www.britishorienteering.org.uk/images/uploaded/downloads/officials_handbook_good%20sprint%20courses_2015.pdf) | non |
 | Un poste qui oblige à lire juste après une partie rapide | [RF Coach, mai 2026](https://rf-coach.com/2026/05/25/) | non |
+| Une jambe éprouve par le trajet, pas par un poste caché ; pas de postes « piège » | [Jury suisse, sprint 2021](https://archiv.swiss-orienteering.ch/de/news/verband/2075-bahnleger-wettbewerb-2021-habt-den-mut-kurze-sprint-bahnen-zu-legen.html) | en partie : la note porte sur les jambes ; la visibilité du poste n'est pas connue |
+| Rester sous 10 à 15 minutes : deux tiers des circuits élite du concours étaient trop longs | Même jury, 2021 | oui : le temps du vainqueur fixe la longueur |
+| Pas de poste au fond d'une impasse ni de circulation à double sens dans un passage étroit | [Jury suisse, sprint 2026](https://ocad.com/blog/wp-content/uploads/2026/02/Report_SwissOrienteeringCourseSettingCompetiteion2026.pdf) | en partie : pas d'aller-retour ; le croisement de coureurs n'est pas mesuré |
 | Pas de passage illisible en courant (petit trou dans un mur, souterrain mal dessiné) | [Forum Attackpoint](http://www.attackpoint.org/discussionthread.jsp/message_815558) | en partie : largeur minimale de passage |
 
 ## 3. Conseils pour la forêt
@@ -44,6 +47,13 @@ extraits. À relire au début de chaque phase, avant de coder une règle.
 | Le chemin ne doit pas être nettement le plus rapide | TP p. 5, IOF forêt p. 12, cours danois (diapositive 120) | en partie : la jambe trop facile coûte, la nature des itinéraires n'est pas jugée (V39, V41) |
 | Éviter les jambes à moitié longues sans choix | Formation suédoise 2026 | oui, à partir de 400 m |
 | Le traceur lui-même doit hésiter entre les itinéraires d'une jambe à choix ; 500 m à 1 km | Cours danois (diapositive 40) | oui pour la longue jambe : deux itinéraires bien séparés et presque aussi rapides |
+| Pas de « distance perdue » : une longue course jusqu'à une grande ligne d'arrêt, sans rien à lire | Manuel australien 2018 (`2_Course_Planning.pdf`), erreurs courantes | en partie : jambe trop facile ou sans choix pénalisée |
+| Une longue jambe à choix, puis des jambes courtes et fines | Principes britanniques, annexe A, niveau TD5 (p. 61) | en partie : la suivante est courte, pas forcément fine |
+| « Eine gute Bahn stellt die Aufgabe auf den Teilstrecken und nicht an den Posten » ; trop de postes est le défaut le plus cité | [Jury suisse, moyenne distance 2023](https://archiv.swiss-orienteering.ch/de/news/verband/2531-bahnlegungswettbewerb-2023-die-wm-bahnen-sind-gelegt.html) | en partie : la note porte sur les jambes ; le nombre de postes n'est borné que par la longueur des jambes |
+| Pas de postes en ligne qui coupent une jambe sans rien ajouter | Même jury, 2023 | oui, par le changement de direction |
+| Rester exigeant jusqu'au dernier poste | Même jury, 2023 ; IOF forêt p. 9 et 12 | non |
+| Une longue jambe ne donne pas d'office un bon choix : parfois « deux ou trois variantes ennuyeuses » | [Jury suisse, longue distance 2024](https://archiv.swiss-orienteering.ch/de/news/verband/2739-bahnlegungswettbewerb-2024-mit-konzept-zu-guten-bahnen.html) | en partie : il faut deux itinéraires séparés et presque aussi rapides ; leur intérêt n'est pas jugé (V39) |
+| Les jambes techniques ne doivent pas toutes être courtes | Radek Novotny, formation autrichienne de mars 2024 | en partie : longueurs réparties |
 | Changer de direction à chaque poste | TP p. 8, IOF forêt p. 9 | oui |
 | Pas de postes si proches que l'un devient le point d'attaque du suivant | IOF forêt p. 9 | en partie : deux jambes de moins de 150 m au plus |
 | Mettre les moments décisifs en fin de course, quand la fatigue vient | IOF forêt p. 9 et 12, cours danois (diapositive 50) | non |
@@ -77,7 +87,15 @@ extraits. À relire au début de chaque phase, avant de coder une règle.
 - Le coureur doit dire « what a fun challenge! », pas « what was that? »
   ([Attackpoint](http://www.attackpoint.org/discussionthread.jsp/message_815558)).
 
-## 6. Non lus
+Les concours de traceurs de la fédération suisse (22 à 49 circuits jugés par an, trois jurés) ont été lus le 24 décembre
+2026 par résumé automatique des pages, sauf les phrases entre guillemets ; les circuits gagnants en PDF n'ont pas encore
+été étudiés. La page suisse « Bonnes pratiques » parle d'entraînement, pas de traçage.
+
+## 6. Non lus, ou dépassés
+
+Vérifié le 24 décembre 2026 sur les 17 fichiers renvoyés par le traceur, identiques à ceux du dépôt. Dépassés pour les
+règles : RTS de mai 2025, guides IOF sprint de janvier et de juin 2020, manuel australien de 2018. `PISTE_Swiss…` décrit la
+sélection de jeunes coureurs, pas le traçage.
 
 Manuel suisse du traceur (`Bahnlegerhandbuch`, vendu sur papier) ; les forums français O-news et LBCO, et deux discussions
 d'Attackpoint sur le sprint, qui refusent la lecture automatique ; aucun guide norvégien de course à pied trouvé. Le

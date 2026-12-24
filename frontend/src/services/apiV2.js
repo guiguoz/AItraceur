@@ -101,6 +101,9 @@ export const documentUrl = (url) => (url.startsWith("/") ? `${BASE}${url}` : url
 /** Tranche un cas (« voie_ferree », « circulation », « saisonnier ») : "libre", "interdit" ou null. */
 export const decideFlag = (mapId, flag, decision) => _put(`/api/v2/maps/${mapId}/flags/${flag}`, { decision });
 
+/** Couleur la plus difficile que la carte permet, choisie par le traceur ; null pour revenir à la mesure. */
+export const chooseMaxColor = (mapId, color) => _put(`/api/v2/maps/${mapId}/max-color`, { color });
+
 /** Remplace les observations de terrain de la carte. `exported` vient d'exportToJson(). */
 export const putObservations = (mapId, exported) => _put(`/api/v2/maps/${mapId}/observations`, exported);
 

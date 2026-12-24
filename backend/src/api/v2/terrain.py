@@ -38,6 +38,10 @@ class CourseAreaBody(BaseModel):
     ring: list[tuple[float, float]] | None   # [[lng, lat], …] ; null pour revenir à toute la carte
 
 
+class MaxColorBody(BaseModel):
+    color: Color | None          # null pour revenir à la mesure
+
+
 class FlagBody(BaseModel):
     decision: Literal["libre", "interdit"] | None
 
@@ -52,7 +56,8 @@ def get_terrain(map_id: str) -> dict:
     data = _data(map_id)
     decisions = storage.load_json(map_id, terrain_store.FLAG_DECISIONS, {})
     return {
-        **data.summary,
+        **{k: v for k, v in data.summary.items() if k != "level_measures"},
+        "map_level": terrain_store.map_level(map_id),
         "narrow_access": lnglat_converter(data.epsg)(data.summary["narrow_access"]),
         "n_sites": sum(s.rejected is None for s in data.sites),
         "n_rejected": sum(s.rejected is not None for s in data.sites),
@@ -149,6 +154,15 @@ def put_course_area(map_id: str, body: CourseAreaBody) -> dict:
             raise HTTPException(status_code=422, detail="La zone de course doit avoir au moins trois points.")
     storage.save_json(map_id, terrain_store.COURSE_AREA, body.ring)
     return {"map_id": map_id, "course_area": body.ring}
+
+
+@router.put("/max-color")
+def put_max_color(map_id: str, body: MaxColorBody) -> dict:
+    """Le traceur connaît sa carte mieux que la mesure : son choix prime."""
+    if _data(map_id).summary["level_measures"] is None:
+        raise HTTPException(status_code=422, detail="Le niveau maximal ne concerne que les cartes de forêt.")
+    storage.save_json(map_id, terrain_store.MAX_COLOR, body.color)
+    return terrain_store.map_level(map_id)
 
 
 @router.put("/flags/{flag}")

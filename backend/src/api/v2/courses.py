@@ -14,8 +14,9 @@ from aitraceur.courses.model import Course, CourseBrief, target_of
 from aitraceur.courses.polish import alternatives_at, best_legs_from, polish
 from aitraceur.learn.prefs import Choice, append_choice
 from aitraceur.legs.catalog import FINISH, START, LegCatalog, LegEntry
-from aitraceur.levels.ffco import Color, LevelSpec
+from aitraceur.levels.ffco import Color
 from aitraceur.levels.formats import Format
+from aitraceur.levels.map_limit import capped
 from aitraceur.sites.model import Site
 from api.v2 import course_store, leg_store, storage, terrain_store
 from api.v2.course_store import StoredCatalog
@@ -98,23 +99,29 @@ class CheckBody(BaseModel):
 def post_catalog(map_id: str, body: CourseBody) -> dict:
     """Cherche toutes les bonnes jambes autour du départ ; suivre avec `GET …/course-tasks/{task_id}`."""
     _check_map(map_id)
-    spec = spec_or_404(body.format, body.color)
-    return course_store.start(map_id, lambda tell: _catalog_out(_catalog(map_id, body, spec, tell)))
+    spec_or_404(body.format, body.color)
+
+    def work(tell) -> dict:
+        allowed, level = _allowed(map_id, body)
+        return _catalog_out(_catalog(map_id, allowed, tell)) | {"level": level}
+
+    return course_store.start(map_id, work)
 
 
 @router.post("/courses")
 def post_courses(map_id: str, body: CourseBody) -> dict:
     """Propose des circuits. Le catalogue des jambes est calculé d'abord s'il ne l'est pas déjà."""
     _check_map(map_id)
-    spec = spec_or_404(body.format, body.color)
+    spec_or_404(body.format, body.color)
 
     def work(tell) -> dict:
-        stored = _catalog(map_id, body, spec, tell)
+        allowed, level = _allowed(map_id, body)
+        stored = _catalog(map_id, allowed, tell)
         tell("Assemblage des circuits")
-        book = _book(stored, body)
+        book = _book(stored, allowed)
         found: Assembly = propose(book, improve=lambda course: polish(course, book))
         return {
-            "catalog": _catalog_out(stored), "target": _target_out(book), "reason_fr": found.reason_fr,
+            "level": level, "catalog": _catalog_out(stored), "target": _target_out(book), "reason_fr": found.reason_fr,
             "courses": [_course_out(c, book, stored) for c in found.courses],
         }
 
@@ -161,14 +168,16 @@ def post_alternatives(map_id: str, catalog_id: str, body: AlternativesBody) -> d
 def post_check(map_id: str, body: CheckBody) -> dict:
     """Juge un circuit dessiné par le traceur, jambe par jambe puis en entier."""
     _check_map(map_id)
-    spec = spec_or_404(body.brief.format, body.brief.color)
+    spec_or_404(body.brief.format, body.brief.color)
 
     def work(tell) -> dict:
         prepared = leg_store.prepared_map(map_id)
+        allowed, level = _allowed(map_id, body.brief)
+        spec = spec_or_404(allowed.format, allowed.color)
         tell("Vérification des jambes")
         start, finish = (place_of(p, prepared, n) for p, n in ((body.brief.start, "Départ"), (body.brief.finish, "Arrivée")))
         controls = [_drawn(p, prepared, body.brief.format, f"Poste {k}") for k, p in enumerate(body.controls, 1)]
-        levels, brief = current_levels(), body.brief.brief()
+        levels, brief = current_levels(), allowed.brief()
         with prepared.lock:
             found = check_course(
                 course_store.course_context(map_id, prepared, spec), terrain_store.line_index(map_id), spec, brief, levels,
@@ -177,7 +186,7 @@ def post_check(map_id: str, body: CheckBody) -> dict:
         convert, factor = lnglat_converter(prepared.data.epsg), target_of(brief, spec, levels).factor
         course = found.course
         return {
-            "ok": found.ok,
+            "ok": found.ok, "level": level,
             "controls": [_site_out(s, convert) for s in (found.sites[0], *found.sites[2:], found.sites[1])],
             "legs": [
                 {"ok": c.ok, "problems_fr": list(c.problems_fr)}
@@ -214,8 +223,17 @@ def _check_map(map_id: str) -> None:
         raise HTTPException(status_code=404, detail=f"Carte inconnue : {map_id!r}")
 
 
-def _catalog(map_id: str, body: CourseBody, spec: LevelSpec, tell) -> StoredCatalog:
-    prepared = leg_store.prepared_map(map_id)
+def _allowed(map_id: str, body: CourseBody) -> tuple[CourseBody, dict]:
+    """La demande, ramenée à la couleur la plus difficile que la carte permet, et ce qu'il faut en dire."""
+    level = terrain_store.map_level(map_id)
+    color = capped(body.color, body.format, Color(level["max_color"])) if level is not None else body.color
+    return body.model_copy(update={"color": color}), {
+        "asked": body.color.value, "color": color.value, "reason_fr": level["reason_fr"] if level is not None else None,
+    }
+
+
+def _catalog(map_id: str, body: CourseBody, tell) -> StoredCatalog:
+    spec, prepared = spec_or_404(body.format, body.color), leg_store.prepared_map(map_id)
     start, finish = (place_of(p, prepared, name) for p, name in ((body.start, "Départ"), (body.finish, "Arrivée")))
     by_id = {s.id: s for s in prepared.data.sites}
     if missing := [i for i in body.required if i not in by_id or by_id[i].stand_xy is None]:

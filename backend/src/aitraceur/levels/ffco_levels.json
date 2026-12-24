@@ -95,6 +95,11 @@
 
   "climb_limit": { "source": "RC_CLIMB", "max_share": 0.04 },
 
+  "map_limit": {
+    "source": "traceur, 2026-12-24",
+    "color": "violet", "far_m": 50, "min_share_far": 0.37, "min_contours_km_per_km2": 32
+  },
+
   "winner_times": {
     "sprint": { "source": "RC_SPRINT", "rows": [
       { "ages": [14], "min": [12, 15], "color": "jaune" },

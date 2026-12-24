@@ -9,6 +9,7 @@ Arborescence :
     observations.json              # observations de terrain du traceur (3.7)
     course_area.json               # zone de course dessinée, anneau [[lng, lat], …]
     flag_decisions.json            # cultures, voies ferrées, routes : « libre » ou « interdit »
+    max_color.json                 # couleur maximale choisie par le traceur, à la place de la mesure
     terrain_<clé>.json.gz          # terrain et sites calculés, voir terrain_store.py
     fields/<clé>/                  # champs de temps des jambes, voir leg_store.py
   {DATA_DIR}/dtm/                  # dalles d'altitude de l'IGN, communes aux cartes, voir relief.py

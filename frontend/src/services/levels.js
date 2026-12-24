@@ -59,6 +59,26 @@ export function ageWarning(ageLimits, category, color) {
 }
 
 // ---------------------------------------------------------------------------
+// Niveau maximal de la carte
+// ---------------------------------------------------------------------------
+
+/**
+ * Couleur tracée à la place de celle demandée, quand la carte est trop facile ; null si elle convient.
+ * `mapLevel` : { max_color, reason_fr } de GET …/terrain, null pour une carte de ville.
+ */
+export function mapLimit(mapLevel, { format, color }) {
+  if (!mapLevel || format === 'sprint' || ORDER.indexOf(color) <= ORDER.indexOf(mapLevel.max_color)) return null
+  return { color: mapLevel.max_color, text: limitText(color, mapLevel.max_color, mapLevel.reason_fr) }
+}
+
+/** Prévient que le circuit n'aura pas la couleur demandée. */
+export function limitText(asked, color, reason) {
+  const label = (c) => COLORS[c].label.toLowerCase()
+  return `Cette carte ne permet pas un circuit ${label(asked)} : ${label(color)} au mieux. ${reason} `
+    + `Le circuit est donc tracé en ${label(color)}, et en porte le nom.`
+}
+
+// ---------------------------------------------------------------------------
 // Allure des catégories
 // ---------------------------------------------------------------------------
 

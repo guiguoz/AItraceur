@@ -227,6 +227,8 @@ GA génère circuit
   ne jamais comparer la seconde à une distance publiée.
 - Les poids de l'intérêt et de la note sont gelés pendant la phase 6.
 - Ville et forêt n'ont pas les mêmes règles de tracé : lire `docs/plan/A5_conseils_de_tracage.md` avant d'en changer une.
+- Une carte de forêt pleine de chemins et sans relief ne permet pas plus que violet (`levels/map_limit.py`, seuils dans
+  `ffco_levels.json`). Les demandes sont ramenées à cette couleur dans `api/v2/courses.py` ; `PUT …/max-color` : choix du traceur.
 - API : `api/v2/courses.py` et `course_store.py` ; quatre catalogues au plus, en mémoire, perdus au redémarrage. Un
   catalogue prend une à trois minutes et occupe tous les cœurs sauf un ; l'assemblage, quelques secondes.
 - Interface : `CoursePanel.jsx`, `CourseOverlay.jsx`, `LegCard.jsx`, `services/courses.js`, derrière le commutateur

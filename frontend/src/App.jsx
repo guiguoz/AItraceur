@@ -23,7 +23,7 @@ import LegInspector from './components/v2/LegInspector'
 import ReliefPanel from './components/v2/ReliefPanel'
 import TerrainLayersPanel from './components/v2/TerrainLayersPanel'
 import LevelSheet from './components/v2/LevelSheet'
-import { ageWarning, circuitParams as levelParams, defaultFormat, findLevel, upgradeCircuit, winnerTimeText } from './services/levels'
+import { ageWarning, circuitName, circuitParams as levelParams, defaultFormat, findLevel, upgradeCircuit, winnerTimeText } from './services/levels'
 
 function haversineDistance(p, q) {
   const R = 6371000
@@ -290,6 +290,7 @@ function App() {
   const [mapReading, setMapReading] = useState(null) // norme détectée et sens de chaque symbole
   const [terrainRevision, setTerrainRevision] = useState(0) // lecture ou observations changées
   const [terrainDisplay, setTerrainDisplay] = useState({ layers: [], sites: null })
+  const [mapLevel, setMapLevel] = useState(null)            // couleur la plus difficile que la carte permet
   const [engine, setEngine] = useState('v1')                // générateur : 'v1' (actuel) ou 'v2' (nouveau)
   const [shownCourse, setShownCourse] = useState(null)      // circuit du nouveau générateur à dessiner
   const [inspectPoints, setInspectPoints] = useState([])    // jambe inspectée : points [lng, lat]
@@ -626,12 +627,16 @@ function App() {
   }
 
   /** Le circuit du nouveau générateur devient celui de l'éditeur. */
-  const handleAdoptCourse = (adopted) => {
+  const handleAdoptCourse = (adopted, color) => {
     setLegRoutesMap({})
     setNavigationQuality([])
     setNavSummary(null)
     setShownCourse(null)
-    updateActiveCircuit({ controls: adopted, status: 'setup', aiSuggestions: [], suggestionIdx: 0 })
+    updateActiveCircuit((c) => ({
+      controls: adopted, status: 'setup', aiSuggestions: [], suggestionIdx: 0,
+      // Carte trop facile pour la couleur demandée : le circuit change de couleur et de nom.
+      ...(color !== c.color && { color, name: circuitName({ ...c, color }) }),
+    }))
     setActiveTool('view')
   }
 
@@ -1284,6 +1289,7 @@ function App() {
                     level={activeLevel}
                     revision={terrainRevision}
                     onDisplay={setTerrainDisplay}
+                    onMapLevel={setMapLevel}
                     onCenter={([lng, lat]) => mapRef.current?.setView([lat, lng], 19)}
                   />
                 </div>
@@ -1576,6 +1582,7 @@ function App() {
                           revision={`${terrainRevision}-${reliefRevision}`}
                           circuit={activeCircuit}
                           paces={categoryPaces?.[activeCircuit.format] ?? NO_PACES}
+                          mapLevel={mapLevel}
                           onAdopt={handleAdoptCourse}
                           onDisplay={setShownCourse}
                         />
@@ -1727,6 +1734,7 @@ function App() {
         levels={levels}
         ageLimits={ageLimits}
         levelsError={levelsError}
+        mapLevel={mapLevel}
         onClose={() => setShowCreationForm(false)}
         onCreateCircuit={handleCreateCircuit}
         competitionMode={competitionMode}

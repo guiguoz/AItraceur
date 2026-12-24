@@ -68,7 +68,8 @@ extraits. À relire au début de chaque phase, avant de coder une règle.
 ### La carte limite le niveau
 
 Remarque du traceur, 24 décembre 2026 : un énorme réseau de chemins sans relief ne permet pas un circuit noir, « violet au
-mieux ». État : **non** (V43).
+mieux ». État : **oui** (E95). L'application mesure la carte à l'ouverture et annonce le niveau maximal. Un noir demandé
+sur une carte trop facile est tracé et nommé violet ; le traceur peut autoriser le noir s'il connaît la carte.
 
 | Ce que disent les textes | Source |
 |---|---|
@@ -82,6 +83,13 @@ mieux ». État : **non** (V43).
 | Forêt de Caen | 27,2 | 6 % | 0 % | 18,8 |
 | Sainte-Anne II | 12,5 | 27 % | 10 % | 23,4 |
 | Kûti | 7,4 | 48 % | 22 % | 41,9 |
+
+Le traceur donne violet au mieux à la forêt de Caen et à Sainte-Anne, noir à Kûti (24 décembre 2026). D'où la règle : violet
+au mieux si **à la fois** moins de 37 % du terrain est à plus de 50 m d'un chemin et la carte a moins de 32 km de courbes
+par km². Chaque seuil est au milieu de l'écart entre Sainte-Anne et Kûti.
+
+Limites : trois cartes seulement ; les courbes par km² dépendent de l'équidistance, que l'application ne lit pas ; pas de
+maximum plus bas que violet ; une carte de ville n'est pas mesurée.
 
 ## 4. L'arrivée
 

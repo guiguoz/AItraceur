@@ -7,7 +7,7 @@ import { alternativesAt, buildCatalog, checkCourse, nextLegs, noteChoice, propos
 import {
   catalogTexts, courseRequest, drawnControls, editorControls, missingText, parseCount, progressText, totalsTexts,
 } from '../../services/courses.js'
-import { paceCategory, paceWarning } from '../../services/levels.js'
+import { limitText, mapLimit, paceCategory, paceWarning } from '../../services/levels.js'
 import LegCard from './LegCard.jsx'
 
 const MODES = [
@@ -22,11 +22,12 @@ const MODES = [
  *   revision: string,                       change quand la lecture, les observations ou le relief changent
  *   circuit: object,                        circuit ouvert : niveau, catégorie, départ, arrivée, postes
  *   paces: Array,                           allure des catégories dans ce format
- *   onAdopt: (controls: Array) => void,     remplace les postes du circuit ouvert
+ *   mapLevel: object|null,                  niveau maximal de la carte
+ *   onAdopt: (controls: Array, color: string) => void,  remplace les postes du circuit ouvert, et sa couleur
  *   onDisplay: (shown: object|null) => void,  { course, legIndex, options } à dessiner
  * }} props
  */
-export default function CoursePanel({ mapId, revision, circuit, paces, onAdopt, onDisplay }) {
+export default function CoursePanel({ mapId, revision, circuit, paces, mapLevel = null, onAdopt, onDisplay }) {
   const [mode, setMode] = useState('propose')
   const [timed, setTimed] = useState(true)
   const [count, setCount] = useState('')
@@ -61,6 +62,8 @@ export default function CoursePanel({ mapId, revision, circuit, paces, onAdopt, 
   const course = mode === 'propose' ? found?.result.courses[found.index]
     : mode === 'check' ? checked : walked
   const options = mode === 'step' ? walk?.options : null
+  const level = { propose: found?.result, step: walk?.catalog, check: checked }[mode]?.level
+  const warning = level ? levelWarning(level) : mapLimit(mapLevel, circuit)?.text
   useEffect(() => { onDisplay(course ? { course, legIndex, options } : null) }, [course, legIndex, options, onDisplay])
   useEffect(() => () => onDisplay(null), [onDisplay])
 
@@ -85,7 +88,7 @@ export default function CoursePanel({ mapId, revision, circuit, paces, onAdopt, 
     const brief = request(locked, seed)
     setSeed(seed + 1)
     const result = await proposeCourses(mapId, brief, options)
-    if (result) setFound({ brief, result, index: 0, locked })
+    if (result) setFound({ brief: allowed(brief, result), result, index: 0, locked })
   })
 
   const walkFrom = async (state, placed, isCurrent = () => true) => {
@@ -96,7 +99,7 @@ export default function CoursePanel({ mapId, revision, circuit, paces, onAdopt, 
   const beginWalk = () => start(async (options) => {
     const brief = request()
     const catalog = await buildCatalog(mapId, brief, options)
-    if (catalog) await walkFrom({ brief, catalog, start: brief.start.lnglat }, [], options.isCurrent)
+    if (catalog) await walkFrom({ brief: allowed(brief, catalog), catalog, start: brief.start.lnglat }, [], options.isCurrent)
   })
 
   const check = () => start(async (options) => {
@@ -104,7 +107,7 @@ export default function CoursePanel({ mapId, revision, circuit, paces, onAdopt, 
     const result = await checkCourse(mapId, brief, drawnControls(circuit), options)
     if (!result) return
     setChecked({ ...result, ...result.totals })
-    noteChoice(mapId, brief, { kind: 'checked', siteIds: siteIds(result), ok: result.ok })
+    noteChoice(mapId, allowed(brief, result), { kind: 'checked', siteIds: siteIds(result), ok: result.ok })
   })
 
   const quietly = (work) => work().catch((e) => setError(e.message))
@@ -155,6 +158,8 @@ export default function CoursePanel({ mapId, revision, circuit, paces, onAdopt, 
       {progress && mode !== 'check' && <p className="text-gray-400">La première recherche prend une à trois minutes ; les suivantes, quelques secondes.</p>}
       {error && <p role="alert" className="text-red-400">{error}</p>}
 
+      {warning && <p role="alert" className="text-amber-400">{warning}</p>}
+
       {mode === 'propose' && found && (
         <Proposals
           {...found} category={found.brief.category} legIndex={legIndex} onLeg={setLegIndex}
@@ -178,7 +183,7 @@ export default function CoursePanel({ mapId, revision, circuit, paces, onAdopt, 
             const chosen = found.result.courses[found.index]
             const offered = found.result.courses.filter((c) => c !== chosen).map(siteIds)
             noteChoice(mapId, found.brief, { kind: 'adopted', siteIds: siteIds(chosen), offered })
-            onAdopt(editorControls(chosen))
+            onAdopt(editorControls(chosen), found.brief.color)
           }}
         />
       )}
@@ -192,13 +197,19 @@ export default function CoursePanel({ mapId, revision, circuit, paces, onAdopt, 
             return walkFrom(walk, [...walk.placed, leg])
           })}
           onBack={() => quietly(() => walkFrom(walk, walk.placed.slice(0, -1)))}
-          onFinish={() => onAdopt(editorControls(walkedCourse({ ...walk, placed: [...walk.placed, walk.toFinish] })))}
+          onFinish={() => onAdopt(editorControls(walkedCourse({ ...walk, placed: [...walk.placed, walk.toFinish] })), walk.brief.color)}
         />
       )}
       {mode === 'check' && checked && <Verdict checked={checked} category={category} legIndex={legIndex} onLeg={setLegIndex} />}
     </div>
   )
 }
+
+/** La demande, à la couleur que le serveur a retenue : une carte trop facile n'en permet pas toujours le noir. */
+const allowed = (brief, { level }) => ({ ...brief, color: level.color })
+
+/** Ce que le serveur dit d'un circuit qui n'a pas la couleur demandée. */
+const levelWarning = ({ asked, color, reason_fr }) => (asked === color ? null : limitText(asked, color, reason_fr))
 
 const siteIds = (course) => course.controls.map((c) => c.site_id)
 

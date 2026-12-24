@@ -4,7 +4,7 @@
  */
 
 import { useEffect, useState } from 'react'
-import { decideFlag, getSites, getTerrain, getTerrainLayer } from '../../services/apiV2.js'
+import { chooseMaxColor, decideFlag, getSites, getTerrain, getTerrainLayer } from '../../services/apiV2.js'
 import { COLORS, FORMATS } from '../../services/levels.js'
 import { countRejected, FLAG_LABELS, narrowAccessText, REJECT_LABELS } from '../../services/terrainLabels.js'
 
@@ -21,9 +21,10 @@ const LAYERS = [
  *   level: { format, color } | null,  niveau du circuit actif : quels emplacements y sont admis
  *   onDisplay: (display: { layers: Array, sites: Array|null }) => void,
  *   onCenter: (lnglat: [number, number]) => void,
+ *   onMapLevel: (mapLevel: object|null) => void,  niveau maximal de la carte, null tant qu'il est inconnu
  * }} props
  */
-export default function TerrainLayersPanel({ mapId, revision, level = null, onDisplay, onCenter }) {
+export default function TerrainLayersPanel({ mapId, revision, level = null, onDisplay, onCenter, onMapLevel }) {
   const [terrain, setTerrain] = useState(null)
   const [error, setError] = useState(null)
   const [shown, setShown] = useState({})        // calque → affiché
@@ -44,6 +45,12 @@ export default function TerrainLayersPanel({ mapId, revision, level = null, onDi
       .catch((e) => { if (current) setError(e.message) })
     return () => { current = false }
   }, [mapId, revision, decided])
+
+  const mapLevel = terrain?.map_level ?? null
+  useEffect(() => {
+    onMapLevel(mapLevel)
+    return () => onMapLevel(null)
+  }, [mapLevel, onMapLevel])
 
   // Autre niveau : les emplacements admis changent, pas les zones.
   const format = level?.format
@@ -73,17 +80,25 @@ export default function TerrainLayersPanel({ mapId, revision, level = null, onDi
   // Carte fermée ou changée : rien ne doit rester dessiné.
   useEffect(() => () => onDisplay({ layers: [], sites: null }), [mapId, onDisplay])
 
-  async function handleDecision(flag, decision) {
+  async function save(work) {
     setBusy(true)
     try {
-      await decideFlag(mapId, flag, decision)
-      setDecided((n) => n + 1)
+      await work()
     } catch (e) {
       setError(`Votre choix n'a pas été enregistré : ${e.message}`)
     } finally {
       setBusy(false)
     }
   }
+
+  const handleDecision = (flag, decision) => save(async () => {
+    await decideFlag(mapId, flag, decision)
+    setDecided((n) => n + 1)
+  })
+  const handleMaxColor = (color) => save(async () => {
+    const map_level = await chooseMaxColor(mapId, color)
+    setTerrain((prev) => ({ ...prev, map_level }))
+  })
 
   if (error) return <p className="text-xs text-red-400">{error}</p>
   if (!terrain) return <p className="text-xs text-blue-400">Calcul du terrain en cours… (jusqu’à 30 secondes la première fois)</p>
@@ -101,6 +116,7 @@ export default function TerrainLayersPanel({ mapId, revision, level = null, onDi
 
   return (
     <div className="text-xs space-y-3">
+      {mapLevel && <MapLevel mapLevel={mapLevel} busy={busy} onChoose={handleMaxColor} />}
       <div className="space-y-1">
         {LAYERS.map((l) => checkbox(l.id, l.label, l.color))}
         {checkbox('sites', `Emplacements de poste (${terrain.n_sites} possibles, ${terrain.n_rejected} refusés)`, '#16a34a')}
@@ -171,6 +187,27 @@ export default function TerrainLayersPanel({ mapId, revision, level = null, onDi
           {terrain.warnings.map((w) => <li key={w}>{w}</li>)}
         </ul>
       )}
+    </div>
+  )
+}
+
+/** Niveau maximal de la carte en forêt. La mesure vient de trois cartes : le traceur peut la contredire. */
+export function MapLevel({ mapLevel: { max_color, measured, chosen, reason_fr }, busy = false, onChoose }) {
+  const label = (color) => COLORS[color].label.toLowerCase()
+  return (
+    <div className="p-2 rounded border border-gray-600 text-gray-200">
+      <p>
+        Niveau maximal de cette carte : <span className="font-semibold text-white">{label(max_color)}</span>
+        {chosen && ' (votre choix)'}
+      </p>
+      <p className="text-gray-400">{reason_fr}</p>
+      {chosen
+        ? <button disabled={busy} onClick={() => onChoose(null)} className="mt-1 underline">Revenir à la mesure ({label(measured)})</button>
+        : measured !== 'noir' && (
+          <button disabled={busy} onClick={() => onChoose('noir')} className="mt-1 underline">
+            Je connais cette carte : autoriser le noir
+          </button>
+        )}
     </div>
   )
 }

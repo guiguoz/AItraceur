@@ -7,7 +7,7 @@ import pytest
 from aitraceur.learn.prefs import read_choices
 from aitraceur.legs import catalog as catalog_module
 from api.v2 import course_store, leg_store, storage
-from tests.aitraceur.fixtures.maps import bois
+from tests.aitraceur.fixtures.maps import bois, village
 from tests.aitraceur.test_layers import add_object
 from tests.test_api_v2_terrain import _lnglat, _upload
 from tests.test_api_v2_v1bridge import _georeferenced
@@ -154,3 +154,44 @@ async def test_choices_are_kept(client, map_id):
     assert rows[0] | {"map_id": map_id, "fmt": "md", "color": "jaune", "site_ids": ["depart", "a"], "offered": [["depart", "b"]]} == rows[0]
     assert rows[0]["engine"] and rows[0]["at"]
     assert (await client.post(f"/api/v2/maps/{map_id}/choices", json={**body, "kind": "autre"})).status_code == 422
+
+
+@pytest.fixture
+async def easy_map_id(client):
+    """Des chemins tous les 80 m, presque pas de courbes : violet au mieux."""
+    pkg = bois()
+    for x in range(0, 601, 80):
+        add_object(pkg, 505000, "L", "Chemin", [[x, 0], [x, 400]])
+    return await _upload(client, _georeferenced(pkg))
+
+
+@pytest.mark.asyncio
+async def test_a_black_course_on_an_easy_map_is_set_as_violet(client, easy_map_id):
+    level = (await client.get(f"/api/v2/maps/{easy_map_id}/terrain")).json()["map_level"]
+    assert (level["max_color"], level["measured"], level["chosen"]) == ("violet", "violet", None)
+
+    catalog = (await _run(client, easy_map_id, "catalog", _brief(color="noir")))["result"]
+    assert (catalog["level"]["asked"], catalog["level"]["color"]) == ("noir", "violet")
+    assert "chemin" in catalog["level"]["reason_fr"]
+    violet = (await _run(client, easy_map_id, "catalog", _brief(color="violet")))["result"]
+    assert violet["catalog_id"] == catalog["catalog_id"] and violet["level"]["asked"] == "violet"
+
+    drawn = {"brief": _brief(color="noir"), "controls": [{"lnglat": _lnglat(300, 150)}]}
+    assert (await _run(client, easy_map_id, "courses/check", drawn))["result"]["level"]["color"] == "violet"
+
+
+@pytest.mark.asyncio
+async def test_the_course_setter_has_the_last_word(client, easy_map_id):
+    url = f"/api/v2/maps/{easy_map_id}/max-color"
+    assert (await client.put(url, json={"color": "noir"})).json()["max_color"] == "noir"
+    catalog = (await _run(client, easy_map_id, "catalog", _brief(color="noir")))["result"]
+    assert catalog["level"]["color"] == "noir"
+    back = (await client.put(url, json={"color": None})).json()
+    assert (back["max_color"], back["chosen"]) == ("violet", None)
+
+
+@pytest.mark.asyncio
+async def test_a_town_map_has_no_highest_color(client):
+    map_id = await _upload(client, _georeferenced(village()))
+    assert (await client.get(f"/api/v2/maps/{map_id}/terrain")).json()["map_level"] is None
+    assert (await client.put(f"/api/v2/maps/{map_id}/max-color", json={"color": "noir"})).status_code == 422

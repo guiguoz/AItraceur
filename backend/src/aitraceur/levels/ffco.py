@@ -141,6 +141,18 @@ class ClimbLimit:
 
 
 @dataclass(frozen=True)
+class MapLimit:
+    """Carte de forêt pleine de chemins et sans relief : elle ne permet pas plus que `color`. Seuils
+    à mi-chemin entre des cartes dont le traceur a donné le niveau (`docs/plan/A5_conseils_de_tracage.md`)."""
+
+    color: Color
+    far_m: float                     # « loin d'un chemin » commence là
+    min_share_far: float             # part du terrain loin d'un chemin
+    min_contours_km_per_km2: float
+    source: str
+
+
+@dataclass(frozen=True)
 class CourseRule:
     """Une limite qui porte sur le circuit entier, commune à toutes les couleurs."""
 
@@ -169,6 +181,7 @@ class Levels:
     age_citation: Citation
     winner_times: Mapping[Format, tuple[WinnerTime, ...]]
     climb_limit: ClimbLimit
+    map_limit: MapLimit
     course_rules: Mapping[str, CourseRules]      # par domaine, « forest » ou « sprint »
 
     def spec(self, color: Color, fmt: Format) -> LevelSpec:
@@ -253,6 +266,7 @@ def load_levels(path: Path | None = None, overrides: Mapping[str, Mapping] | Non
             for fmt, table in raw["winner_times"].items()
         },
         climb_limit=ClimbLimit(raw["climb_limit"]["max_share"], citations[raw["climb_limit"]["source"]]),
+        map_limit=MapLimit(**raw["map_limit"] | {"color": Color(raw["map_limit"]["color"])}),
         course_rules={domain: _course_rules(raw["course_rules"], domain, citations) for domain in ("forest", "sprint")},
     )
 
@@ -285,6 +299,10 @@ def course_rules(fmt: Format) -> CourseRules:
 
 def climb_limit() -> ClimbLimit:
     return _official().climb_limit
+
+
+def map_limit() -> MapLimit:
+    return _official().map_limit
 
 
 def max_color_for_age(age: int, *, next_color_acquired: bool = False) -> Color:

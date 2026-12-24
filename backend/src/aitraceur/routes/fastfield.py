@@ -121,32 +121,81 @@ def fast_trace(t_s, cost, row, col, res_m):
 @njit(cache=True, nogil=True)
 def fast_times(row0, col0, row1, col1, cost, res_m, crumb):
     """Temps de chaque segment, en rangs de cellules ; `crumb` : longueur négligée, en cellules."""
-    n_rows, n_cols = cost.shape
-    times = np.zeros(len(row0))
+    times = np.empty(len(row0))
     for k in range(len(row0)):
-        d_row, d_col = row1[k] - row0[k], col1[k] - col0[k]
-        length = math.hypot(d_row, d_col)
-        line_r, left_r, way_r = _first_line(row0[k], row1[k])
-        line_c, left_c, way_c = _first_line(col0[k], col1[k])
-        start = total = 0.0
-        while start < 1:
-            at_r = (line_r - row0[k]) / d_row if left_r > 0 else 1.0
-            at_c = (line_c - col0[k]) / d_col if left_c > 0 else 1.0
-            stop = min(at_r, at_c)
-            if (stop - start) * length > crumb:
-                middle = (start + stop) / 2
-                r = min(max(int(row0[k] + d_row * middle), 0), n_rows - 1)
-                c = min(max(int(col0[k] + d_col * middle), 0), n_cols - 1)
-                total += cost[r, c] * ((stop - start) * length * res_m)
-            if left_r <= 0 and left_c <= 0:
-                break
-            if left_r > 0 and at_r <= stop:
-                line_r, left_r = line_r + way_r, left_r - 1
-            if left_c > 0 and at_c <= stop:
-                line_c, left_c = line_c + way_c, left_c - 1
-            start = max(start, stop)
-        times[k] = total
+        times[k] = _straight(row0[k], col0[k], row1[k], col1[k], cost, res_m, crumb)
     return times
+
+
+@njit(cache=True, nogil=True)
+def fast_pull(row, col, elapsed, cost, res_m, crumb, margin):
+    """Rangs des points gardés par `tighten._pull` ; `row`, `col` : le tracé, en rangs de cellules."""
+    last = len(row) - 1
+
+    def furthest(i, targets, n):
+        """Dernière cible atteinte avant le premier échec, et cet échec (`last + 1` si aucun)."""
+        for k in range(n):
+            j = targets[k]
+            if not _straight(row[i], col[i], row[j], col[j], cost, res_m, crumb) <= (elapsed[j] - elapsed[i]) * margin:
+                return (targets[k - 1] if k else i + 1), j
+        return targets[n - 1], last + 1
+
+    kept = np.empty(last + 1, np.int64)
+    kept[0], n_kept, i = 0, 1, 0
+    targets = np.empty(64, np.int64)
+    while i < last:
+        good, bad = i + 1, last + 1
+        n, jump = 0, 2
+        while good < last:                           # par doublement
+            targets[n] = min(i + jump, last)
+            n += 1
+            if targets[n - 1] == last:
+                break
+            jump *= 2
+        if n:
+            good, bad = furthest(i, targets, n)
+        while bad - good > 1 and good < last:        # puis entre un succès et un échec
+            low, high, n = good, min(bad, last + 1) - 1, 0
+            for part in range(1, 9):
+                j = high if part == 8 else int(low + part * ((high - low) / 8))
+                if n == 0 or j != targets[n - 1]:
+                    targets[n] = j
+                    n += 1
+            good, failed = furthest(i, targets, n)
+            if failed > last:
+                break
+            bad = failed
+        kept[n_kept] = good
+        n_kept += 1
+        i = good
+    return kept[:n_kept]
+
+
+@njit(cache=True, nogil=True)
+def _straight(row0, col0, row1, col1, cost, res_m, crumb):
+    n_rows, n_cols = cost.shape
+    d_row, d_col = row1 - row0, col1 - col0
+    length = math.hypot(d_row, d_col)
+    line_r, left_r, way_r = _first_line(row0, row1)
+    line_c, left_c, way_c = _first_line(col0, col1)
+    start = total = 0.0
+    while start < 1:
+        at_r = (line_r - row0) / d_row if left_r > 0 else 1.0
+        at_c = (line_c - col0) / d_col if left_c > 0 else 1.0
+        stop = min(at_r, at_c)
+        if (stop - start) * length > crumb:
+            middle = (start + stop) / 2
+            r = min(max(int(row0 + d_row * middle), 0), n_rows - 1)
+            c = min(max(int(col0 + d_col * middle), 0), n_cols - 1)
+            total += cost[r, c] * ((stop - start) * length * res_m)
+        if left_r <= 0 and left_c <= 0:
+            break
+        if left_r > 0 and at_r <= stop:
+            line_r, left_r = line_r + way_r, left_r - 1
+        if left_c > 0 and at_c <= stop:
+            line_c, left_c = line_c + way_c, left_c - 1
+        start = max(start, stop)
+    return total
 
 
 @njit(cache=True, nogil=True)

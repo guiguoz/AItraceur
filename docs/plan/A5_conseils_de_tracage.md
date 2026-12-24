@@ -48,7 +48,7 @@ extraits. À relire au début de chaque phase, avant de coder une règle.
 | Éviter les jambes à moitié longues sans choix | Formation suédoise 2026 | oui, à partir de 400 m |
 | Le traceur lui-même doit hésiter entre les itinéraires d'une jambe à choix ; 500 m à 1 km | Cours danois (diapositive 40) | oui pour la longue jambe : deux itinéraires bien séparés et presque aussi rapides |
 | Pas de « distance perdue » : une longue course jusqu'à une grande ligne d'arrêt, sans rien à lire | Manuel australien 2018 (`2_Course_Planning.pdf`), erreurs courantes | en partie : jambe trop facile ou sans choix pénalisée |
-| Une longue jambe à choix, puis des jambes courtes et fines | Principes britanniques, annexe A, niveau TD5 (p. 61) | en partie : la suivante est courte, pas forcément fine |
+| Une longue jambe à choix, puis des jambes courtes et fines | Principes irlandais (`Appendix-A…`), niveau TD5 (p. 61) | en partie : la suivante est courte, pas forcément fine |
 | « Eine gute Bahn stellt die Aufgabe auf den Teilstrecken und nicht an den Posten » ; trop de postes est le défaut le plus cité | [Jury suisse, moyenne distance 2023](https://archiv.swiss-orienteering.ch/de/news/verband/2531-bahnlegungswettbewerb-2023-die-wm-bahnen-sind-gelegt.html) | en partie : la note porte sur les jambes ; le nombre de postes n'est borné que par la longueur des jambes |
 | Pas de postes en ligne qui coupent une jambe sans rien ajouter | Même jury, 2023 | oui, par le changement de direction |
 | Rester exigeant jusqu'au dernier poste | Même jury, 2023 ; IOF forêt p. 9 et 12 | non |
@@ -64,6 +64,24 @@ extraits. À relire au début de chaque phase, avant de coder une règle.
 | Ne pas monter une côte pour un seul poste et redescendre | Manuel britannique p. 10 | non : demande le relief |
 | Répartir les longueurs de jambe | TP p. 3 et 8, IOF forêt p. 25 | oui, dans la note |
 | Boucles papillon en longue distance | IOF forêt p. 11 | non |
+
+### La carte limite le niveau
+
+Remarque du traceur, 24 décembre 2026 : un énorme réseau de chemins sans relief ne permet pas un circuit noir, « violet au
+mieux ». État : **non** (V43).
+
+| Ce que disent les textes | Source |
+|---|---|
+| « The vast majority of British terrain, particularly in England, does not support an entire course of TD5 difficulty legs » ; tracer d'abord les jambes les plus dures, puis le reste autour | [British Orienteering, circuits Green à Black](https://www.britishorienteering.org.uk/doc/resource-library/planning-courses/planning-green-courses) |
+| Le niveau TD5 demande de lire un relief complexe ; là où le terrain ne le permet pas, tracer au niveau TD4, « the best that the terrain will allow » | [British Orienteering, annexe B 2015](https://www.britishorienteering.org.uk/images/uploaded/downloads/Appendix%20B%202015_v2.2.pdf) §2.2.3 ; même règle dans l'annexe irlandaise, AA6.3 |
+| La difficulté est absolue, pas relative à la zone ; prévenir les participants | Guide écossais (`officials_handbook_…practicalguidance`), p. 10 |
+| Aucun texte FFCO trouvé qui limite la couleur selon la carte ; la difficulté se règle en suivant les lignes de plus ou moins près | TP §3.9 |
+
+| Carte | Chemins, sentiers et layons (km/km²) | À plus de 50 m d'un chemin | À plus de 100 m | Courbes (km/km²) |
+|---|---|---|---|---|
+| Forêt de Caen | 27,2 | 6 % | 0 % | 18,8 |
+| Sainte-Anne II | 12,5 | 27 % | 10 % | 23,4 |
+| Kûti | 7,4 | 48 % | 22 % | 41,9 |
 
 ## 4. L'arrivée
 

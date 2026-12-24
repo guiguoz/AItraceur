@@ -14,6 +14,7 @@ from aitraceur.routes.timefield import Route, polyline_length
 from aitraceur.terrain.grid import Grid
 
 _CRUMB_CELLS = 1e-6            # source="implementation"
+_NO_LOSS = 1 + 1e-6            # source="implementation" : l'arrondi ne compte pas pour une perte
 _MAX_PASSES = 6                # source="implementation"
 _MAX_DOUBLINGS = 24
 _MIN_GAIN = 1e-3               # source="implementation" : part du temps sous laquelle on s'arrête
@@ -101,12 +102,15 @@ def _pull(xy: np.ndarray, times: np.ndarray, cost: np.ndarray, grid: Grid) -> np
     # Un segment infini (arrondi au ras d'un mur) ne compte pas : le tracé paraît plus rapide
     # qu'il n'est, donc aucun raccourci n'est accepté à tort.
     elapsed = np.concatenate([[0.0], np.cumsum(np.where(np.isfinite(times), times, 0.0))])
+    if timefield.fast is not None:
+        row, col = (grid.y0 - xy[:, 1]) / grid.res_m, (xy[:, 0] - grid.x0) / grid.res_m
+        return xy[timefield.fast.fast_pull(row, col, elapsed, np.asarray(cost), grid.res_m, _CRUMB_CELLS, _NO_LOSS)]
     last = len(xy) - 1
 
     def furthest(i: int, targets: np.ndarray) -> tuple[int, int]:
         """Dernière cible atteinte avant le premier échec, et cet échec (`last + 1` si aucun)."""
         direct = _times(np.broadcast_to(xy[i], (len(targets), 2)), xy[targets], cost, grid)
-        failed = np.nonzero(~(direct <= (elapsed[targets] - elapsed[i]) * (1 + 1e-6)))[0]
+        failed = np.nonzero(~(direct <= (elapsed[targets] - elapsed[i]) * _NO_LOSS))[0]
         if not len(failed):
             return int(targets[-1]), last + 1
         k = failed[0]

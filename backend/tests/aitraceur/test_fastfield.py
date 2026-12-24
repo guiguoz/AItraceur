@@ -107,3 +107,17 @@ def test_a_wall_still_stops_a_straight_line():
     grid = Grid(x0=0.0, y0=10.0, res_m=1.0, n_rows=10, n_cols=10)
     times = tighten.leg_times(np.array([[1.5, 5.5], [4.5, 5.5], [8.5, 5.5]]), cost, grid)
     assert times[0] == pytest.approx(0.72) and np.isinf(times[1])
+
+
+def test_the_same_tightened_route(monkeypatch):
+    cost, start = uneven_ground(9, shape=(140, 160), high=0.6)
+    grid = Grid(x0=0.0, y0=140.0, res_m=1.0, n_rows=140, n_cols=160)
+    field = timefield.time_field(cost, grid, grid.center_of(*start))
+    ends = [grid.center_of(int(r), int(c)) for r, c in np.argwhere(np.isfinite(field.t_s))[::401]]
+    routes = [r for r in (field.route_to(end, cost) for end in ends) if r is not None and len(r.xy) > 20]
+    assert len(routes) > 20
+    quick = [tighten.tighten(route, cost, grid) for route in routes]
+    monkeypatch.setattr(timefield, "fast", None)
+    for one, two in zip(quick, (tighten.tighten(route, cost, grid) for route in routes), strict=True):
+        np.testing.assert_allclose(one.xy, two.xy)
+        assert one.time_s == pytest.approx(two.time_s, rel=1e-9)

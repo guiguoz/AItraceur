@@ -230,7 +230,7 @@ GA génère circuit
 - Une carte de forêt pleine de chemins et sans relief ne permet pas plus que violet (`levels/map_limit.py`, seuils dans
   `ffco_levels.json`). Les demandes sont ramenées à cette couleur dans `api/v2/courses.py` ; `PUT …/max-color` : choix du traceur.
 - API : `api/v2/courses.py` et `course_store.py` ; quatre catalogues au plus, en mémoire, perdus au redémarrage. Un
-  catalogue prend une à trois minutes et occupe tous les cœurs sauf un ; l'assemblage, quelques secondes.
+  catalogue prend une à deux minutes et occupe tous les cœurs sauf un ; l'assemblage, quelques secondes.
 - Interface : `CoursePanel.jsx`, `CourseOverlay.jsx`, `LegCard.jsx`, `services/courses.js`, derrière le commutateur
   « Générateur actuel » / « Nouveau, à l'essai ». Le moteur v1 reste celui par défaut jusqu'à la porte K7.
 - Choix du traceur : `{DATA_DIR}/prefs/events.jsonl` (`learn/prefs.py`), ajout seul, sur ce poste.

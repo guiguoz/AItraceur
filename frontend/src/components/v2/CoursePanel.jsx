@@ -155,7 +155,7 @@ export default function CoursePanel({ mapId, revision, circuit, paces, mapLevel 
           <button onClick={forget} className="underline">Arrêter</button>
         </div>
       )}
-      {progress && mode !== 'check' && <p className="text-gray-400">La première recherche prend une à trois minutes ; les suivantes, quelques secondes.</p>}
+      {progress && mode !== 'check' && <p className="text-gray-400">La première recherche prend une à deux minutes ; les suivantes, quelques secondes.</p>}
       {error && <p role="alert" className="text-red-400">{error}</p>}
 
       {warning && <p role="alert" className="text-amber-400">{warning}</p>}

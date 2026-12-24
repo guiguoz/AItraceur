@@ -64,6 +64,24 @@ longueur moyenne des trois dernières jambes comparée au reste du circuit ; loi
   moyenne distance dépasse 3 min d'une seconde** sur deux graines ; à mesurer sur le PC du traceur.
 - **Alignement** : 0 à 1,5 % des postes ont moins de 20° de changement de direction.
 
+## Vitesse après le calcul compilé (24 décembre 2026)
+
+Mêmes demandes, trois graines (quatre à Bayeux), même machine à quatre cœurs, relief non compté. Médianes, en secondes. Les
+tableaux ci-dessus gardent la version du 23 décembre : les circuits seront mesurés de nouveau quand le traceur les aura critiqués.
+
+| Circuit | Catalogue, avant | Catalogue, après | Le plus long | Assemblage, avant | Assemblage, après |
+|---|---|---|---|---|---|
+| Forêt de Caen jaune | 97 | 57 | 57 | 2 | 3 |
+| Forêt de Caen MD | 180 | 79 | 84 | 15 | 15 |
+| Kûti | 82 | 49 | 51 | 12 | 18 |
+| Ste Anne II | 146 | 60 | 63 | 14 | 18 |
+| Bayeux | 132 | 78 | 114 | 5 | 9 |
+| Dôme | 70 | 36 | 41 | 6 | 9 |
+| Port-en-Bessin | 141 | 89 | 89 | 6 | 9 |
+
+K9 (3 minutes et 20 secondes) tient partout sur cette machine. D'autres calculs ont tourné en même temps par moments : ces
+durées sont plutôt trop longues que trop courtes. L'assemblage est plus lent qu'avant, avec les règles ajoutées le 24 décembre.
+
 ## Expérience 6.9 : tirage au sort ou non
 
 Faite sur la première version, non refaite. Critère écrit avant : prendre un tirage de 0,3 si la ressemblance baisse d'au moins 0,1 sans perdre plus de 0,02 sur la

@@ -61,7 +61,7 @@ def catalog_for(
     map_id: str, spec: LevelSpec, start: XY, finish: XY, required: list[Site], max_course_m: float,
     progress: Callable[[int, int], None],
 ) -> StoredCatalog:
-    """Le catalogue de cette demande : gardé en mémoire, sinon calculé (une à trois minutes)."""
+    """Le catalogue de cette demande : gardé en mémoire, sinon calculé (une à deux minutes)."""
     prepared = leg_store.prepared_map(map_id)
     params = {name: repr(p.value) for name, p in spec.params.items()}
     reach = reach_m(max_course_m)

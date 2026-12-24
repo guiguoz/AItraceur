@@ -119,7 +119,30 @@ Les concours de traceurs de la fédération suisse (22 à 49 circuits jugés par
 2026 par résumé automatique des pages, sauf les phrases entre guillemets ; les circuits gagnants en PDF n'ont pas encore
 été étudiés. La page suisse « Bonnes pratiques » parle d'entraînement, pas de traçage.
 
-## 6. Non lus, ou dépassés
+## 6. Un vrai championnat comparé aux règles de l'application
+
+Championnat de ligue de longue distance, forêt de Saint-Sever, 3 mai 2026 : 18 circuits, de 2,0 à 12,3 km, dans un fichier
+Purple Pen fourni par le traceur. Mesuré le 24 décembre 2026 sous le trait seulement : la carte manque, donc ni itinéraires,
+ni avis sur les jambes. Le fichier reste hors du dépôt.
+
+| Règle de l'application | Dans ce championnat | Verdict |
+|---|---|---|
+| Couloir d'arrivée de 150 m à courir au plus | 104 m à vol d'oiseau, le même dernier poste pour tous | d'accord |
+| Ne pas passer devant l'arrivée avant le dernier poste | Jamais | d'accord |
+| Angle d'au moins 45° à un poste | 17 circuits sur 18 ; un seul angle plus fermé, 40°, sur un circuit loisir | d'accord |
+| Deux jambes de moins de 150 m au plus, à partir d'orange | Aucune sur les trois plus longs ; 0 à 2 ensuite, 3 sur l'orange | d'accord, sauf l'orange |
+| Montée de 4 % au plus | 2,0 à 3,6 % (montées écrites par le traceur du championnat) | d'accord |
+| Longue distance : deux jambes de 1,5 km ou plus | Une seule (1662 et 1583 m) sur les deux plus longs, puis d'autres vers 1000 m | trop exigeant ici |
+| Longueur maximale d'une jambe en longue distance : 300 m en vert, 450 m en bleu (choix du plan) | 387 et 553 m | trop strict |
+| Un croisement d'itinéraires au plus | 5 traits croisés sur le plus long, 2 sur les deux suivants | sans doute trop strict en longue distance ; à confirmer avec la carte |
+
+Temps des vainqueurs (résultats publics du club, 24 catégories) : avec la distance, la montée et les coefficients par
+catégorie, l'erreur médiane est de 9 %, une fois l'allure générale du jour réglée sur ces mêmes temps. H21 : 84 min pour 80 au règlement. Les catégories
+qui partagent un circuit s'en éloignent beaucoup plus. Beaucoup de catégories ont moins de cinq classés.
+
+C'est un seul championnat et un seul terrain : aucune règle n'a été changée (V44).
+
+## 7. Non lus, ou dépassés
 
 Vérifié le 24 décembre 2026 sur les 17 fichiers renvoyés par le traceur, identiques à ceux du dépôt. Dépassés pour les
 règles : RTS de mai 2025, guides IOF sprint de janvier et de juin 2020, manuel australien de 2018. `PISTE_Swiss…` décrit la

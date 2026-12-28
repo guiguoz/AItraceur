@@ -351,6 +351,27 @@ def test_a_path_that_leads_to_the_control_makes_it_too_easy():
     assert not Rulebook(cat, replace(ask, required_ids=("p3",))).led_by_path(book.leg(2, 3))
 
 
+def test_a_control_beside_the_finish_only_ends_the_course():
+    """« 14 pas trop proche de l'arrivée ? » (traceur, 28 décembre 2026, Sainte-Anne)."""
+    points = [(0, 0), (900, 900), (400, 0), (850, 830), (500, 700), (860, 900)]
+    book = black(points)
+    assert book.at_finish == {3, 5}
+    beside, away = [START, 2, 3, 4, 5, FINISH], [START, 2, 4, 5, FINISH]
+    near = [stops for stops in (beside, away) if book.at_finish.intersection(stops[2:-2])]
+    assert near == [beside]
+    assert book.n_unwanted(beside) == 1 + _without(book, "at_finish").n_unwanted(beside)
+    assert Rulebook(book.catalog, replace(book.brief, required_ids=("p3",))).at_finish == {5}
+    town = Rulebook(catalog(points, color=Color.ORANGE, fmt=Format.SPRINT), CourseBrief(Color.ORANGE, Format.SPRINT))
+    assert town.at_finish == frozenset()
+
+
+def _without(book, name):
+    """Le même livre de règles, sans celle-ci."""
+    other = Rulebook(book.catalog, book.brief)
+    other.__dict__[name] = frozenset()
+    return other
+
+
 def test_a_leg_along_a_path_without_choice_is_dull():
     """« Trop de chemin sur cet interposte » (traceur, 28 décembre 2026, Sainte-Anne)."""
     points = [(0, 0), (900, 900), (400, 0), (400, 300)]

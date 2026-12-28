@@ -64,6 +64,10 @@ et sans choix (fédération suédoise, formation de traceur 2026, 2e rencontre).
 moins de 400 m (fédération danoise, cours de traçage 2018, diapositive 53)."""
 
 STRAIGHT_ON_DEG = 20.0
+AT_FINISH_M = 100.0
+"""« 14 pas trop proche de l'arrivée ? » (traceur, 28 décembre 2026, Sainte-Anne : 88 m). Ni les textes de la FFCO ni ceux de
+l'IOF ne l'interdisent ; l'IOF souhaite même que la moyenne distance passe devant le public (Guidelines for Forest Course
+Planning, juin 2020, p. 8). En forêt, l'application ne le propose pas. source="plan"."""
 """En dessous, le trait ne change pas de direction au poste. « Each control in a Middle Distance course should
 have an angle forcing the athlete to change direction » (IOF, Guidelines for Forest Course Planning, juin 2020,
 p. 9) ; le guide britannique admet trois postes alignés s'il y a une raison (p. 10). Donc un défaut, pas un
@@ -246,6 +250,14 @@ class Rulebook:
     def easy(self) -> frozenset[int]:
         """En violet et en noir, postes trop faciles, au bord d'un chemin : seulement comme dernier poste."""
         return self.catalog.easy - set(self.required) if self.picky else frozenset()
+
+    @cached_property
+    def at_finish(self) -> frozenset[int]:
+        """En forêt, postes tout près de l'arrivée : seulement comme dernier poste, ou comme premier si l'on part de là."""
+        if not (self.picky and self._forest):
+            return frozenset()
+        close = set(np.flatnonzero(self.dist[FINISH] < AT_FINISH_M).tolist())
+        return frozenset(close - {START, FINISH} - set(self.required))
 
     @cached_property
     def outside(self) -> frozenset[int]:
@@ -452,6 +464,7 @@ class Rulebook:
             + self.misplaced_long(legs[:-1])
             + sum(map(self.follows_road, legs))
             + len(self.easy.intersection(stops[1:-2]))
+            + len(self.at_finish.intersection(stops[2:-2]))
             + max(0, len(self.outside.intersection(stops[1:-1])) - MAX_OUTSIDE)
             + sum(map(self.led_by_path, legs[:-2]))
             + sum(self.passes_by(legs[:k], leg) for k, leg in enumerate(legs))

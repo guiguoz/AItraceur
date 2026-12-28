@@ -123,6 +123,7 @@ maximum plus bas que violet ; une carte de ville n'est pas mesurée.
 | Couloir court | Traceur, 24 décembre 2026 : « beaucoup trop long » pour 300 m ; pratique suisse 100 à 500 m, Tasmanie et Écosse « le plus court possible » | oui : 150 m à courir au plus, ou le poste le plus proche |
 | Il suit une main courante | Deux traceurs, 23 décembre 2026 | oui, en forêt |
 | Légère montée, jamais de descente | RTS 12/2025 | non (V40) |
+| Pas de poste de milieu de circuit collé à l'arrivée, en forêt | Traceur, 28 décembre 2026 (une question) ; aucun texte ne l'interdit | oui : 100 m, choix du plan |
 
 ## 5. Ce que disent les coureurs et les traceurs
 

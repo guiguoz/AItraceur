@@ -261,6 +261,8 @@ class Assembler:
             return None
         if state.stops[-1] in book.easy:                       # bon pour finir, pas au milieu du circuit
             return None
+        if len(state.stops) > 2 and state.stops[-1] in book.at_finish:     # de même
+            return None
         if state.legs and book.led_by_path(state.legs[-1]):    # de même
             return None
         if state.legs and (book.comes_back(state.legs[-1], leg) or book.passes_by(state.legs, leg)):

@@ -10,8 +10,8 @@ from pydantic import BaseModel, Field, model_validator
 from aitraceur.courses.assemble import Assembly, propose
 from aitraceur.courses.check import check_course, site_at
 from aitraceur.courses.constraints import Rulebook
-from aitraceur.courses.model import Course, CourseBrief, target_of
 from aitraceur.courses.improve import second_look
+from aitraceur.courses.model import Course, CourseBrief, target_of
 from aitraceur.courses.polish import alternatives_at, best_legs_from, polish
 from aitraceur.learn.prefs import Choice, append_choice
 from aitraceur.legs.catalog import FINISH, START, LegCatalog, LegEntry

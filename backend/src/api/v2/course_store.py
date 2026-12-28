@@ -9,11 +9,17 @@ import threading
 import uuid
 from collections import OrderedDict
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from fastapi import HTTPException
 
-from aitraceur.legs.catalog import LegCatalog, build_catalog, guided_for, reach_m
+from aitraceur.legs.catalog import (
+    LegCatalog,
+    build_catalog,
+    guided_for,
+    reach_m,
+    widen,
+)
 from aitraceur.levels.ffco import LevelSpec
 from aitraceur.routes.context import LegContext, build_context
 from aitraceur.routes.timefield import XY
@@ -37,6 +43,9 @@ class StoredCatalog:
     state: str
     catalog: LegCatalog
     epsg: int
+    reach_m: float                     # longueur de circuit pour laquelle il a été calculé
+    wide: LegCatalog                   # avec les jambes ajoutées ensuite autour des circuits proposés
+    tried: frozenset[tuple[int, int]] = frozenset()    # paires déjà essayées pour cela
 
 
 _catalogs: OrderedDict[str, StoredCatalog] = OrderedDict()
@@ -77,11 +86,29 @@ def catalog_for(
                 course_context(map_id, prepared, spec), terrain_store.line_index(map_id), prepared.data.sites, spec,
                 start_xy=start, finish_xy=finish, max_course_m=reach, required=required, progress=progress,
             )
-            _catalogs[key] = StoredCatalog(key, base, map_id, prepared.key[1], catalog, prepared.data.epsg)
+            _catalogs[key] = StoredCatalog(key, base, map_id, prepared.key[1], catalog, prepared.data.epsg, reach, catalog)
             while len(_catalogs) > _MAX_CATALOGS:
                 _catalogs.popitem(last=False)
         _catalogs.move_to_end(key)
         return _catalogs[key]
+
+
+def widened(stored: StoredCatalog, pairs: set[tuple[int, int]], progress: Callable[[int, int], None]) -> LegCatalog:
+    """Le catalogue de départ et les jambes de ces paires, rien d'autre : une même demande donne les mêmes circuits, même
+    si d'autres ont élargi le catalogue entre-temps. Une paire déjà essayée n'est pas refaite."""
+    prepared = leg_store.prepared_map(stored.map_id)
+    with _building:
+        now = _catalogs.get(stored.id, stored)
+        if missing := pairs - now.tried:
+            wide = widen(
+                now.wide, missing, course_context(stored.map_id, prepared, stored.catalog.spec), terrain_store.line_index(stored.map_id),
+                max_course_m=stored.reach_m, progress=progress,
+            )
+            now = replace(now, wide=wide, tried=now.tried | missing)
+            if stored.id in _catalogs:
+                _catalogs[stored.id] = now
+    legs = {k: leg for k, leg in now.wide.legs.items() if k in stored.catalog.legs or k in pairs or k[::-1] in pairs}
+    return replace(stored.catalog, legs=legs)
 
 
 def _holds(catalog: LegCatalog, required_ids: list[str]) -> bool:

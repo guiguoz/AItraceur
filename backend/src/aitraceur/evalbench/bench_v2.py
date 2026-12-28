@@ -8,6 +8,7 @@ import math
 import time
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, replace
+from functools import cached_property
 from itertools import combinations
 from pathlib import Path
 from statistics import mean, median
@@ -18,6 +19,7 @@ from pyproj import Transformer
 from aitraceur.courses.assemble import AssembleConfig, propose, similarity
 from aitraceur.courses.check import check_course
 from aitraceur.courses.constraints import Rulebook
+from aitraceur.courses.improve import second_look
 from aitraceur.courses.model import Course, CourseBrief, target_of
 from aitraceur.courses.polish import polish
 from aitraceur.evalbench.access import unreachable_counter
@@ -28,6 +30,7 @@ from aitraceur.legs.catalog import (
     build_catalog,
     guided_for,
     reach_m,
+    widen,
 )
 from aitraceur.levels.ffco import Color, LevelSpec, load_levels
 from aitraceur.levels.formats import Format
@@ -102,15 +105,19 @@ class Bench:
         )
 
     def catalog(self, seed: int, config: CatalogConfig | None = None) -> LegCatalog:
-        target = target_of(self.brief.request(), self.spec, self.levels)
         return build_catalog(
             self.ctx, self.lines, self.sites, self.spec, start_xy=self.start, finish_xy=self.finish,
-            max_course_m=reach_m(target.max_length_m), seed=seed, config=config,
+            max_course_m=self.reach_m, seed=seed, config=config,
         )
+
+    @cached_property
+    def reach_m(self) -> float:
+        return reach_m(target_of(self.brief.request(), self.spec, self.levels).max_length_m)
 
     def courses(self, catalog: LegCatalog, seed: int, config: AssembleConfig) -> tuple[tuple[Course, ...], str | None]:
         book = Rulebook(catalog, self.brief.request(seed), levels=self.levels)
         found = propose(book, config, improve=lambda c: polish(c, book))
+        _, found = second_look(book, found, lambda pairs: widen(catalog, pairs, self.ctx, self.lines, max_course_m=self.reach_m))
         return found.courses, found.reason_fr
 
     def points(self, catalog: LegCatalog, course: Course) -> list[LngLat]:

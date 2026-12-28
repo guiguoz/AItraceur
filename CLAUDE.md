@@ -230,7 +230,10 @@ GA génère circuit
 - Une carte de forêt pleine de chemins et sans relief ne permet pas plus que violet (`levels/map_limit.py`, seuils dans
   `ffco_levels.json`). Les demandes sont ramenées à cette couleur dans `api/v2/courses.py` ; `PUT …/max-color` : choix du traceur.
 - API : `api/v2/courses.py` et `course_store.py` ; quatre catalogues au plus, en mémoire, perdus au redémarrage. Un
-  catalogue prend une à deux minutes et occupe tous les cœurs sauf un ; l'assemblage, quelques secondes.
+  catalogue prend une à deux minutes et occupe tous les cœurs sauf un ; l'assemblage, quelques secondes ; la seconde recherche
+  (`courses/improve.py`), moins d'une minute : `widen` ajoute au catalogue les jambes autour des circuits proposés, puis `Improver`
+  remplace un à trois postes à la fois. `course_store.widened` garde les jambes ajoutées sans changer le résultat d'une même demande.
+- En violet et noir, le relief et la roche prennent d'abord leur place dans le catalogue (`ground_share`), avant les buissons.
 - Interface : `CoursePanel.jsx`, `CourseOverlay.jsx`, `LegCard.jsx`, `services/courses.js`, derrière le commutateur
   « Générateur actuel » / « Nouveau, à l'essai ». Le moteur v1 reste celui par défaut jusqu'à la porte K7.
 - Ce que l'application évite de proposer (`Rulebook.n_unwanted`) vient des critiques du traceur ; elle ne le reproche pas à un

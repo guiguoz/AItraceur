@@ -17,6 +17,7 @@ import time
 from collections import Counter
 from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from itertools import combinations
 from pathlib import Path
@@ -108,6 +109,7 @@ class CatalogConfig:
     landform_sites: int = 30
     """Rentrants, collines, dépressions et pieds de falaise ajoutés en violet et en noir : sans cela, les petits symboles,
     trente fois plus nombreux à Sainte-Anne, prennent presque toutes les places. source="implementation"."""
+    ground_share: float = 0.6       # en violet et noir, part des emplacements où le relief et la roche passent d'abord
     run_in_per_stratum: int = 4     # jambes qui y mènent, par direction et par longueur
     from_homes_m: float = 0.0       # distance à garder autour des maisons et de leurs jardins
     basin_pairs: int = 200          # en ville, jambes de plus à essayer d'une rive à l'autre d'un bassin
@@ -240,12 +242,16 @@ def build_catalog(
     hard = [s for s in close if s.id not in easy]
     fine = _finest(hard, sites) if expert else []
     outside = {s.id for s in close if not _in_town(s, ctx)} if spec.fmt is Format.SPRINT else set()
-    if len(close) - len(outside) >= config.max_sites / 2:           # sinon, c'est un sprint de parc
+    if outside and len(close) - len(outside) >= config.max_sites / 2:           # sinon, c'est un sprint de parc
         streets, n_out = [s for s in hard if s.id not in outside], min(len(outside), round(config.outside_share * config.max_sites))
         spread = _spread(streets, [s.xy for s in fixed], config.max_sites - n_out, rng)
         spread += _spread([s for s in hard if s.id in outside], [s.xy for s in (*fixed, *spread)], n_out, rng)
     else:
-        outside, spread = set(), _spread(hard or close, [s.xy for s in fixed], config.max_sites, rng)
+        # En violet et noir, le relief et la roche choisissent leur place d'abord ; les autres postes comblent les vides.
+        outside, ground = set(), [s for s in hard if s.family in _FINE_FAMILIES] if expert else []
+        rest = [s for s in hard if s.family not in _FINE_FAMILIES] if ground else hard or close
+        spread = _spread(ground, [s.xy for s in fixed], max(round(config.ground_share * config.max_sites), config.max_sites - len(rest)), rng)
+        spread += _spread(rest, [s.xy for s in (*fixed, *spread)], config.max_sites - len(spread), rng)
     in_fine = _spread(fine, [s.xy for s in fixed], config.fine_sites, rng)
     landforms = _spread([s for s in hard if s.is_landform], [s.xy for s in fixed], config.landform_sites, rng) if expert else []
     run_in = _run_in(close, finish_xy, lines if spec.fmt is not Format.SPRINT else None, config, easy)
@@ -263,17 +269,12 @@ def build_catalog(
     last = _last_legs(kept, bounds[1], config)
 
     legs, refused, to_finish = {}, Counter({OFF_MAP: n_off} if n_off else {}), {}
-    _sweep()
-    with tempfile.TemporaryDirectory(prefix=_TEMP_PREFIX) as folder:
-        # Les champs de temps, plusieurs Go en ville, passent par le disque le temps du calcul.
-        fields = FieldStore(ctx.grid, ctx.cost, Path(folder), ram_mb=2000, disk_mb=math.inf, mmap=True)
-        job = _Job(replace(ctx, fields=fields), lines, spec, kept, radius_m, config.max_detour)
+    with _at_work(ctx, lines, spec, kept, radius_m, config) as job:
         for found in _run(job, pairs, last, config, progress):
             legs.update(found.legs)
             refused.update(found.refused)
             to_finish.update(found.to_finish)
         near = near_runs(kept, spec, job.ctx, job.radius_m)
-        fields.release()
     return LegCatalog(
         spec=spec, sites=kept, legs=dict(sorted(legs.items())), to_finish=dict(sorted(to_finish.items())),
         examined=len(legs) + sum(refused.values()), refused=dict(sorted(refused.items(), key=lambda x: (-x[1], x[0]))),   # sans dépendre de l'ordre des calculs
@@ -283,6 +284,48 @@ def build_catalog(
         fine=frozenset(rank[s.id] for s in fine if s.id in rank),
         outside=frozenset(rank[i] for i in outside & rank.keys()),
     )
+
+
+def widen(
+    catalog: LegCatalog, pairs: Collection[tuple[int, int]], ctx: LegContext, lines: LineIndex, *,
+    max_course_m: float, config: CatalogConfig | None = None, progress: Callable[[int, int], None] | None = None,
+) -> LegCatalog:
+    """Le même catalogue avec, en plus, les jambes conformes entre ces paires d'emplacements (rangs) ; celles qu'il a
+    déjà ne sont pas refaites. Les emplacements et leurs rangs ne changent pas."""
+    config = config or (TOWN if catalog.spec.fmt is Format.SPRINT else FOREST)
+    (low, high), radius_m = leg_window(catalog.spec, max_course_m, config)
+    sites = catalog.sites
+    wanted = {
+        (a, b) for a, b in ((min(p), max(p)) for p in pairs)
+        if a != FINISH and b != FINISH and (a, b) not in catalog.legs and (b, a) not in catalog.legs
+        and low <= math.dist(sites[a].stand_xy, sites[b].stand_xy) <= high
+    }
+    n_fixed = 2                                      # départ et arrivée
+    new, n_off = _on_map(sorted(wanted), sites, n_fixed, lines, config)
+    if not new:
+        return catalog
+    legs, refused = dict(catalog.legs), Counter(catalog.refused)
+    refused.update({OFF_MAP: n_off} if n_off else {})
+    with _at_work(ctx, lines, catalog.spec, sites, radius_m, config) as job:
+        for found in _run(job, new, [], config, progress):
+            legs.update(found.legs)
+            refused.update(found.refused)
+    return replace(
+        catalog, legs=dict(sorted(legs.items())), examined=len(legs) + sum(refused.values()),
+        refused=dict(sorted(refused.items(), key=lambda x: (-x[1], x[0]))),
+    )
+
+
+@contextmanager
+def _at_work(ctx: LegContext, lines: LineIndex, spec: LevelSpec, sites: tuple[Site, ...], radius_m: float, config: CatalogConfig):
+    """Un travail d'analyse et son dossier provisoire : les champs de temps, plusieurs Go en ville, passent par le disque."""
+    _sweep()
+    with tempfile.TemporaryDirectory(prefix=_TEMP_PREFIX) as folder:
+        fields = FieldStore(ctx.grid, ctx.cost, Path(folder), ram_mb=2000, disk_mb=math.inf, mmap=True)
+        try:
+            yield _Job(replace(ctx, fields=fields), lines, spec, sites, radius_m, config.max_detour)
+        finally:
+            fields.release()
 
 
 # ---------------------------------------------------------------------------

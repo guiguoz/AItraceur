@@ -11,6 +11,7 @@ from aitraceur.courses.assemble import Assembly, propose
 from aitraceur.courses.check import check_course, site_at
 from aitraceur.courses.constraints import Rulebook
 from aitraceur.courses.model import Course, CourseBrief, target_of
+from aitraceur.courses.improve import second_look
 from aitraceur.courses.polish import alternatives_at, best_legs_from, polish
 from aitraceur.learn.prefs import Choice, append_choice
 from aitraceur.legs.catalog import FINISH, START, LegCatalog, LegEntry
@@ -120,6 +121,11 @@ def post_courses(map_id: str, body: CourseBody) -> dict:
         tell("Assemblage des circuits")
         book = _book(stored, allowed)
         found: Assembly = propose(book, improve=lambda course: polish(course, book))
+        stage = "Recherche de meilleurs postes autour des circuits"
+        tell(stage)
+        book, found = second_look(
+            book, found, lambda pairs: course_store.widened(stored, pairs, lambda done, total: tell(stage, done, total)),
+        )
         return {
             "level": level, "catalog": _catalog_out(stored), "target": _target_out(book), "reason_fr": found.reason_fr,
             "courses": [_course_out(c, book, stored) for c in found.courses],
@@ -140,7 +146,7 @@ def get_task(map_id: str, task_id: str) -> dict:
 def post_next_legs(map_id: str, catalog_id: str, body: StepBody) -> dict:
     """Mode pas à pas : les meilleures jambes au départ du dernier poste posé."""
     stored = _stored(map_id, catalog_id)
-    book = _book(stored, body.brief)
+    book = _book(stored, body.brief, stored.wide)
     placed = [_rank(stored.catalog, i) for i in body.placed]
     last = placed[-1] if placed else START
     legs = best_legs_from(book, last, placed)
@@ -154,7 +160,7 @@ def post_next_legs(map_id: str, catalog_id: str, body: StepBody) -> dict:
 def post_alternatives(map_id: str, catalog_id: str, body: AlternativesBody) -> dict:
     """« Un autre poste ici » : les meilleurs circuits où seul ce poste change."""
     stored = _stored(map_id, catalog_id)
-    book = _book(stored, body.brief)
+    book = _book(stored, body.brief, stored.wide)
     stops = [_rank(stored.catalog, i) for i in body.site_ids]
     if stops[0] != START or stops[-1] != FINISH or book.violations(stops):
         raise HTTPException(status_code=422, detail="Ce circuit ne respecte pas les règles : vérifiez-le d'abord.")
@@ -254,9 +260,9 @@ def _stored(map_id: str, catalog_id: str) -> StoredCatalog:
     return stored
 
 
-def _book(stored: StoredCatalog, body: CourseBody) -> Rulebook:
+def _book(stored: StoredCatalog, body: CourseBody, catalog: LegCatalog | None = None) -> Rulebook:
     try:
-        return Rulebook(stored.catalog, body.brief(), levels=current_levels())
+        return Rulebook(catalog or stored.catalog, body.brief(), levels=current_levels())
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 

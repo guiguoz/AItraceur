@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import tempfile
+from collections import Counter
 from dataclasses import replace
 from itertools import combinations
 from pathlib import Path
@@ -28,6 +29,7 @@ from aitraceur.legs.catalog import (
     guided_for,
     leg_window,
     place,
+    widen,
 )
 from aitraceur.legs.fit import leg_conformity
 from aitraceur.levels.ffco import Color, level_spec, load_levels
@@ -325,6 +327,39 @@ def test_expert_courses_always_have_landforms_to_choose_from():
         return sum(s.is_landform for s in found.sites)
 
     assert n_forms(replace(config, landform_sites=0)) < 5 <= n_forms(config)
+
+
+def test_relief_and_rocks_choose_their_place_before_bushes():
+    """À Caen, 107 emplacements sur 318 étaient des buissons, et 9 postes sur 19 du circuit proposé (28 décembre 2026)."""
+    world = Forest(Color.VIOLET)
+    template = next(s for s in world.sites if s.rejected is None)
+
+    def site(k, xy, family, label):
+        return replace(template, id=f"{family}:{k}:0", xy=xy, stand_xy=xy, kind="ponctuel", family=family, label_fr=label, obviousness=4, line_classes=())
+
+    bushes = [site(k, (60.0 + 12 * (k % 30), 220.0 + 12 * (k // 30)), "vegetation", "buisson") for k in range(300)]
+    knolls = [site(k, (66.0 + 45 * (k % 8), 226.0 + 40 * (k // 8)), "relief", "petite butte") for k in range(16)]
+    config = replace(ALONE, max_sites=20, fine_sites=0, landform_sites=0, run_in_sites=0)
+
+    def kept(config, places):
+        found = build_catalog(
+            world.ctx, world.lines, places, world.spec, start_xy=(300, 100), finish_xy=(300, 200), max_course_m=4000, config=config)
+        return Counter(s.family for s in found.sites[2:])
+
+    mixed = kept(config, [*bushes, *knolls])
+    assert mixed["relief"] == 12 and mixed["vegetation"] == 8          # six places sur dix, les autres comblent les vides
+    assert kept(replace(config, ground_share=0.0), [*bushes, *knolls])["relief"] < 12
+    assert kept(config, bushes)["vegetation"] == 20                   # sans relief, rien ne se perd
+
+
+def test_widening_gives_the_same_legs_as_a_fresh_analysis(yellow, yellow_catalog):
+    whole = yellow_catalog
+    gone = sorted(k for k in whole.legs if k[0] < k[1])[::3]
+    small = replace(whole, legs={k: leg for k, leg in whole.legs.items() if k not in gone and k[::-1] not in gone})
+    wide = widen(small, gone, yellow.ctx, yellow.lines, max_course_m=4000, config=ALONE)
+    assert len(small.legs) < len(wide.legs) and wide.legs == whole.legs
+    assert wide.sites == whole.sites and wide.to_finish == whole.to_finish
+    assert widen(whole, gone, yellow.ctx, yellow.lines, max_course_m=4000, config=ALONE) is whole
 
 
 def test_a_line_that_leaves_the_map_is_not_proposed(yellow):

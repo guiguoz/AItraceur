@@ -75,6 +75,23 @@ async def test_catalogue_then_courses(client, map_id):
 
 
 @pytest.mark.asyncio
+async def test_the_same_request_gives_the_same_courses(client, map_id, monkeypatch):
+    """Le catalogue s'élargit autour des circuits proposés ; une autre demande entre-temps n'y change rien, et rien n'est refait."""
+    first = (await _run(client, map_id, "courses", _brief()))["result"]
+    kept = first["courses"][0]["controls"][1]["site_id"]
+    await _run(client, map_id, "courses", _brief(avoid=[kept]))
+    (stored,) = course_store._catalogs.values()
+    assert stored.tried and len(stored.wide.legs) >= len(stored.catalog.legs)
+
+    def again(*_args, **_options):
+        raise AssertionError("ces jambes sont déjà connues")
+
+    monkeypatch.setattr(course_store, "widen", again)
+    second = (await _run(client, map_id, "courses", _brief()))["result"]
+    assert second["courses"] == first["courses"] and first["courses"]
+
+
+@pytest.mark.asyncio
 async def test_keeping_a_control_reuses_the_catalogue(client, map_id):
     first = (await _run(client, map_id, "courses", _brief()))["result"]
     kept = first["courses"][0]["controls"][1]["site_id"]

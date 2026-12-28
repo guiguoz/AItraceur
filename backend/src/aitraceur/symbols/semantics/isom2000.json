@@ -855,7 +855,9 @@
   "502/L": {
     "cross_penalty_s": 0.0,
     "family": "chemin",
-    "flags": [],
+    "flags": [
+      "route"
+    ],
     "label_fr": "route large",
     "line": "L1",
     "obviousness": 2,
@@ -867,7 +869,9 @@
   "503/L": {
     "cross_penalty_s": 0.0,
     "family": "chemin",
-    "flags": [],
+    "flags": [
+      "route"
+    ],
     "label_fr": "route large",
     "line": "L1",
     "obviousness": 2,

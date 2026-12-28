@@ -55,6 +55,8 @@ p{margin:0}
 {
 const D=/*DATA*/null
 const KEY='critique-circuits-'+D.round,$=id=>document.getElementById(id),INK='#a626b5',WAYS=['#0a6cf0','#e8590c','#0b8f4d'],SAY={bien:'Bien',revoir:'À revoir'}
+// En ville, le traceur compare des distances, pas des temps (28 décembre 2026) : le plus court d'abord.
+for(const c of D.courses)if(c.town)for(const l of c.legs)l.routes.sort((a,b)=>a.m-b.m)
 const S={at:0,all:{}}
 try{Object.assign(S,JSON.parse(localStorage.getItem(KEY))||{})}catch{}
 const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}}
@@ -63,6 +65,12 @@ const box=$('map'),C=()=>D.courses[S.at],mine=()=>S.all[C().id]??={note:'',legs:
 const el=(t,p={},...kids)=>{const e=Object.assign(document.createElement(t),p);e.append(...kids);return e}
 const name=(k,n=C().legs.length)=>{return `${k?k:'Départ'} → ${k===n-1?'arrivée':k+1}`}
 
+// Place d'une distance : là où l'itinéraire est le plus loin des autres.
+function apart(routes,i){
+  const spots=routes.map(({xy})=>{const d=[0];for(let k=1;k<xy.length;k++)d.push(d[k-1]+Math.hypot(xy[k][0]-xy[k-1][0],xy[k][1]-xy[k-1][1]))
+    return Array.from({length:41},(_,j)=>{const s=(.1+.02*j)*d.at(-1),k=Math.max(1,d.findIndex(v=>v>=s)),t=(s-d[k-1])/((d[k]-d[k-1])||1);return[0,1].map(q=>xy[k-1][q]+t*(xy[k][q]-xy[k-1][q]))})})
+  const others=spots.filter((_,k)=>k!==i).flat(),alone=p=>others.length?Math.min(...others.map(o=>Math.hypot(p[0]-o[0],p[1]-o[1]))):0
+  return others.length?spots[i].reduce((a,p)=>alone(p)>alone(a)?p:a):spots[i][20]}
 function svg(){
   const {points:p,circle:r,size:[w,h]}=C(),q=r*1.15,cut=(a,b,end)=>{const d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d<2*q)return'';const u=[(b[0]-a[0])/d*q,(b[1]-a[1])/d*q]
     return `<line x1="${a[0]+u[0]}" y1="${a[1]+u[1]}" x2="${b[0]-u[0]}" y2="${b[1]-u[1]}"${end?` stroke-dasharray="${r*.55} ${r*.3}"`:''}/>`}
@@ -73,11 +81,14 @@ function svg(){
     +p.slice(1,n).map(([x,y])=>`<circle cx="${x}" cy="${y}" r="${r}"/>`).join('')
     +`<circle cx="${p[n][0]}" cy="${p[n][1]}" r="${r*.75}"/><circle cx="${p[n][0]}" cy="${p[n][1]}" r="${r*1.1}"/>`
     +`<g id="nums" fill="${INK}" stroke="#fff" stroke-width="${r/4}" paint-order="stroke" font-family="Outfit,sans-serif" font-weight="600">`
-    +p.slice(1,n).map(([x,y],i)=>`<text x="${x+r}" y="${y-r*.8}">${i+1}</text>`).join('')+`</g></svg>`
+    +p.slice(1,n).map(([x,y],i)=>`<text x="${x+r}" y="${y-r*.8}">${i+1}</text>`).join('')+`</g>`
+    +(leg===null||!C().town?'':`<g id="dist" stroke="#fff" paint-order="stroke" text-anchor="middle" font-family="Outfit,sans-serif" font-weight="600">`
+      +C().legs[leg].routes.map((o,i,all)=>{const[x,y]=apart(all,i);return `<text x="${x}" y="${y}" fill="${WAYS[i]}">${o.m} m</text>`}).join('')+`</g>`)+`</svg>`
 }
 // Vue de loin : le trait garde 2 pixels d'écran au moins et les numéros 14.
 const move=()=>{const r=C().circle,s=$('in').querySelector('svg');$('in').style.transform=`translate(${V.x}px,${V.y}px) scale(${V.k})`
   s.setAttribute('stroke-width',Math.max(r/7,2/V.k));$('nums').setAttribute('font-size',Math.max(r*1.5,14/V.k))
+  if($('dist')){$('dist').setAttribute('font-size',16/V.k);$('dist').setAttribute('stroke-width',5/V.k)}
   for(const w of s.querySelectorAll('.way'))w.setAttribute('stroke-width',Math.max(r/3.5,4/V.k))}
 function fit(xs=[0,C().size[0]],ys=[0,C().size[1]]){
   const w=Math.max(...xs)-Math.min(...xs),h=Math.max(...ys)-Math.min(...ys),k=Math.min(5,box.clientWidth/w,box.clientHeight/h)
@@ -89,7 +100,7 @@ function zoom(f,cx=box.clientWidth/2,cy=box.clientHeight/2){const k=Math.min(8,M
 
 function draw(){const c=C();$('in').replaceChildren(el('img',{alt:'Carte avec le circuit',src:c.image,width:c.size[0],height:c.size[1]}));$('in').insertAdjacentHTML('beforeend',svg())}
 function ways(){const k=$('key');k.hidden=leg===null;if(leg===null)return
-  k.replaceChildren(...C().legs[leg].routes.map((o,i)=>{const d=el('i');d.style.background=WAYS[i];return el('span',{},d,(C().town?`${o.m} m à courir, `:'')+(i?o.more?`${o.more} % plus long en temps`:'aussi rapide':'le plus rapide'))}))}
+  k.replaceChildren(...C().legs[leg].routes.map((o,i)=>{const d=el('i');d.style.background=WAYS[i];return el('span',{},d,C().town?`${o.m} m à courir`:i?o.more?`${o.more} % plus long en temps`:'aussi rapide':'le plus rapide')}))}
 function list(){
   $('legs').replaceChildren(...C().legs.map((l,k)=>{
     const a=mine().legs[k]||{},li=el('li'),on=leg===k,mark=el('span',{className:'mark',textContent:SAY[a.say]||(a.note?'Noté':'')})
@@ -111,7 +122,7 @@ const notes=(title,id,n)=>{const a=S.all[id];if(!a)return''
   if(a.note)l.push('  Circuit entier : '+a.note)
   return l.length?title+'\n'+l.join('\n'):''}
 // Un circuit refait garde les remarques faites sur sa version précédente : elles restent dans la copie.
-const text=()=>D.courses.flatMap(c=>[notes(c.name,c.id,c.legs.length),c.was?notes(c.name+' (version précédente)',c.was.id,c.was.legs):'']).filter(Boolean).join('\n\n')
+const text=()=>D.courses.flatMap(c=>[notes(c.name,c.id,c.legs.length),...c.was.map(w=>notes(c.name+' (version précédente)',w.id,w.legs))]).filter(Boolean).join('\n\n')
 
 D.courses.forEach((c,i)=>$('pick').append(el('option',{value:i,textContent:`${c.name}, ${c.text.toLowerCase()}`})))
 $('pick').onchange=e=>{S.at=+e.target.value;leg=null;keep();show()}

@@ -58,6 +58,16 @@ GATE_M = 60.0
 NEAR_BEST = 1.05
 """Un itinéraire qui prend moins de 5 % de temps en plus vaut le plus rapide. source="implementation" """
 _RUN_IN_LINES = ("L1", "L2")
+EASY_PATH_M = 10.0
+"""En violet et en noir, un poste à moins de cela d'un chemin net est trop facile : « poste sur un chemin, bof trop
+facile » (traceur, 28 décembre 2026, postes à 0 et 5 m d'un chemin). Le Mémento
+fédéral range la jonction de chemins parmi les postes faciles du premier niveau (`MF_T1`). La distance est source="implementation"."""
+FINE_RADIUS_M, FINE_MIN, FINE_SHARE = 75.0, 15, 0.7
+"""La zone la plus riche en petit relief et en rochers : au moins `FINE_MIN` éléments à `FINE_RADIUS_M` à la ronde, et au moins
+`FINE_SHARE` du maximum de la carte. « Zone de micro relief […] pas assez exploitée » (traceur, 28 décembre 2026) ; à éviter :
+« legs going through the interesting areas without having any controls there » (IOF, Guidelines for Forest Course
+Planning, juin 2020, p. 27). Les trois nombres sont source="implementation"."""
+_FINE_FAMILIES = ("relief", "roche")
 
 
 @dataclass(frozen=True)
@@ -78,6 +88,7 @@ class CatalogConfig:
     nest_sites: int = 5             # postes ajoutés dans chacune
     nest_radius_m: float = 35.0
     nest_gap_m: float = 200.0       # entre deux de ces zones
+    fine_sites: int = 16            # postes ajoutés dans la zone la plus riche en petit relief
     run_in_per_stratum: int = 4     # jambes qui y mènent, par direction et par longueur
     from_homes_m: float = 0.0       # distance à garder autour des maisons et de leurs jardins
     max_off_map_m: float = 30.0     # longueur du trait hors de la carte
@@ -106,6 +117,7 @@ class LegEntry:
     route_xy: tuple[XY, ...]        # itinéraire de référence du niveau
     line_share: float = 0.0         # vers l'arrivée : part de l'itinéraire le long d'une ligne nette
     choice: float = 0.0             # 0 à 1 : deux itinéraires bien séparés et presque aussi rapides
+    road_m: float = 0.0             # le long d'une route large, au plus parmi les itinéraires qui se valent
     easy: bool = False              # en violet et en noir : la jambe conviendrait déjà en jaune
     leaves_by: tuple[XY, ...] = ()      # où passent, à `GATE_M` du départ, les itinéraires qui se valent
     arrives_by: tuple[XY, ...] = ()     # et à `GATE_M` de l'arrivée
@@ -127,6 +139,8 @@ class LegCatalog:
     near_run_m: Mapping[tuple[int, int], float] = field(default_factory=dict)
     """En ville, distance à courir entre deux postes trop proches à vol d'oiseau (rangs croissants)."""
     warnings: tuple[str, ...] = ()
+    easy: frozenset[int] = frozenset()             # en violet et en noir : postes trop faciles, au bord d'un chemin
+    fine: frozenset[int] = frozenset()             # en violet et en noir : postes de la zone la plus riche en petit relief
 
     def leaving(self, a: int) -> list[LegEntry]:
         return [leg for (i, _), leg in self.legs.items() if i == a]
@@ -187,13 +201,21 @@ def build_catalog(
         and not (config.from_homes_m and ctx.homes.distance(shapely.Point(s.xy)) < config.from_homes_m)
     ]
     fixed = (*ends, *required)
-    spread = _spread(close, [s.xy for s in fixed], config.max_sites, rng)
-    run_in = _run_in(close, finish_xy, lines if spec.fmt is not Format.SPRINT else None, config)
+    expert = spec.fmt is not Format.SPRINT and spec.color in (Color.VIOLET, Color.NOIR)
+    easy = {s.id for s in close if _on_path(s, lines)} if expert else set()
+    hard = [s for s in close if s.id not in easy]
+    fine = _finest(hard, sites) if expert else []
+    spread = _spread(hard or close, [s.xy for s in fixed], config.max_sites, rng)
+    in_fine = _spread(fine, [s.xy for s in fixed], config.fine_sites, rng)
+    run_in = _run_in(close, finish_xy, lines if spec.fmt is not Format.SPRINT else None, config, easy)
     bounds, radius_m = leg_window(spec, max_course_m, config)
     nests = _nests(close, bounds[0], config)
-    kept = (*fixed, *{s.id: s for s in (*spread, *run_in, *(s for nest in nests for s in nest))}.values())
+    kept = (*fixed, *{s.id: s for s in (*spread, *in_fine, *run_in, *(s for nest in nests for s in nest))}.values())
     rank = {s.id: i for i, s in enumerate(kept) if i >= len(fixed)}
     inside = [tuple(sorted((rank[a.id], rank[b.id]))) for nest in nests for a, b in combinations(nest, 2)]
+    inside += [
+        tuple(sorted((rank[a.id], rank[b.id]))) for a, b in combinations(in_fine, 2) if bounds[0] <= math.dist(a.xy, b.xy) <= bounds[1]
+    ]
     chosen = _pairs(kept, len(fixed), {rank[s.id] for s in run_in}, bounds, config, rng)
     pairs, n_off = _on_map(sorted({*chosen, *inside}), kept, len(fixed), lines, config)
     last = _last_legs(kept, bounds[1], config)
@@ -214,6 +236,8 @@ def build_catalog(
         spec=spec, sites=kept, legs=dict(sorted(legs.items())), to_finish=dict(sorted(to_finish.items())),
         examined=len(legs) + sum(refused.values()), refused=dict(sorted(refused.items(), key=lambda x: (-x[1], x[0]))),   # sans dépendre de l'ordre des calculs
         n_allowed_sites=len(allowed), near_run_m=near, warnings=warnings,
+        easy=frozenset(rank[i] for i in easy & rank.keys()),
+        fine=frozenset(rank[s.id] for s in fine if s.id in rank),
     )
 
 
@@ -277,17 +301,34 @@ def _stratified(
     return rank[order[np.arange(len(s)) - first < per_stratum]]
 
 
-def _run_in(sites: Sequence[Site], finish: XY, lines: LineIndex | None, config: CatalogConfig) -> list[Site]:
+def _run_in(
+    sites: Sequence[Site], finish: XY, lines: LineIndex | None, config: CatalogConfig, easy: Collection[str] = (),
+) -> list[Site]:
     """Derniers postes possibles, près de l'arrivée : au bord d'une ligne nette s'il y en a (`lines`), sinon tous,
-    et à défaut les plus proches."""
+    et à défaut les plus proches. Une jonction trop facile (`easy`) ne sert que s'il n'y a rien d'autre."""
     low, high = config.run_in_m
     near = [s for s in sites if low <= math.dist(s.xy, finish) <= high]
     if lines is not None:
         near = [s for s in near if lines.nearest(s.xy, _RUN_IN_LINES, _BESIDE_M) is not None] or near
+    near = [s for s in near if s.kind != "jonction" or s.id not in easy] or near
     if not near:
         beyond = [s for s in sites if math.dist(s.xy, finish) > high]
         return sorted(beyond, key=lambda s: (math.dist(s.xy, finish), s.id))[:_NEAREST_HOMES]
     return _spread(near, [finish], config.run_in_sites, np.random.default_rng(0))
+
+
+def _on_path(site: Site, lines: LineIndex) -> bool:
+    return any(ref.family == "chemin" for ref in lines.within(shapely.Point(site.xy).buffer(EASY_PATH_M), ("L1",)))
+
+
+def _finest(sites: Sequence[Site], every: Sequence[Site]) -> list[Site]:
+    """Ceux des `sites` qui sont dans la zone la plus riche en petit relief ; aucun si la carte n'en a pas."""
+    small = np.array([s.xy for s in every if s.rejected is None and s.family in _FINE_FAMILIES])
+    if not len(small) or not sites:
+        return []
+    around = cKDTree(small).query_ball_point([s.xy for s in sites], FINE_RADIUS_M, return_length=True)
+    enough = max(FINE_MIN, FINE_SHARE * around.max())
+    return [s for s, n in zip(sites, around.tolist(), strict=True) if n >= enough]
 
 
 def _nests(sites: Sequence[Site], spacing_m: float, config: CatalogConfig) -> list[list[Site]]:
@@ -500,6 +541,7 @@ def leg_entry(a: int, b: int, leg: LegFacts, spec: LevelSpec, interest: Interest
         n_midleg_line_changes=route.n_line_changes(classes),
         has_catching=any(s is not None and s.dist_m <= limit for s in leg.catching.values()),
         route_xy=tuple(map(tuple, route.xy.tolist())),
+        road_m=max((r.road_m for r in _near_best(leg)), default=0.0),
         leaves_by=_gates(leg, at_end=False), arrives_by=_gates(leg, at_end=True),
     )
 
@@ -514,12 +556,15 @@ def finish_entry(a: int, leg: LegFacts, spec: LevelSpec) -> LegEntry:
     return replace(entry, line_share=share(route))
 
 
+def _near_best(leg: LegFacts) -> list[RouteFacts]:
+    """Les itinéraires qui valent le plus rapide."""
+    return [r for r in leg.routes if r.time_s <= NEAR_BEST * leg.routes[0].time_s and r.length_m > 0]
+
+
 def _gates(leg: LegFacts, *, at_end: bool) -> tuple[XY, ...]:
     """Où passent, à `GATE_M` d'un bout de la jambe, les itinéraires qui valent le plus rapide."""
     found = []
-    for route in leg.routes:
-        if route.time_s > NEAR_BEST * leg.routes[0].time_s or route.length_m <= 0:
-            continue
+    for route in _near_best(leg):
         s = min(GATE_M, route.length_m) / route.length_m
         point = shapely.line_interpolate_point(shapely.linestrings(route.xy), 1 - s if at_end else s, normalized=True)
         found.append((float(point.x), float(point.y)))

@@ -49,6 +49,7 @@ class RouteFacts:
     line_class: np.ndarray          # uint8 : 0 aucune, 1 à 3 = L1 à L3 suivie
     line_id: np.ndarray             # int32 : identité de la ligne suivie, −1 si aucune
     line_family: tuple[str, ...]    # famille de la ligne suivie, "" si aucune
+    on_road: np.ndarray             # bool : le long d'une route large
     in_open: np.ndarray             # bool
     speed_class: np.ndarray         # uint8
     n_turns: int
@@ -77,6 +78,11 @@ class RouteFacts:
     def on_line_m(self, classes: Collection[str]) -> float:
         """Longueur parcourue le long d'une ligne de ces classes."""
         return float(self._share_m[np.isin(self.line_class, _ranks(classes))].sum())
+
+    @property
+    def road_m(self) -> float:
+        """Longueur parcourue le long d'une route large."""
+        return float(self._share_m[self.on_road].sum())
 
     def in_speed_m(self, classes: Collection[str]) -> float:
         """Longueur parcourue sur un terrain de ces classes de vitesse (« V1 » à « V5 »)."""
@@ -181,6 +187,7 @@ def route_facts(route: Route, ctx: RouteContext) -> RouteFacts:
         line_class=_pick(segments.line_class, followed, on, 0).astype(np.uint8),
         line_id=_pick(segments.line_id, followed, on, -1).astype(np.int32),
         line_family=tuple(segments.lines[k].family if k >= 0 else "" for k in followed.tolist()),
+        on_road=_pick(segments.is_road, followed, on, 0).astype(bool),
         in_open=ctx.in_open[r, c], speed_class=ctx.speed_class[r, c],
         n_turns=n_turns, crossings=crossings, n_collecting=collecting,
         exit_bearing_deg=exit_deg, approach_bearing_deg=approach_deg,

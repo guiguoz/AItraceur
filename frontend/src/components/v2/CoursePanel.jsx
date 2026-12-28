@@ -3,10 +3,11 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { alternativesAt, buildCatalog, checkCourse, nextLegs, noteChoice, proposeCourses } from '../../services/apiV2.js'
+import { alternativesAt, buildCatalog, checkCourse, legWays, nextLegs, noteChoice, proposeCourses } from '../../services/apiV2.js'
 import {
   catalogTexts, courseRequest, drawnControls, editorControls, missingText, parseCount, progressText, totalsTexts,
 } from '../../services/courses.js'
+import { townWays } from '../../services/legs.js'
 import { limitText, mapLimit, paceCategory, paceWarning } from '../../services/levels.js'
 import LegCard from './LegCard.jsx'
 
@@ -24,7 +25,7 @@ const MODES = [
  *   paces: Array,                           allure des catégories dans ce format
  *   mapLevel: object|null,                  niveau maximal de la carte
  *   onAdopt: (controls: Array, color: string) => void,  remplace les postes du circuit ouvert, et sa couleur
- *   onDisplay: (shown: object|null) => void,  { course, legIndex, options } à dessiner
+ *   onDisplay: (shown: object|null) => void,  { course, legIndex, options, ways } à dessiner
  * }} props
  */
 export default function CoursePanel({ mapId, revision, circuit, paces, mapLevel = null, onAdopt, onDisplay }) {
@@ -37,6 +38,7 @@ export default function CoursePanel({ mapId, revision, circuit, paces, mapLevel 
   const [walk, setWalk] = useState(null)         // pas à pas : { brief, catalog, start, placed, options, toFinish }
   const [checked, setChecked] = useState(null)
   const [legIndex, setLegIndex] = useState(null)
+  const [ways, setWays] = useState(null)         // en ville : les itinéraires de la jambe choisie
   const [seed, setSeed] = useState(0)
   const run = useRef(0)                          // un calcul abandonné ne doit plus rien afficher
 
@@ -64,7 +66,21 @@ export default function CoursePanel({ mapId, revision, circuit, paces, mapLevel 
   const options = mode === 'step' ? walk?.options : null
   const level = { propose: found?.result, step: walk?.catalog, check: checked }[mode]?.level
   const warning = level ? levelWarning(level) : mapLimit(mapLevel, circuit)?.text
-  useEffect(() => { onDisplay(course ? { course, legIndex, options } : null) }, [course, legIndex, options, onDisplay])
+  // En forêt, un seul itinéraire suffit pour l'instant (traceur, 28 décembre 2026).
+  useEffect(() => {
+    setWays(null)
+    const to = legIndex != null && (options ? options[legIndex]?.to : course?.controls[legIndex + 1])
+    const from = options ? course?.controls.at(-1) : course?.controls[legIndex]
+    if (circuit.format !== 'sprint' || !to || !from) return undefined
+    let current = true
+    legWays(mapId, from, to, circuit.format)
+      .then((facts) => { if (current) setWays(townWays(facts)) })
+      .catch((e) => { if (current) setError(e.message) })
+    return () => { current = false }
+  }, [mapId, circuit.format, course, legIndex, options])
+  useEffect(() => {
+    onDisplay(course ? { course, legIndex, options, ways } : null)
+  }, [course, legIndex, options, ways, onDisplay])
   useEffect(() => () => onDisplay(null), [onDisplay])
 
   /** Lance un calcul ; son résultat est ignoré si le traceur est passé à autre chose. */

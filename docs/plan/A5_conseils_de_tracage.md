@@ -91,6 +91,15 @@ par km². Chaque seuil est au milieu de l'écart entre Sainte-Anne et Kûti.
 Limites : trois cartes seulement ; les courbes par km² dépendent de l'équidistance, que l'application ne lit pas ; pas de
 maximum plus bas que violet ; une carte de ville n'est pas mesurée.
 
+### Les remarques du traceur, le 28 décembre 2026
+
+- **Pas de jambe qui suit la route.** « 6-7 la route, non. » La fédération internationale dit de même : un itinéraire rapide
+  ne doit pas être seulement un itinéraire par la route (Guidelines for Forest Course Planning, juin 2020, p. 12).
+- **En violet et en noir, pas de poste sur un chemin**, et pas de jonction de chemins : trop facile. Le dernier poste fait
+  exception, puisqu'une main courante doit mener à l'arrivée.
+- **Des postes là où la carte est la plus riche en petit relief.** À éviter : des jambes qui traversent ces zones sans
+  aucun poste dedans (même guide, p. 27).
+
 ## 4. L'arrivée
 
 | Conseil | Source | État |

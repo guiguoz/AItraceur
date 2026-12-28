@@ -91,8 +91,8 @@ def panel(raw: dict, course: dict, legs: list[dict], renders: dict, course_id: i
         return [[round((x - x0) * scale, 1), round((y - y0) * scale, 1)] for x, y in map(render.pixel, line)]
 
     return {
-        # `was` : numéro et nombre de jambes de la version précédente, pour ne pas perdre ses remarques.
-        "id": course_id, "was": raw.get("was"), "name": raw["name"], "text": raw["label"], "km": round(course["length_m"] / 1000, 1),
+        # `was` : numéro et nombre de jambes des versions précédentes, pour ne pas perdre leurs remarques.
+        "id": course_id, "was": raw.get("was", []), "name": raw["name"], "text": raw["label"], "km": round(course["length_m"] / 1000, 1),
         "town": raw["format"] == "sprint", "image": image, "size": size,
         "circle": round(circle_m / render.m_per_px * scale, 1), "points": place(course["points"]),
         "legs": [leg | {"routes": [r | {"xy": place(r["xy"])} for r in leg["routes"]]} for leg in legs],

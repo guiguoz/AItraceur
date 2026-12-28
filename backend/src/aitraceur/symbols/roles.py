@@ -59,7 +59,7 @@ class SymbolSemantics:
     label_fr: str = ""
     flags: frozenset[str] = field(default_factory=frozenset)
     """Drapeaux : ouvert | saisonnier | voie_ferree | circulation | multi_niveaux |
-    directionnel | danger | courbe"""
+    directionnel | danger | courbe | route (en forêt : route large, ouverte ou non aux voitures)"""
 
     source: str = ""
     """Citation (document §…) ou 'implementation' pour les choix de ce plan."""

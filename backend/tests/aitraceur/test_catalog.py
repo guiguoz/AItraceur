@@ -252,6 +252,19 @@ def test_the_run_in_follows_a_path_when_there_is_one(yellow, yellow_catalog):
     assert finish_entry(2, leg, yellow.spec).line_share == pytest.approx(along)
 
 
+def test_the_last_control_is_a_path_junction_only_if_nothing_else_fits():
+    """« Jonction de chemins en noir ? » (traceur, 28 décembre 2026, dernier poste)."""
+    template = next(s for s in Forest(Color.NOIR).sites if s.rejected is None)
+    crossing, knoll = (replace(template, id=i, xy=xy, kind=k) for i, xy, k in (("a", (80.0, 0.0), "jonction"), ("b", (0.0, 90.0), "ponctuel")))
+
+    def pick(sites, easy):
+        return [s.id for s in catalog_module._run_in(sites, (0.0, 0.0), None, CatalogConfig(), easy)]
+
+    assert pick([crossing, knoll], {"a"}) == ["b"]
+    assert pick([crossing], {"a"}) == ["a"]
+    assert sorted(pick([crossing, knoll], ())) == ["a", "b"]
+
+
 def test_the_nearest_controls_replace_a_missing_run_in():
     sites = [replace(place(f"p{k}", "rocher", (300.0 + 40 * k, 0.0)), family="point") for k in range(6)]
     kept = catalog_module._run_in(sites, (0.0, 0.0), None, CatalogConfig())
@@ -268,6 +281,28 @@ def test_small_areas_with_several_features_are_kept_for_a_group():
     assert [{s.label_fr for s in nest} for nest in found] == [{"arbre"}, {"coin"}]
     assert all(math.dist(a.xy, b.xy) >= 15 for nest in found for a, b in combinations(nest, 2))
     assert catalog_module._nests(sites, 15.0, CatalogConfig()) == []         # pas en forêt
+
+
+def test_expert_courses_avoid_paths_and_look_for_the_finest_area():
+    """« Poste sur un chemin, bof trop facile », « zone de micro relief pas assez exploitée » (traceur, 28 décembre 2026)."""
+    world, knolls = Forest(Color.VIOLET), [(80 + 22 * i, 230 + 22 * j) for i in range(5) for j in range(4)]
+    template = next(s for s in world.sites if s.rejected is None)
+    small = [
+        replace(template, id=f"109:{k}:0", xy=xy, stand_xy=xy, kind="ponctuel", family="relief", label_fr="petite butte", obviousness=4, line_classes=())
+        for k, xy in enumerate(knolls)
+    ]
+    sites = [*(s for s in world.sites if s.family not in ("relief", "roche")), *small]
+    found = build_catalog(
+        world.ctx, world.lines, sites, world.spec, start_xy=(300, 100), finish_xy=(300, 200), max_course_m=4000, config=ALONE)
+    fine = [found.sites[i] for i in sorted(found.fine)]
+    assert len(fine) >= 5 and all(s.family == "relief" or 40 < s.xy[0] < 210 for s in fine)
+    paths = [ref.geom for ref in world.lines.lines if ref.family == "chemin" and ref.line_class == "L1"]
+    near = {i for i, s in enumerate(found.sites) if i > FINISH and any(p.distance(shapely.Point(s.xy)) <= 10 for p in paths)}
+    assert near == found.easy
+    yellow = replace(world.spec, color=Color.JAUNE)
+    plain = build_catalog(
+        world.ctx, world.lines, sites, yellow, start_xy=(300, 100), finish_xy=(300, 200), max_course_m=4000, config=ALONE)
+    assert not plain.easy and not plain.fine
 
 
 def test_a_line_that_leaves_the_map_is_not_proposed(yellow):

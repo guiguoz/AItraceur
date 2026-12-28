@@ -32,4 +32,4 @@ def test_routes_are_drawn_on_the_same_piece_of_map(tmp_path):
     assert found["km"] == 0.3 and not found["town"]
     assert found["id"] == 7                                              # les remarques suivent le circuit, pas sa place
     assert panel(raw | {"format": "sprint"}, course, legs, renders, 0)["town"]
-    assert found["was"] is None and panel(raw | {"was": {"id": 5, "legs": 16}}, course, legs, renders, 12)["was"]["id"] == 5
+    assert found["was"] == [] and panel(raw | {"was": [{"id": 5, "legs": 16}]}, course, legs, renders, 12)["was"][0]["id"] == 5

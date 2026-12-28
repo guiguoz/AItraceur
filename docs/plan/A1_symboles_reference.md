@@ -130,6 +130,9 @@ Cette annexe est la source des fichiers `backend/src/aitraceur/symbols/semantics
 | `507/L` | Less distinct small footpath | chemin | libre | V2 | L2 | jonction | 3 | — | sentier peu visible |
 | `508/A` | Narrow ride, easy running | chemin | libre | V2 | — | — | — | — | layon (emprise, symbole combiné) |
 | `508/L` | Narrow ride | chemin | libre | V2 | L2 | jonction | 3 | — | layon |
+| `508.1/L`, `508.6/L`, `508.10/L` | Narrow ride, fond jaune : easy running | chemin | libre | V1 | L2 | jonction | 3 | — | layon, course aisée |
+| `508.2/L`, `508.7/L` | Narrow ride, fond vert 30 % : slow running | chemin | libre | V3 | L2 | jonction | 3 | — | layon, course ralentie |
+| `508.3/L`, `508.8/L` | Narrow ride, fond vert 60 % : walk | chemin | libre | V4 | L2 | jonction | 3 | — | layon, marche |
 | `509/A` | Railway | ouvrage | libre | — | — | — | — | voie_ferree | emprise de voie ferrée : à confirmer |
 | `509/L` | Railway | ouvrage | libre | — | L1 | — | — | voie_ferree | voie ferrée : traversée à confirmer par le traceur |
 | `510/L` | Power line, cableway or skilift | ouvrage | libre | — | L1 | — | — | — | ligne électrique, téléphérique : aérien, sans effet au sol |

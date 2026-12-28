@@ -997,7 +997,9 @@
   "502/L": {
     "cross_penalty_s": 0.0,
     "family": "chemin",
-    "flags": [],
+    "flags": [
+      "route"
+    ],
     "label_fr": "route large",
     "line": "L1",
     "obviousness": 2,
@@ -1065,6 +1067,90 @@
     "site": "jonction",
     "source": "ISOM 2017-2",
     "speed": "V2"
+  },
+  "508.1/L": {
+    "cross_penalty_s": 0.0,
+    "family": "chemin",
+    "flags": [],
+    "label_fr": "layon, course aisée",
+    "line": "L2",
+    "obviousness": 3,
+    "passability": "libre",
+    "site": "jonction",
+    "source": "ISOM 2017-2",
+    "speed": "V1"
+  },
+  "508.10/L": {
+    "cross_penalty_s": 0.0,
+    "family": "chemin",
+    "flags": [],
+    "label_fr": "layon, course aisée",
+    "line": "L2",
+    "obviousness": 3,
+    "passability": "libre",
+    "site": "jonction",
+    "source": "ISOM 2017-2",
+    "speed": "V1"
+  },
+  "508.2/L": {
+    "cross_penalty_s": 0.0,
+    "family": "chemin",
+    "flags": [],
+    "label_fr": "layon, course ralentie",
+    "line": "L2",
+    "obviousness": 3,
+    "passability": "libre",
+    "site": "jonction",
+    "source": "ISOM 2017-2",
+    "speed": "V3"
+  },
+  "508.3/L": {
+    "cross_penalty_s": 0.0,
+    "family": "chemin",
+    "flags": [],
+    "label_fr": "layon, marche",
+    "line": "L2",
+    "obviousness": 3,
+    "passability": "libre",
+    "site": "jonction",
+    "source": "ISOM 2017-2",
+    "speed": "V4"
+  },
+  "508.6/L": {
+    "cross_penalty_s": 0.0,
+    "family": "chemin",
+    "flags": [],
+    "label_fr": "layon, course aisée",
+    "line": "L2",
+    "obviousness": 3,
+    "passability": "libre",
+    "site": "jonction",
+    "source": "ISOM 2017-2",
+    "speed": "V1"
+  },
+  "508.7/L": {
+    "cross_penalty_s": 0.0,
+    "family": "chemin",
+    "flags": [],
+    "label_fr": "layon, course ralentie",
+    "line": "L2",
+    "obviousness": 3,
+    "passability": "libre",
+    "site": "jonction",
+    "source": "ISOM 2017-2",
+    "speed": "V3"
+  },
+  "508.8/L": {
+    "cross_penalty_s": 0.0,
+    "family": "chemin",
+    "flags": [],
+    "label_fr": "layon, marche",
+    "line": "L2",
+    "obviousness": 3,
+    "passability": "libre",
+    "site": "jonction",
+    "source": "ISOM 2017-2",
+    "speed": "V4"
   },
   "508/A": {
     "cross_penalty_s": 0.0,

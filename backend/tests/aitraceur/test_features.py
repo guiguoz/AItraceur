@@ -59,6 +59,15 @@ def test_two_paths_and_one_turn(cross):
     assert best.approach_bearing_deg == pytest.approx(180, abs=6)
 
 
+def test_running_along_a_wide_road_is_measured(cross):
+    """Forêt de Caen, jaune : « 6-7 la route, non ». Suivre une route compte, la traverser non."""
+    road = context_of(add_object(croix(), 502000, "L", "Route large", [[0, 60], [400, 60]]), FOREST_MAP)
+    along, across = leg(road, (60, 60), (340, 60)).routes[0], leg(road, (200, 20), (200, 100)).routes[0]
+    assert along.road_m == pytest.approx(280, rel=0.1)
+    assert across.road_m <= 15
+    assert leg(cross, (100, 200), (300, 100)).routes[0].road_m == 0      # un chemin n'est pas une route
+
+
 def test_attack_point_then_offline(cross):
     """Un point à 30 m du chemin : on y va par le carrefour, puis on quitte le chemin."""
     facts = leg(cross, (100, 200), (330, 320))

@@ -135,6 +135,12 @@ export const downloadRelief = (mapId) => _post(`/api/v2/maps/${mapId}/relief/dow
 export const inspectLeg = (mapId, [a, b], { format, category }) =>
   _post(`/api/v2/maps/${mapId}/leg`, { a: { lnglat: a }, b: { lnglat: b }, format, category });
 
+/** Itinéraires entre deux postes d'un circuit. L'emplacement prime sur les coordonnées : il dit de quel côté du mur on est. */
+export const legWays = (mapId, a, b, format) => {
+  const end = ({ site_id, lnglat }) => (/^(depart|arrivee|point-\d+)$/.test(site_id) ? { lnglat } : { site_id });
+  return _post(`/api/v2/maps/${mapId}/leg`, { a: end(a), b: end(b), format });
+};
+
 // ---------------------------------------------------------------------------
 // Nouveau générateur de circuits (étape 6.8)
 // ---------------------------------------------------------------------------

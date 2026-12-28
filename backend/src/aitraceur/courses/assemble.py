@@ -11,6 +11,7 @@ import numpy as np
 
 from aitraceur.courses.constraints import (
     AFTER_LONG_SHARE,
+    FINE_WANTED,
     LONG_BEFORE_SHORT_M,
     MAX_SHORT_LEGS,
     Rulebook,
@@ -37,6 +38,7 @@ class AssembleConfig:
     open_cost: float = 1.0           # note retirée par part manquante de postes sans ligne d'arrêt (violet)
     drawing_cost: float = 0.02       # note retirée par défaut du tracé (`Rulebook.n_flaws`)
     asset_gain: float = 0.06         # note ajoutée par atout (`Rulebook.n_assets`)
+    fine_gain: float = 0.03          # et par poste dans la zone la plus riche en petit relief, trois au plus
     asset_pull: float = 0.3          # intérêt ajouté à une jambe qui en apporte un, pour qu'elle soit essayée
     max_candidates: int = 400
 
@@ -64,6 +66,7 @@ class _State:
     n_short: int                     # jambes très courtes
     n_long: int                      # longues jambes à vrai choix
     has_group: bool                  # a déjà son petit amas de postes
+    n_fine: int                      # postes dans la zone la plus riche en petit relief
     cells: frozenset[int]
 
 
@@ -82,6 +85,7 @@ class _Exits:
         self.strategic = np.array([book.is_strategic(leg) for leg in legs], bool)
         last = [book.catalog.to_finish[leg.b] if leg.b in book.homes else None for leg in legs]
         self.home_cost = np.array([math.nan if leg is None else cost(leg) for leg in last], float)
+        self.fine = np.isin(self.to, list(book.catalog.fine))
         self.exit_deg = np.array([leg.exit_bearing_deg for leg in legs], float)
         self.sector = (self.exit_deg / 360 * n_sectors).astype(int) % n_sectors
 
@@ -92,7 +96,8 @@ class Assembler:
         self.cost = book.target.cost
         leaving = defaultdict(list)
         for (a, _), leg in self.catalog.legs.items():
-            leaving[a].append(leg)
+            if not book.follows_road(leg) and leg.b not in book.easy - book.homes:
+                leaving[a].append(leg)
         self.exits = {a: _Exits(legs, self.cost, book, config.sectors) for a, legs in leaving.items()}
         # Aucune jambe ne coûte moins, par mètre à vol d'oiseau : de quoi borner ce qui reste à courir.
         every = [*self.catalog.legs.values(), *self.catalog.to_finish.values()]
@@ -121,7 +126,7 @@ class Assembler:
         n = len(self.catalog.sites)
         blocked = self.book.too_close[START].copy()
         blocked[[START, FINISH, *self.avoided]] = True
-        beam = [_State((START,), (), 0.0, blocked, np.zeros(n, int), 0, 0, 0, 0, 0, 0, False, frozenset())]
+        beam = [_State((START,), (), 0.0, blocked, np.zeros(n, int), 0, 0, 0, 0, 0, 0, False, 0, frozenset())]
         found: dict[frozenset[int], tuple[float, tuple[int, ...]]] = {}
         limit = self.book.brief.n_controls[1] if self.book.brief.n_controls else n
         while beam and len(beam[0].stops) <= limit:
@@ -144,6 +149,7 @@ class Assembler:
             note -= self.config.long_leg_cost * extra
         note -= self.config.open_cost * self._late(state) + self.config.drawing_cost * state.n_flaws
         note += self.config.asset_gain * (min(state.n_long, self.n_long_wanted) + state.has_group)
+        note += self.config.fine_gain * min(state.n_fine, FINE_WANTED)
         if used:
             note -= self.config.reuse_cost * sum(used[i] > 0 for i in state.stops[1:]) / (len(state.stops) - 1)
         return note
@@ -194,6 +200,8 @@ class Assembler:
             value = value + config.asset_pull * exits.strategic[rank]
         if book.max_group and not state.has_group:
             value = value + config.asset_pull * self.groups[last, exits.to[rank]]
+        if state.n_fine < FINE_WANTED:
+            value = value + config.asset_pull * exits.fine[rank]
         if config.temperature > 0:                         # tirage de Gumbel : proba ∝ exp(valeur ÷ T)
             value = value / config.temperature + rng.gumbel(size=len(value))
         chosen, per_sector = [], Counter()
@@ -215,6 +223,8 @@ class Assembler:
 
     def _add(self, state: _State, leg: LegEntry, cost: float, due: int | None) -> _State | None:
         book, b = self.book, leg.b
+        if state.stops[-1] in book.easy:                       # bon pour finir, pas au milieu du circuit
+            return None
         if state.legs and (book.comes_back(state.legs[-1], leg) or book.passes_by(state.legs, leg)):
             return None
         changes = state.n_changes + leg.n_midleg_line_changes
@@ -248,7 +258,7 @@ class Assembler:
         return _State(
             (*state.stops, b), (*state.legs, leg), state.cost + cost, blocked, near,
             state.n_required + (b == due), changes, crossed, flaws, state.n_short + book.is_short(leg),
-            state.n_long + book.is_strategic(leg), state.has_group or grouped,
+            state.n_long + book.is_strategic(leg), state.has_group or grouped, state.n_fine + (b in book.catalog.fine),
             state.cells | {int(book.cell[b])},
         )
 
@@ -258,7 +268,7 @@ class Assembler:
         book, n = self.book, len(state.stops) - 1
         if last is None or state.stops[-1] not in book.homes or state.n_required < len(book.required):
             return None
-        if book.folds_back(*state.stops[-2:], FINISH) or book.comes_back(state.legs[-1], last) or book.passes_by(state.legs, last):
+        if book.folds_back(*state.stops[-2:], FINISH) or book.comes_back(state.legs[-1], last) or book.passes_by(state.legs, last) or book.follows_road(last):
             return None
         total = state.cost + self.cost(last)
         if not book.target.low <= total <= book.target.high:

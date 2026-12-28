@@ -309,6 +309,34 @@ def test_a_complex_leg_may_use_another_control():
     assert under.passes_by([under.leg(*k) for k in done], under.leg(4, 5))     # un poste sous le trait reste refusé
 
 
+def test_a_leg_does_not_follow_a_road():
+    """« 6-7 la route, non » (traceur, 28 décembre 2026)."""
+    points = [(0, 0), (900, 900), (400, 0), (400, 500), (800, 500)]
+    book = black(points, changes={(2, 3): {"road_m": 245.0}, (3, 4): {"road_m": 90.0}})
+    assert book.follows_road(book.leg(2, 3)) and not book.follows_road(book.leg(3, 4))      # 90 m sur 400
+    assert black(points).n_unwanted([0, 2, 3, 4, 1]) == book.n_unwanted([0, 2, 3, 4, 1]) - 1
+    assert not book.relaxed().follows_road(book.leg(2, 3))
+    assert book.reasons_fr([0, 2, 3, 4, 1], 1)[0] == "suit une route sur 245 m"
+    kept = Rulebook(book.catalog, CourseBrief(Color.NOIR, Format.MD, distance_km=(6.0, 8.0), required_ids=("p3",)))
+    assert not kept.follows_road(kept.leg(2, 3))
+    town = catalog(points, color=Color.ORANGE, fmt=Format.SPRINT, changes={(2, 3): {"road_m": 245.0}})
+    town = Rulebook(town, CourseBrief(Color.ORANGE, Format.SPRINT))
+    assert not town.follows_road(town.leg(2, 3))
+
+
+def test_an_easy_control_only_ends_the_course():
+    """« Poste 17 sur un chemin, en violet bof » (traceur, 28 décembre 2026)."""
+    points = [(0, 0), (900, 900), (400, 0), (400, 500), (800, 820)]
+    cat = replace(black(points).catalog, easy=frozenset({3, 4}), fine=frozenset({2, 3}))
+    ask = CourseBrief(Color.NOIR, Format.MD, distance_km=(6.0, 8.0))
+    book, plain = Rulebook(cat, ask), black(points)
+    stops = [START, 2, 3, 4, FINISH]
+    assert book.n_unwanted(stops) == plain.n_unwanted(stops) + 1               # le 3 seulement : le 4 mène à l'arrivée
+    assert book.relaxed().easy == frozenset()
+    assert Rulebook(cat, replace(ask, required_ids=("p3",))).easy == {4}
+    assert book.n_assets(stops) == plain.n_assets(stops) + 2                   # deux postes dans la zone la plus riche
+
+
 def test_in_town_only_the_control_before_counts():
     points = [(0, 0), (900, 900), (400, 0), (400, 300), (700, 300), (410, 150)]
     book = Rulebook(catalog(points, color=Color.ORANGE, fmt=Format.SPRINT), CourseBrief(Color.ORANGE, Format.SPRINT))

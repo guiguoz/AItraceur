@@ -76,6 +76,14 @@ SHORT_LEG_M = 150.0
 MAX_SHORT_LEGS = 2                   # « Ok pour des postes proches pour déboussoler le coureur, mais pas autant »
 LONG_BEFORE_SHORT_M = 300.0          # une jambe courte sert à casser le rythme d'une jambe plus longue (implementation)
 SAME_WAY_M = 20.0                    # arriver et repartir à moins de cela, à `GATE_M` du poste : même chemin (implementation)
+ALONG_ROAD_M = 50.0
+ALONG_ROAD_SHARE = 0.25
+"""En forêt, on traverse une route mais on ne la suit pas : « 6-7 la route, non » (traceur, 28 décembre 2026, 245 m sur 508
+le long d'une route). « a fast route choice should not only be a road choice » (IOF, Guidelines for Forest Course Planning,
+juin 2020, p. 12). Une longue jambe
+garde donc le droit d'offrir un itinéraire qui prend un peu la route. La carte ne dit pas si des voitures y passent.
+Les deux seuils, à dépasser ensemble, sont source="implementation"."""
+FINE_WANTED = 3                      # postes cherchés dans la zone la plus riche en petit relief (implementation)
 PASS_BY_M = 60.0
 PASS_BY_TOWN_M = 20.0
 """Ne pas repasser près d'un poste du circuit : « on a donc l'impression de faire un aller et retour » (traceur, 24 décembre
@@ -216,6 +224,19 @@ class Rulebook:
         )
 
     @cached_property
+    def easy(self) -> frozenset[int]:
+        """En violet et en noir, postes trop faciles, au bord d'un chemin : seulement comme dernier poste."""
+        return self.catalog.easy - set(self.required) if self.picky else frozenset()
+
+    def n_fine(self, controls: Sequence[int]) -> int:
+        """Postes dans la zone la plus riche en petit relief ; au-delà de `FINE_WANTED`, un de plus n'apporte rien."""
+        return min(FINE_WANTED, len(self.catalog.fine.intersection(controls)))
+
+    def follows_road(self, leg: LegEntry) -> bool:
+        """En forêt, la jambe se court le long d'une route. Permis pour aller à un poste imposé ou en repartir."""
+        return self.picky and self._forest and leg.road_m > max(ALONG_ROAD_M, ALONG_ROAD_SHARE * leg.route_m) and not {leg.a, leg.b} & set(self.required)
+
+    @cached_property
     def _near_routes(self) -> dict[tuple[int, int], frozenset[int]]:
         """Postes près desquels passe l'itinéraire de chaque jambe."""
         return self._near([leg.route_xy for leg in self._all_legs])
@@ -274,7 +295,10 @@ class Rulebook:
             f"passe près du poste {k}, {'déjà pris' if k < place else 'à prendre plus tard'} : un repère pour construire l'itinéraire"
             for k in self.landmarks(stops, place)
         )
-        return told + self.leg(stops[place], stops[place + 1]).reasons_fr
+        leg = self.leg(stops[place], stops[place + 1])
+        if self._forest and leg.road_m > ALONG_ROAD_M:
+            told = (f"suit une route sur {leg.road_m:.0f} m", *told)
+        return told + leg.reasons_fr
 
     @cached_property
     def limits_short_legs(self) -> bool:
@@ -334,11 +358,11 @@ class Rulebook:
         return places, not places or allowed
 
     def n_assets(self, stops: Sequence[int]) -> int:
-        """Ce que l'application cherche à offrir quand la carte s'y prête : les longues jambes à vrai choix en
-        forêt, le petit amas d'un sprint."""
+        """Ce que l'application cherche à offrir quand la carte s'y prête : les longues jambes à vrai choix et
+        les postes de la zone la plus riche en forêt, le petit amas d'un sprint."""
         places, allowed = self.crowd(stops[1:-1])
         long = sum(self.is_strategic(self.leg(a, b)) for a, b in pairwise(stops[:-1]))
-        return min(long, self.long_legs.wanted if self.long_legs else 0) + bool(places and allowed)
+        return min(long, self.long_legs.wanted if self.long_legs else 0) + bool(places and allowed) + self.n_fine(stops[1:-1])
 
     def n_unwanted(self, stops: Sequence[int]) -> int:
         """Combien de choses l'application évite de proposer dans ce circuit, dont toutes les jambes existent."""
@@ -350,6 +374,8 @@ class Rulebook:
             + sum(two and one.straight_m < LONG_BEFORE_SHORT_M for one, two in zip(legs, short[1:], strict=False))
             + (stops[-2] not in self.homes)
             + self.misplaced_long(legs[:-1])
+            + sum(map(self.follows_road, legs))
+            + len(self.easy.intersection(stops[1:-2]))
             + sum(self.passes_by(legs[:k], leg) for k, leg in enumerate(legs))
         )
 

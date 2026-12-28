@@ -233,6 +233,9 @@ GA génère circuit
   catalogue prend une à deux minutes et occupe tous les cœurs sauf un ; l'assemblage, quelques secondes.
 - Interface : `CoursePanel.jsx`, `CourseOverlay.jsx`, `LegCard.jsx`, `services/courses.js`, derrière le commutateur
   « Générateur actuel » / « Nouveau, à l'essai ». Le moteur v1 reste celui par défaut jusqu'à la porte K7.
+- Ce que l'application évite de proposer (`Rulebook.n_unwanted`) vient des critiques du traceur ; elle ne le reproche pas à un
+  circuit dessiné par le traceur. Tableau des remarques : `docs/plan/comptes-rendus/P6.md`.
+- En ville seulement, une jambe choisie montre ses itinéraires avec leur distance (`townWays`) ; pas de temps, rien en forêt.
 - Choix du traceur : `{DATA_DIR}/prefs/events.jsonl` (`learn/prefs.py`), ajout seul, sur ce poste.
 - Mesures : `python -m src.aitraceur.evalbench.run v2` ; comparaison à l'aveugle : `tools/blind_page.py` ;
   critique jambe par jambe : `tools/review_page.py`.

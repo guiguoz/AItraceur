@@ -8,7 +8,8 @@ const PANE = 'coursePane'
 const PURPLE = '#9b2cae'         // couleur des circuits, comme dans l'éditeur
 const latLng = ([lng, lat]) => [lat, lng]
 
-/** `shown` : { course, legIndex, options } ; `options` : jambes proposées au départ du dernier poste. */
+/** `shown` : { course, legIndex, options, ways } ; `options` : jambes proposées au départ du dernier poste ;
+ * `ways` : en ville, les itinéraires de la jambe choisie, avec leur distance. */
 export default function CourseOverlay({ shown }) {
   const map = useMap()
 
@@ -21,7 +22,7 @@ export default function CourseOverlay({ shown }) {
     }
     const common = { pane: PANE, interactive: false }
     const group = L.layerGroup().addTo(map)
-    const { course, legIndex, options } = shown
+    const { course, legIndex, options, ways } = shown
     const path = (leg, style) => leg.route && L.polyline(leg.route.map(latLng), { ...common, ...style }).addTo(group)
 
     course.legs.forEach((leg, i) => {
@@ -38,6 +39,13 @@ export default function CourseOverlay({ shown }) {
     } else if (legIndex != null && course.legs[legIndex]) {
       path(course.legs[legIndex], { color: '#fff', weight: 9, opacity: 0.9 })
       path(course.legs[legIndex], { color: '#2563eb', weight: 5, opacity: 1 })
+    }
+    if (ways) {
+      for (const { coords } of ways) L.polyline(coords.map(latLng), { ...common, color: '#fff', weight: 9, opacity: 0.9 }).addTo(group)
+      for (const { coords, color } of [...ways].reverse()) {     // le plus court par-dessus
+        L.polyline(coords.map(latLng), { ...common, color, weight: 5 }).addTo(group)
+      }
+      for (const { at, text, color } of ways) L.marker(latLng(at), { ...common, icon: distance(text, color) }).addTo(group)
     }
     const last = course.controls.length - 1
     course.controls.forEach(({ lnglat }, i) => {
@@ -62,6 +70,11 @@ const TRIANGLE = L.divIcon({
 const number = (n) => L.divIcon({
   className: '', iconSize: [24, 18], iconAnchor: [-9, 20],
   html: `<div style="color:${PURPLE};font:bold 15px/18px sans-serif;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff">${n}</div>`,
+})
+
+const distance = (text, color) => L.divIcon({
+  className: '', iconSize: [56, 20], iconAnchor: [28, 10],
+  html: `<div style="width:56px;border-radius:10px;background:${color};color:#fff;font:bold 12px/20px sans-serif;text-align:center;box-shadow:0 0 0 2px #fff">${text}</div>`,
 })
 
 const badge = (n, color) => L.divIcon({

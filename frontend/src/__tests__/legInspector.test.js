@@ -2,8 +2,8 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LegReport } from '../components/v2/LegInspector'
-import { inspectLeg, prepareLegs } from '../services/apiV2'
-import { approachTexts, choiceText, pointAlong, routeFacts, timeText } from '../services/legs'
+import { inspectLeg, legWays, prepareLegs } from '../services/apiV2'
+import { approachTexts, choiceText, pointAlong, routeFacts, timeText, townWays } from '../services/legs'
 import { defaultFormat, paceCategory, paceWarning } from '../services/levels'
 
 const route = (time_s, gap, kind = 'L1') => ({
@@ -128,5 +128,30 @@ describe('appels au serveur', () => {
     answers(LEG)
     await inspectLeg('m', [[1, 2], [3, 4]], { format: 'md', category: 'D16', autre: 1 })
     expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ a: { lnglat: [1, 2] }, b: { lnglat: [3, 4] }, format: 'md', category: 'D16' })
+  })
+})
+
+describe('itinéraires d’une jambe en ville', () => {
+  const way = (length_m, coords) => ({ length_m, time_s: 60, segments: [{ kind: 'L1', coords }] })
+
+  it('trois au plus, du plus court au plus long, avec leur distance et sans temps', () => {
+    const routes = [
+      way(212.4, [[0, 0], [0, 0.001], [0.002, 0.001], [0.002, 0]]), way(180.2, [[0, 0], [0.002, 0]]),
+      way(300, [[0, 0], [0, -0.002], [0.002, -0.002], [0.002, 0]]), way(400, [[0, 0], [0.002, 0]]),
+    ]
+    const ways = townWays({ routes })
+    expect(ways.map((w) => w.text)).toEqual(['180 m', '212 m', '300 m'])
+    expect(new Set(ways.map((w) => w.color)).size).toBe(3)
+    expect(ways[1].at[1]).toBeCloseTo(0.001)          // sur la partie que les autres ne suivent pas
+    expect(townWays({ routes: [routes[1]] })[0].at).toEqual([0.001, 0])
+    expect(townWays({ routes: [] })).toEqual([])
+  })
+
+  it('demande la jambe par ses emplacements quand il y en a', async () => {
+    const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => LEG })
+    vi.stubGlobal('fetch', fetch)
+    await legWays('carte', { site_id: 'depart', lnglat: [1, 48] }, { site_id: 'mur:3', lnglat: [2, 48] }, 'sprint')
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ a: { lnglat: [1, 48] }, b: { site_id: 'mur:3' }, format: 'sprint' })
+    vi.unstubAllGlobals()
   })
 })

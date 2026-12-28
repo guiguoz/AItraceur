@@ -225,12 +225,15 @@ def test_the_line_never_folds_back_on_itself():
 
 @pytest.mark.parametrize("seed", range(3))
 def test_proposals_have_nothing_unwanted(seed):
-    """Beaucoup de postes proches, tous plus intéressants : deux jambes courtes au plus, et la fin le long d'une ligne."""
+    """Beaucoup de postes proches, tous plus intéressants, et des jambes le long d'une route : deux jambes courtes au plus, et la fin le long d'une ligne."""
     rng = np.random.default_rng(seed)
     cat = scattered(40, seed, side=1300)
     legs = {k: replace(leg, interest=0.95 if leg.straight_m < 150 else 0.4) for k, leg in cat.legs.items()}
+    legs = {k: replace(leg, interest=1.0, road_m=200.0) if rng.uniform() < 0.1 else leg for k, leg in legs.items()}
     ends = {a: replace(leg, line_share=float(rng.uniform() < 0.4)) for a, leg in cat.to_finish.items()}
     cat = replace(cat, spec=level_spec(Color.NOIR, Format.MD), legs=legs, to_finish=ends)
+    corner = frozenset(i for i, s in enumerate(cat.sites) if i > FINISH and max(s.xy) < 450)
+    cat = replace(cat, easy=frozenset(rng.choice(range(2, 42), 6, replace=False).tolist()), fine=corner)
     ask = CourseBrief(Color.NOIR, Format.MD, distance_km=(4.0, 5.0), seed=seed)
     book = Rulebook(cat, ask)
     result = propose(book, improve=lambda course: polish(course, book))
@@ -239,6 +242,8 @@ def test_proposals_have_nothing_unwanted(seed):
         assert book.n_unwanted(course.stops) == 0
         assert sum(leg.straight_m < 150 for leg in course.legs[:-1]) <= 2
         assert course.controls[-1] in book.homes
+        assert not book.easy.intersection(course.controls[:-1])
+    assert max(book.n_fine(course.controls) for course in result.courses) >= min(2, len(corner - cat.easy))
 
 
 def test_a_small_map_still_gives_a_course_and_says_why():

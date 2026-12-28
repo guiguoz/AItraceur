@@ -620,9 +620,11 @@ class Rulebook:
         if None not in legs:
             total = sum(map(self.target.cost, legs))
             if not self.target.low <= total <= self.target.high:
-                show = self.target.show
+                show, climbs = self.target.show, self.target.kind == "effort" and any(leg.climb_m for leg in legs)
                 refuse(
-                    LENGTH, f"Le circuit fait {show(total)} : il faut {show(self.target.low)} à {show(self.target.high)}.",
+                    LENGTH,
+                    f"Le circuit fait {show(total)}{', montées comprises (100 m de montée comptent comme 1 km)' if climbs else ''} : "
+                    f"il faut {show(self.target.low)} à {show(self.target.high)}.",
                     self.target.source_fr,
                 )
             time_s = sum(leg.time_s for leg in legs)

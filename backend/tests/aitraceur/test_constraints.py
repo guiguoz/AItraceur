@@ -106,6 +106,14 @@ def test_length_and_number_of_controls():
     assert "Guide des circuits de couleur" in found[c.LENGTH].source_fr
 
 
+def test_the_length_message_says_when_climbs_are_counted():
+    """Caen jaune, 28 décembre 2026 : 2,8 km sous le trait, annoncés « 3,5 km » sans dire que la montée comptait."""
+    cat = catalog(SQUARE, changes={(2, 3): {"climb_m": 20.0}})
+    found = {v.rule: v for v in Rulebook(cat, CourseBrief(Color.JAUNE, Format.MD)).violations([START, 2, 3, 4, FINISH])}
+    text = "Le circuit fait 1,8 km, montées comprises (100 m de montée comptent comme 1 km) : il faut 2,0 km à 4,0 km."
+    assert found[c.LENGTH].detail_fr == text
+
+
 def test_the_guide_distance_is_the_announced_one():
     """Un détour allonge la course, pas la longueur annoncée ; une montée compte dix fois."""
     detour = {(0, 2): [(0, -400), (400, -400)]}

@@ -306,6 +306,27 @@ def test_expert_courses_avoid_paths_and_look_for_the_finest_area():
     assert not plain.easy and not plain.fine
 
 
+def test_expert_courses_always_have_landforms_to_choose_from():
+    """Rentrants, collines et pieds de falaise sont rares : noyés parmi les buissons, ils ne sortaient presque jamais."""
+    world = Forest(Color.VIOLET)
+    template = next(s for s in world.sites if s.rejected is None)
+
+    def site(k, xy, kind, label):
+        return replace(template, id=f"{kind}:{k}:0", xy=xy, stand_xy=xy, kind=kind, family="relief", label_fr=label, obviousness=4, line_classes=())
+
+    bushes = [site(k, (60.0 + 12 * (k % 30), 220.0 + 12 * (k // 30)), "ponctuel", "buisson") for k in range(300)]
+    forms = [site(k, (70.0 + 25 * k, 305.0), "rentrant", "rentrant") for k in range(8)]
+    config = replace(ALONE, max_sites=20, fine_sites=0, landform_sites=5)
+
+    def n_forms(config):
+        found = build_catalog(
+            world.ctx, world.lines, [*bushes, *forms], world.spec, start_xy=(300, 100), finish_xy=(300, 200), max_course_m=4000,
+            config=config)
+        return sum(s.is_landform for s in found.sites)
+
+    assert n_forms(replace(config, landform_sites=0)) < 5 <= n_forms(config)
+
+
 def test_a_line_that_leaves_the_map_is_not_proposed(yellow):
     """Une carte en U : le trait d'une branche à l'autre passe dans le blanc."""
     whole = yellow.lines.mapped

@@ -13,11 +13,11 @@ from typing import Literal
 
 import numpy as np
 import shapely
-from shapely.geometry import LineString
+from shapely.geometry import LineString, Polygon
 
 from aitraceur.relief.dtm import Dtm
 from aitraceur.routes.timefield import resample
-from aitraceur.sites.shapes import merge_lines
+from aitraceur.sites.shapes import max_dim_m, merge_lines
 
 XY = tuple[float, float]
 Tick = tuple[float, float, float]
@@ -38,6 +38,11 @@ class LandformConfig:
     min_rise_m: float = 0.3
     family_reach_m: float = 60.0    # deux virages semblables plus proches que cela, sur deux courbes, font une seule forme
     family_angle_deg: float = 45.0
+    max_top_m: float = 60.0         # plus large, on ne sait plus où chercher la balise dans la courbe fermée
+    min_top_share: float = 0.75     # part de son enveloppe convexe : une courbe en méandres n'a pas de sommet évident
+    marked_turn_deg: float = 45.0   # un tiret à la pointe dit que le cartographe voit la forme : un virage plus doux suffit
+    marked_reach_m: float = 10.0    # du tiret à la pointe
+    marked_angle_deg: float = 45.0  # entre le tiret, vers l'aval, et l'axe du rentrant
 
 
 FOREST = LandformConfig()
@@ -65,6 +70,49 @@ def landforms(
         for xy, toward, turn, side in _tips(line, config):
             found.append((k, Landform("éperon" if side == drop else "rentrant", xy, toward, turn)))
     return [replace(form, n_contours=_n_alike(form, k, found, config)) for k, form in found]
+
+
+def marked_reentrants(
+    contours: Iterable[np.ndarray], ticks: Sequence[Tick], config: LandformConfig = FOREST,
+) -> list[tuple[Landform, int]]:
+    """Rentrants dont la pointe porte un tiret de pente, et le numéro de ce tiret : « ne prend que ceux avec un petit
+    trait qui indique le sens de descente » (traceur, 28 décembre 2026)."""
+    forms = [f for f in landforms(contours, ticks, None, replace(config, min_turn_deg=config.marked_turn_deg))
+             if f.kind == "rentrant"]
+    marked = []
+    for t, (x, y, down) in enumerate(ticks):
+        near = [
+            (math.dist(f.xy, (x, y)), k) for k, f in enumerate(forms)
+            if abs((down - f.points_deg) % 360 - 180) <= config.marked_angle_deg
+        ]
+        gap, k = min(near, default=(math.inf, -1))
+        if gap <= config.marked_reach_m:
+            marked.append((forms[k], t))
+    once = {form: t for form, t in reversed(marked)}            # deux tirets pour une pointe : le premier
+    return sorted(once.items(), key=lambda found: found[1])
+
+
+def closed_forms(
+    contours: Iterable[np.ndarray], ticks: Sequence[Tick], config: LandformConfig = FOREST,
+) -> list[tuple[Literal["colline", "dépression"], XY]]:
+    """Sommets et fonds : petites courbes fermées qui n'en contiennent pas d'autre. Un tiret vers le dedans dit que c'est
+    une dépression ; sans lui, c'est une colline."""
+    lines = [line for line in merge_lines([LineString(c) for c in contours]) if line.is_ring]
+    if not lines:
+        return []
+    areas = [Polygon(line) for line in lines]
+    around = shapely.STRtree(areas).query(shapely.points([line.coords[0] for line in lines]), predicate="within")
+    outer = {int(big) for small, big in around.T if small != big}
+    found = []
+    for k, (line, area, drop) in enumerate(zip(lines, areas, _downhill(lines, ticks, None, config), strict=True)):
+        if k in outer or not area.is_valid or max_dim_m(area) > config.max_top_m:
+            continue
+        if area.area < config.min_top_share * area.convex_hull.area:
+            continue
+        middle = area.centroid
+        inside = 1 if shapely.is_ccw(line) else -1
+        found.append(("dépression" if drop == inside else "colline", (middle.x, middle.y)))
+    return found
 
 
 def _downhill(lines: Sequence[LineString], ticks: Sequence[Tick], dtm: Dtm | None, config: LandformConfig) -> list[int]:

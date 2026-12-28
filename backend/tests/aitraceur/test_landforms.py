@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from aitraceur.relief.dtm import Dtm
-from aitraceur.relief.landforms import landforms
+from aitraceur.relief.landforms import closed_forms, landforms, marked_reentrants
 from aitraceur.terrain.grid import Grid
 
 LAMBERT = 2154
@@ -74,3 +74,46 @@ def test_closed_contours():
     assert [f.kind for f in landforms([lens(100)])] == ["éperon", "éperon"]
     assert {f.kind for f in landforms([lens(100)], [(0.0, 99.0, 180.0)])} == {"rentrant"}     # une dépression
     assert landforms([lens(50)]) == []
+
+
+# --- Formes retenues comme postes ---
+
+def test_only_a_reentrant_with_its_slope_tick_is_kept():
+    """« Ne prend que ceux avec un petit trait qui indique le sens de descente » (traceur, 28 décembre 2026)."""
+    marked, bare = bend(), bend(x=400.0)
+    [(form, tick)] = marked_reentrants([marked, bare], [(0.0, -1.0, 180.0)])
+    assert math.dist(form.xy, (0, 0)) < 3 and tick == 0
+    assert marked_reentrants([marked], [(-40.0, -57.0, 125.0)]) == []         # tiret loin de la pointe
+    assert marked_reentrants([marked], [(0.0, 1.0, 0.0)]) == []               # tiret vers le dehors : un éperon
+    assert len(marked_reentrants([marked], [(0.0, -1.0, 180.0), (1.0, -1.5, 180.0)])) == 1
+
+
+def test_the_tick_makes_up_for_a_softer_turn():
+    soft = bend(half_deg=65)
+    assert landforms([soft], [(0.0, -1.0, 180.0)]) == []
+    assert len(marked_reentrants([soft], [(0.0, -1.0, 180.0)])) == 1
+
+
+def ring(x, y, r):
+    a = np.linspace(0, 2 * math.pi, 41)
+    points = np.column_stack([x + r * np.cos(a), y + r * np.sin(a)])
+    points[-1] = points[0]
+    return points
+
+
+@pytest.mark.parametrize("turn", [1, -1])
+def test_small_closed_contours_are_hills_or_depressions(turn):
+    hill, hollow = ring(0, 0, 20)[::turn], ring(200, 0, 20)[::turn]
+    found = closed_forms([hill, hollow], [(181.0, 0.0, 90.0)])                # tiret vers le dedans
+    assert [kind for kind, _ in found] == ["colline", "dépression"]
+    assert math.dist(found[0][1], (0, 0)) < 1 and math.dist(found[1][1], (200, 0)) < 1
+
+
+def test_only_the_top_contour_of_a_hill_counts():
+    assert [xy for _, xy in closed_forms([ring(0, 0, 50), ring(10, 0, 15)], [])] == [pytest.approx((10, 0), abs=0.5)]
+    assert closed_forms([ring(0, 0, 50)], []) == []                           # 100 m de large : où est la balise ?
+
+
+def test_a_winding_closed_contour_is_no_hill():
+    snake = np.array([(0, 0), (50, 0), (50, 50), (35, 50), (35, 15), (15, 15), (15, 50), (0, 50), (0, 0)], float)
+    assert closed_forms([snake], []) == []

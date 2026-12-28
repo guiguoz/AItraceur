@@ -186,6 +186,16 @@ def test_blue_site_too_far_from_any_line():
     assert _rules(world, (345, 340), (BLEU, JAUNE), LD) == ["site_max_dist_to_line_m", None]
 
 
+def test_a_reentrant_suits_violet_and_black_only():
+    pkg = add_object(bois(), 101000, "L", "Courbe de niveau", [[310, 310], [350, 370], [390, 310]])
+    add_object(pkg, 101001, "P", "Tiret de pente", [350, 368])["objects"][-1]["a"] = 180.0
+    sites, lines = _world(pkg)
+    [site] = [s for s in sites if s.kind == "rentrant"]
+    verdicts = [site_verdict(site, level_spec(c, MD), lines) for c in (JAUNE, ORANGE, VIOLET, NOIR)]
+    assert [v.allowed for v in verdicts] == [False, False, True, True]
+    assert verdicts[1].detail_fr == "rentrant : trop fin à lire en orange (choix du plan)"
+
+
 def test_small_object_beside_a_line_suits_green_and_blue():
     """Réponse du traceur du 23 décembre 2026 : admis à 5 m du chemin au plus."""
     pkg = bois()

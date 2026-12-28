@@ -140,6 +140,7 @@ celles de la phase 5.
 | `site_max_obviousness` | 2 | 3 | 4 | 4 | 4 | 4 | MF p. 4-6 ; TP §3.5.1 p. 9 |
 | `site_on_line` : le poste est sur une ligne | L1 obligatoire | — | — | — | — | — | MF T1 |
 | `site_max_dist_to_line_m` | 0 | 30 | — | — | — | — | MF T4 « à proximité des lignes » ; valeur : plan |
+| `site_reentrants` : poste dans un rentrant marqué d'un tiret de pente | écartés | écartés | écartés | écartés | admis | admis | plan (28 décembre 2026) |
 | `handrail_classes` : lignes utilisables | L1 + `ouvert` | L1, L2, L3 + `ouvert` | toutes | toutes | toutes | toutes | TAP p. 7-8 et p. 10 |
 | `max_offline_m` : plus long tronçon hors ligne | 0 | 100 ; 200 si tout le tronçon est en terrain `ouvert` et qu'une ligne d'arrêt le ferme | sans limite | sans limite | sans limite | sans limite | TAP p. 9 (100 m) ; MF T6-T7 (200 m) |
 | `attack_max_m` : point d'attaque au plus à | 0 (confondu) | 50 | 150 | 200 | — | — | MF T1 ; MF T4 « parfaitement visibles de celui-ci » (valeur : plan) ; MF p. 6 (valeur : plan) ; MF p. 7 (200 m) |

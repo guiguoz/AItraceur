@@ -100,6 +100,9 @@ class CatalogConfig:
     nest_radius_m: float = 35.0
     nest_gap_m: float = 200.0       # entre deux de ces zones
     fine_sites: int = 16            # postes ajoutés dans la zone la plus riche en petit relief
+    landform_sites: int = 30
+    """Rentrants, collines, dépressions et pieds de falaise ajoutés en violet et en noir : sans cela, les petits symboles,
+    trente fois plus nombreux à Sainte-Anne, prennent presque toutes les places. source="implementation"."""
     run_in_per_stratum: int = 4     # jambes qui y mènent, par direction et par longueur
     from_homes_m: float = 0.0       # distance à garder autour des maisons et de leurs jardins
     basin_pairs: int = 200          # en ville, jambes de plus à essayer d'une rive à l'autre d'un bassin
@@ -238,10 +241,11 @@ def build_catalog(
     else:
         outside, spread = set(), _spread(hard or close, [s.xy for s in fixed], config.max_sites, rng)
     in_fine = _spread(fine, [s.xy for s in fixed], config.fine_sites, rng)
+    landforms = _spread([s for s in hard if s.is_landform], [s.xy for s in fixed], config.landform_sites, rng) if expert else []
     run_in = _run_in(close, finish_xy, lines if spec.fmt is not Format.SPRINT else None, config, easy)
     bounds, radius_m = leg_window(spec, max_course_m, config)
     nests = _nests(close, bounds[0], config)
-    kept = (*fixed, *{s.id: s for s in (*spread, *in_fine, *run_in, *(s for nest in nests for s in nest))}.values())
+    kept = (*fixed, *{s.id: s for s in (*spread, *in_fine, *landforms, *run_in, *(s for nest in nests for s in nest))}.values())
     rank = {s.id: i for i, s in enumerate(kept) if i >= len(fixed)}
     inside = [tuple(sorted((rank[a.id], rank[b.id]))) for nest in nests for a, b in combinations(nest, 2)]
     inside += [

@@ -68,6 +68,10 @@ def _far_from_line(site: Site, limit_m: float, spec: LevelSpec, lines: LineIndex
     return f"à plus de {limit_m:g} m d'une ligne à suivre" if limit_m else "pas sur une ligne à suivre"
 
 
+def _in_reentrant(site: Site, rule: str, spec: LevelSpec, lines: LineIndex | None) -> str | None:
+    return f"rentrant : trop fin à lire en {spec.color.value}" if rule == "écartés" and site.kind == "rentrant" else None
+
+
 def _look_alikes(site: Site, limit: int, spec: LevelSpec, lines: LineIndex | None) -> str | None:
     if site.n_similar_objects > limit:
         return f"{site.n_similar_objects} éléments semblables tout près, au plus {limit} en {spec.color.value}"
@@ -84,6 +88,7 @@ _FOREST_RULES: tuple[tuple[str, _Check], ...] = (
     ("site_max_obviousness", _too_hard),
     ("site_on_line", _off_line),
     ("site_max_dist_to_line_m", _far_from_line),
+    ("site_reentrants", _in_reentrant),
 )
 _SPRINT_RULES: tuple[tuple[str, _Check], ...] = (
     ("site_max_obviousness", _too_hard),

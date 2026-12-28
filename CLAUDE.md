@@ -240,6 +240,9 @@ GA génère circuit
 - En ville : trous de haie illisibles fermés, papier blanc du bord retiré, deux postes au plus loin des maisons ; sans départ connu,
   deux grandes zones sans lien sont admises (`Reachability.usable`).
 - En ville seulement, une jambe choisie montre ses itinéraires avec leur distance (`townWays`) ; pas de temps, rien en forêt.
+- Postes lus sur le relief (`relief/landforms.py`, `sites/extract.py`) : rentrants dont la pointe porte un tiret de pente (violet et noir
+  seulement, `site_reentrants`), petites courbes fermées, pied des falaises et talus courts. Le paquet de carte doit porter l'angle des points
+  (`a`) et le côté des barbes (`tag_side`) : une carte ouverte avant le 28 décembre 2026 est à rouvrir.
 - Choix du traceur : `{DATA_DIR}/prefs/events.jsonl` (`learn/prefs.py`), ajout seul, sur ce poste.
 - Mesures : `python -m src.aitraceur.evalbench.run v2` ; comparaison à l'aveugle : `tools/blind_page.py` ;
   critique jambe par jambe : `tools/review_page.py`.

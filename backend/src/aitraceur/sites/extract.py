@@ -9,9 +9,10 @@ from dataclasses import dataclass, replace
 import numpy as np
 import shapely
 from scipy.spatial import cKDTree
-from shapely.geometry import Point
+from shapely.geometry import LineString, Point
 
 from aitraceur.mapmodel.package import MapObject, MapPackage
+from aitraceur.relief.landforms import closed_forms, marked_reentrants
 from aitraceur.sites.model import FOREST, SPRINT, XY, Site, SiteConfig
 from aitraceur.sites.shapes import (
     bends,
@@ -30,6 +31,10 @@ from aitraceur.terrain.reach import Reachability
 
 # Observation de terrain (étape 3.7) → motif de refus.
 _OBSERVED = {"absent": "terrain_absent", "inaccessible": "terrain_inaccessible"}
+
+# Lignes dont un coude net est un poste, en plus des bouts ; et celles qui ont un haut et un bas.
+_BENT_FAMILIES = ("relief", "roche", "eau", "vegetation")
+_STEEP_FAMILIES = ("relief", "roche")
 
 _NETWORK_NAMES = {"chemin": ("chemin", "chemins"), "eau": ("cours d'eau", "cours d'eau")}
 
@@ -52,6 +57,7 @@ class _Item:
     obj: MapObject
     sem: SymbolSemantics
     half_width_m: float
+    tag_side: int | None = None   # côté du bas, d'après les barbes : 1 à gauche du trait, -1 à droite
 
 
 def extract_sites(
@@ -98,8 +104,9 @@ def _candidates(pkg: MapPackage, reading: MapReading, config: SiteConfig, mm: fl
             continue
         sem = semantics.get(obj.sym_num)
         if sem is not None and sem.site:
-            width = pkg.symbols[obj.sym_num].line_width_mm if obj.kind == "L" else None
-            items.append(_Item(obj, sem, (width or 0.0) * mm / 2))
+            symbol = pkg.symbols[obj.sym_num]
+            width = symbol.line_width_mm if obj.kind == "L" else None
+            items.append(_Item(obj, sem, (width or 0.0) * mm / 2, symbol.tag_side))
 
     points = [i for i in items if i.obj.kind == "P"]
     areas = [i for i in items if i.obj.kind == "A"]
@@ -115,7 +122,44 @@ def _candidates(pkg: MapPackage, reading: MapReading, config: SiteConfig, mm: fl
         found += _network_sites([i for i in networks if i.sem.family == family], family, config, mm)
     found += _line_sites([i for i in lines if i.sem.site != "jonction"], areas, config, mm)
     found += _family_crossings(lines, config)
+    if config.contour_sites:
+        found += _contour_sites(pkg, semantics)
+    if config.clearing_min_m is not None:
+        found += _clearings(areas, config)
     return found
+
+
+def _contour_sites(pkg: MapPackage, semantics: Mapping[int, SymbolSemantics]) -> Iterable[_Candidate]:
+    """Rentrants marqués d'un tiret de pente, et petites courbes fermées : collines et dépressions."""
+    def drawn(kind: str, flag: str) -> list[MapObject]:
+        return [o for o in pkg.objects if o.kind == kind and o.sym_num in semantics
+                and flag in semantics[o.sym_num].flags and o.geom is not None and not o.geom.is_empty]
+
+    curves = drawn("L", "courbe")
+    lines = [np.asarray(o.geom.coords)[:, :2] for o in curves]
+    marks = [o for o in drawn("P", "tiret_de_pente") if o.bearing_deg is not None]
+    ticks = [(o.geom.x, o.geom.y, o.bearing_deg) for o in marks]
+    relief = SymbolSemantics(family="relief")
+    for form, t in marked_reentrants(lines, ticks):
+        yield _Candidate(form.xy, "rentrant", relief, "rentrant", 4, marks[t])
+    tops = closed_forms(lines, ticks)
+    for (label, xy), k in zip(tops, _nearest([o.geom for o in curves], [xy for _, xy in tops])):
+        yield _Candidate(xy, "ponctuel", relief, label, 4, curves[k])
+
+
+def _clearings(areas: list[_Item], config: SiteConfig) -> Iterable[_Candidate]:
+    """Petites clairières : le poste est la clairière elle-même. Deux sortes de découvert qui se touchent n'en font qu'une."""
+    pieces = [(i, poly) for i in areas if i.sem.family == "vegetation" and "ouvert" in i.sem.flags
+              for poly in iter_polygons(i.obj.geom)]
+    if not pieces:
+        return
+    # Deux surfaces dessinées à quelques centimètres l'une de l'autre se touchent.
+    whole = shapely.union_all([poly.buffer(0.5) for _, poly in pieces])
+    small = [p for p in iter_polygons(whole)
+             if config.clearing_min_m <= max_dim_m(p) <= config.small_surface_max_m and p.area >= config.corner_min_area_m2]
+    xys = [(p.x, p.y) for p in (poly.point_on_surface() for poly in small)]
+    for xy, k in zip(xys, _nearest([poly for _, poly in pieces], xys)):
+        yield _Candidate(xy, "petite_surface", pieces[k][0].sem, "petite clairière", 3, pieces[k][0].obj)
 
 
 def _with_wall_width(
@@ -190,7 +234,8 @@ def _facades(group: list[tuple[_Item, object]], label: str, config: SiteConfig) 
 def _line_sites(
     lines: list[_Item], areas: list[_Item], config: SiteConfig, mm: float,
 ) -> Iterable[_Candidate]:
-    """Coins et bouts des murs, clôtures, talus, limites de végétation…"""
+    """Coins et bouts des murs, clôtures, limites de végétation ; bouts, coudes et pied des talus, falaises, fossés…"""
+    lines, tags = _without_tags(lines, config, mm)
     groups: dict[tuple[str, str], list[_Item]] = {}
     for item in lines:
         groups.setdefault((_name(item.sem), item.sem.site), []).append(item)
@@ -213,8 +258,20 @@ def _line_sites(
                 (xy, "coin")
                 for xy in corners(line, config.corner_min_turn_deg, config.corner_min_side_m, config.simplify_m)
             )
+        elif groups[key][0].sem.family in _BENT_FAMILIES:
+            ends = [line.coords[0], line.coords[-1]] if not line.is_ring else []
+            spots.setdefault(key, []).extend(
+                (xy, "coude")
+                for xy in bends(line, config.bend_min_turn_deg, config.bend_arm_m)
+                if all(math.dist(xy, end) >= config.bend_arm_m for end in ends)
+            )
         if line.is_ring:
             continue
+        foot = _foot(line, groups[key], tags.get(key[0], ()), config, mm)
+        if foot is not None:
+            spots.setdefault(key, []).append((foot, "pied"))
+            if line.length < 2 * config.merge_m:            # le pied et les deux bouts sont au même endroit
+                continue
         for x, y in (line.coords[0], line.coords[-1]):
             touching = tree.query(Point(x, y), predicate="dwithin", distance=config.free_end_mm * mm)
             if all(j == k for j in touching):
@@ -225,9 +282,65 @@ def _line_sites(
         owners = _nearest([i.obj.geom for i in group], [xy for xy, _ in group_spots])
         for (xy, kind), k in zip(group_spots, owners):
             item = group[k]
-            name = _of("coin" if kind == "coin" else "extrémité", label)
+            name = _of("extrémité" if kind == "extremite" else kind, label)
             yield _Candidate(xy, kind, item.sem, name, item.sem.obviousness or 3, item.obj,
                              (item.sem.line.value,) if item.sem.line else (), item.half_width_m)
+
+
+def _without_tags(
+    lines: list[_Item], config: SiteConfig, mm: float,
+) -> tuple[list[_Item], dict[str, list[tuple[XY, XY]]]]:
+    """Met de côté les barbes de talus et de falaise que le cartographe a dessinées une à une : ce ne sont pas des talus.
+    Renvoie les vraies lignes et, par nom d'élément, chaque barbe : le bout qui touche, le bout libre, vers le bas."""
+    walls = [i for i in lines if i.sem.family in _STEEP_FAMILIES]
+    if not walls:
+        return lines, {}
+    tree = shapely.STRtree([i.obj.geom for i in walls])
+    touch = config.snap_mm * mm
+    tags: dict[str, list[tuple[XY, XY]]] = {}
+    aside: set[int] = set()
+    for item in walls:
+        line = item.obj.geom
+        if line.length > config.tag_max_mm * mm:
+            continue
+        ends = [line.coords[0][:2], line.coords[-1][:2]]
+        for start, tip in (ends, ends[::-1]):
+            near = [walls[k] for k in tree.query(Point(start), predicate="dwithin", distance=touch)]
+            if any(_name(o.sem) == _name(item.sem) and o.obj.geom.length > line.length
+                   and o.obj.geom.distance(Point(tip)) > line.length / 2 and not _at_end(start, o.obj.geom, touch)
+                   for o in near):
+                tags.setdefault(_name(item.sem), []).append((start, tip))
+                aside.add(item.obj.index)
+                break
+    return [i for i in lines if i.obj.index not in aside], tags
+
+
+def _at_end(xy: XY, line: LineString, dist_m: float) -> bool:
+    return any(math.dist(xy, end[:2]) <= dist_m for end in (line.coords[0], line.coords[-1]))
+
+
+def _foot(
+    line: LineString, group: list[_Item], tags: Iterable[tuple[XY, XY]], config: SiteConfig, mm: float,
+) -> XY | None:
+    """Au pied d'une falaise ou d'un talus court, à mi-longueur. `None` si les barbes ne disent pas où est le bas."""
+    if line.length > config.foot_max_m or group[0].sem.family not in _STEEP_FAMILIES:
+        return None
+    middle = line.interpolate(0.5, normalized=True)
+    item = group[_nearest([i.obj.geom for i in group], [(middle.x, middle.y)])[0]]
+    own = item.obj.geom
+    at = own.project(middle)
+    (ax, ay), (bx, by) = (own.interpolate(max(0.0, at + d)).coords[0][:2] for d in (-1.0, 1.0))
+    side = item.tag_side or 0
+    if not side:
+        votes = [(bx - ax) * (tip[1] - start[1]) - (by - ay) * (tip[0] - start[0])
+                 for start, tip in tags if own.distance(Point(start)) <= config.snap_mm * mm]
+        n_left, n_right = sum(v > 0 for v in votes), sum(v < 0 for v in votes)
+        side = (n_left > n_right) - (n_left < n_right)
+    along = math.hypot(bx - ax, by - ay)
+    if not side or along < 1e-9:
+        return None
+    off = side * (item.half_width_m + config.foot_off_m) / along
+    return middle.x - (by - ay) * off, middle.y + (bx - ax) * off
 
 
 def _network_sites(

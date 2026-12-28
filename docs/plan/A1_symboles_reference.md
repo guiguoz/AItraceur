@@ -42,10 +42,12 @@ Cette annexe est la source des fichiers `backend/src/aitraceur/symbols/semantics
 | Clé | Nom de référence | Famille | Passabilité | Vitesse | Ligne | Site | Évid. | Drapeaux | Remarque |
 |-----|------------------|---------|-------------|---------|-------|------|-------|----------|----------|
 | `101/L` | Contour | relief | libre | — | — | — | — | courbe | courbe de niveau ; ligne de relief en phase 10 |
-| `101/P` | Slope line, contour | mise_en_page | libre | — | — | — | — | — | tiret de pente : ignoré |
+| `101/P` | Slope line, contour | mise_en_page | libre | — | — | — | — | — | tiret de pente (`tiret_de_pente`) : ne se court pas et n'est pas un poste, mais dit où est l'aval |
 | `102/L` | Index contour | relief | libre | — | — | — | — | courbe | courbe maîtresse |
 | `103/L` | Form line | relief | libre | — | — | — | — | courbe | courbe de forme |
-| `103/P` | Slope line, formline | mise_en_page | libre | — | — | — | — | — | tiret de pente : ignoré |
+| `103/P` | Slope line, formline | mise_en_page | libre | — | — | — | — | — | tiret de pente (`tiret_de_pente`) : ne se court pas et n'est pas un poste, mais dit où est l'aval |
+| `101.2/P`, `103.2/P` | Hill, minimum (gabarits OCAD) | relief | libre | — | — | ponctuel | 4 | — | petite colline ; ajouté le 28 décembre 2026 |
+| `101.3/P`, `103.3/P` | Depression, minimum (gabarits OCAD) | relief | libre | — | — | ponctuel | 4 | — | petite dépression ; ajouté le 28 décembre 2026 |
 | `104/L` | Earth bank | relief | lent (3 s) | — | L2 | extremite | 3 | — | talus |
 | `104/P` | Earth bank, minimum size | relief | libre | — | — | ponctuel | 4 | — | talus, taille minimale |
 | `105/L` | Earth wall | relief | lent (2 s) | — | L2 | extremite | 3 | — | levée de terre |
@@ -108,7 +110,7 @@ Cette annexe est la source des fichiers `backend/src/aitraceur/symbols/semantics
 | `408/A` | Vegetation: walk | vegetation | libre | V4 | — | — | — | — | marche |
 | `409/A` | Vegetation: walk, good visibility | vegetation | libre | V4 | — | — | — | — | marche, bonne visibilité |
 | `410/A` | Vegetation: fight | vegetation | libre | V5 | — | — | — | — | progression difficile : FRANCHISSABLE en ISOM 2017-2 |
-| `410/L` | Vegetation: fight, minimum width | vegetation | lent (15 s) | — | L2 | — | — | — | bande de végétation dense, largeur minimale |
+| `410/L` | Vegetation: fight, minimum width | vegetation | lent (15 s) | — | L2 | extremite | 3 | — | bande de végétation dense, largeur minimale |
 | `411/A` | Vegetation, impassable (from ISOM 2017, first edition) | vegetation | infranchissable | — | — | — | — | — | végétation infranchissable (ISOM 2017, 1re édition) |
 | `412/A` | Cultivated land | vegetation | libre | V2 | L3 | coin | 3 | ouvert, saisonnier | culture : peut être interdite selon la saison → à confirmer par le traceur |
 | `412/L` | Cultivated land | vegetation | libre | — | — | — | — | — | contour : sans effet propre |
@@ -170,11 +172,11 @@ Cette annexe est la source des fichiers `backend/src/aitraceur/symbols/semantics
 | Clé | Nom de référence | Famille | Passabilité | Vitesse | Ligne | Site | Évid. | Drapeaux | Remarque |
 |-----|------------------|---------|-------------|---------|-------|------|-------|----------|----------|
 | `101/L` | Contour | relief | libre | — | — | — | — | courbe | courbe de niveau ; ligne de relief en phase 10 |
-| `101/P` | Slope line, contour | mise_en_page | libre | — | — | — | — | — | tiret de pente : ignoré |
+| `101/P` | Slope line, contour | mise_en_page | libre | — | — | — | — | — | tiret de pente (`tiret_de_pente`) : ne se court pas et n'est pas un poste, mais dit où est l'aval |
 | `102/L` | Index contour | relief | libre | — | — | — | — | courbe | courbe maîtresse |
-| `102/P` | Slope line, index contour | mise_en_page | libre | — | — | — | — | — | tiret de pente : ignoré |
+| `102/P` | Slope line, index contour | mise_en_page | libre | — | — | — | — | — | tiret de pente (`tiret_de_pente`) : ne se court pas et n'est pas un poste, mais dit où est l'aval |
 | `103/L` | Form line | relief | libre | — | — | — | — | courbe | courbe de forme |
-| `103/P` | Slope line, form line | mise_en_page | libre | — | — | — | — | — | tiret de pente : ignoré |
+| `103/P` | Slope line, form line | mise_en_page | libre | — | — | — | — | — | tiret de pente (`tiret_de_pente`) : ne se court pas et n'est pas un poste, mais dit où est l'aval |
 | `104/L` | Earth bank | relief | lent (3 s) | — | L2 | extremite | 3 | — | talus |
 | `105/L` | Small earth wall | relief | lent (2 s) | — | L2 | extremite | 3 | — | levée de terre |
 | `107/L` | Erosion gully or trench | relief | lent (3 s) | — | L3* | extremite | 3 | — | ravine |

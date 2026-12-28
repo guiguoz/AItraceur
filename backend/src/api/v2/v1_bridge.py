@@ -139,7 +139,8 @@ def build_v1_inputs(pkg: MapPackage, reading: MapReading, data: TerrainData) -> 
     # toujours dehors, plutôt que le coin de mur lui-même.
     places: dict[tuple[float, float], Site] = {}
     for site in data.sites:
-        if site.rejected is None:
+        # Le moteur v1 ne trie pas par niveau : un rentrant irait sur un circuit de débutant.
+        if site.rejected is None and site.kind != "rentrant":
             places.setdefault(site.stand_xy, site)
     points = to_lnglat(places)
 

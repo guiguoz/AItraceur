@@ -117,10 +117,13 @@ def _build_isom2017_2() -> dict:
     src = "ISOM 2017-2"
     rows = [
         _E("101/L",   "relief",       "libre",         None, None, None, None,  "contour",                              ["courbe"],            src),
-        _E("101/P",   "mise_en_page",  "libre",         None, None, None, None,  "tiret de pente (contour)",             [],                    src),
+        _E("101/P",   "mise_en_page",  "libre",         None, None, None, None,  "tiret de pente (contour)",             ["tiret_de_pente"],                    src),
         _E("102/L",   "relief",       "libre",         None, None, None, None,  "courbe maîtresse",                     ["courbe"],            src),
         _E("103/L",   "relief",       "libre",         None, None, None, None,  "courbe de forme",                      ["courbe"],            src),
-        _E("103/P",   "mise_en_page",  "libre",         None, None, None, None,  "tiret de pente (courbe de forme)",     [],                    src),
+        _E("103/P",   "mise_en_page",  "libre",         None, None, None, None,  "tiret de pente (courbe de forme)",     ["tiret_de_pente"],                    src),
+        # Gabarits OCAD de la norme, absents de sa liste : sans ces lignes, une petite colline passait pour un tiret de pente.
+        *(_E(f"{k}.2/P", "relief",    "libre",         None, None, "ponctuel",  4, "petite colline",                    [],                    "implementation") for k in (101, 103)),
+        *(_E(f"{k}.3/P", "relief",    "libre",         None, None, "ponctuel",  4, "petite dépression",                 [],                    "implementation") for k in (101, 103)),
         _E("104/L",   "relief",       "lent (3 s)",    None, "L2", "extremite", 3, "talus",                             [],                    src),
         _E("104/P",   "relief",       "libre",         None, None, "ponctuel",  4, "talus, taille minimale",            [],                    src),
         _E("105/L",   "relief",       "lent (2 s)",    None, "L2", "extremite", 3, "levée de terre",                   [],                    src),
@@ -183,7 +186,7 @@ def _build_isom2017_2() -> dict:
         _E("408/A",   "vegetation",   "libre",         "V4", None, None,        None, "marche",                        [],                    src),
         _E("409/A",   "vegetation",   "libre",         "V4", None, None,        None, "marche, bonne visibilité",      [],                    src),
         _E("410/A",   "vegetation",   "libre",         "V5", None, None,        None, "progression difficile (franchissable ISOM 2017-2)", [], src),
-        _E("410/L",   "vegetation",   "lent (15 s)",   None, "L2", None,        None, "bande de végétation dense, largeur minimale", [],     src),
+        _E("410/L",   "vegetation",   "lent (15 s)",   None, "L2", "extremite", 3, "bande de végétation dense, largeur minimale", [],     src),
         _E("411/A",   "vegetation",   "infranchissable", None, None, None,      None, "végétation infranchissable (ISOM 2017 1re éd.)", [], src),
         _E("412/A",   "vegetation",   "libre",         "V2", "L3", "coin",      3, "culture",                          ["ouvert", "saisonnier"], src),
         _E("412/L",   "vegetation",   "libre",         None, None, None,        None, "contour de culture",            [],                    src),
@@ -252,11 +255,11 @@ def _build_issprom2019() -> dict:
     src = "ISSprOM 2019"
     rows = [
         _E("101/L",   "relief",       "libre",         None, None, None,        None, "contour",                              ["courbe"],            src),
-        _E("101/P",   "mise_en_page",  "libre",         None, None, None,        None, "tiret de pente (contour)",             [],                    src),
+        _E("101/P",   "mise_en_page",  "libre",         None, None, None,        None, "tiret de pente (contour)",             ["tiret_de_pente"],                    src),
         _E("102/L",   "relief",       "libre",         None, None, None,        None, "courbe maîtresse",                     ["courbe"],            src),
-        _E("102/P",   "mise_en_page",  "libre",         None, None, None,        None, "tiret de pente (courbe maîtresse)",    [],                    src),
+        _E("102/P",   "mise_en_page",  "libre",         None, None, None,        None, "tiret de pente (courbe maîtresse)",    ["tiret_de_pente"],                    src),
         _E("103/L",   "relief",       "libre",         None, None, None,        None, "courbe de forme",                      ["courbe"],            src),
-        _E("103/P",   "mise_en_page",  "libre",         None, None, None,        None, "tiret de pente (courbe de forme)",     [],                    src),
+        _E("103/P",   "mise_en_page",  "libre",         None, None, None,        None, "tiret de pente (courbe de forme)",     ["tiret_de_pente"],                    src),
         _E("104/L",   "relief",       "lent (3 s)",    None, "L2", "extremite", 3, "talus",                                   [],                    src),
         _E("105/L",   "relief",       "lent (2 s)",    None, "L2", "extremite", 3, "levée de terre",                         [],                    src),
         _E("107/L",   "relief",       "lent (3 s)",    None, "L3", "extremite", 3, "ravine",                                  [],                    "implementation"),

@@ -32,6 +32,8 @@ class MapSymbol:
     white_fill_order: int | None = None
     #: rang d'impression de la couleur la plus haute du symbole
     top_order: int | None = None
+    #: ligne à barbes : 1 si elles sont à gauche du sens de dessin, -1 à droite ; None sans barbe, ou dans un ancien paquet
+    tag_side: int | None = None
 
 
 @dataclass(frozen=True)
@@ -169,6 +171,7 @@ def _parse_symbols(raw: list[dict]) -> Mapping[int, MapSymbol]:
             n_objects=int(s.get("n_objects", 0)),
             white_fill_order=s.get("white_fill_order"),
             top_order=s.get("top_order"),
+            tag_side=s.get("tag_side"),
         )
     return result
 

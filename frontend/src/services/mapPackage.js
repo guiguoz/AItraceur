@@ -49,6 +49,21 @@ function topOrder(sym, colors) {
   return orders.length ? Math.min(...orders) : null;
 }
 
+/** Type OCAD d'un trait dans le dessin d'un symbole. */
+const LINE_ELEMENT = 1;
+
+/**
+ * De quel côté d'une ligne sont ses barbes, donc le bas d'une falaise ou d'un talus : 1 à gauche du sens de dessin,
+ * -1 à droite, null sans barbe d'un seul côté.
+ */
+function tagSide(sym) {
+  const ys = (sym.primSymElements ?? [])
+    .filter((e) => e.type === LINE_ELEMENT)
+    .flatMap((e) => (e.coords ?? []).map((c) => c[1]));
+  if (ys.some((y) => y > 0) === ys.some((y) => y < 0)) return null;
+  return ys.some((y) => y > 0) ? 1 : -1;
+}
+
 /**
  * Où pointe le haut d'un symbole ponctuel, en degrés depuis le nord de la carte projetée, sens des aiguilles d'une montre.
  * OCAD compte l'angle en dixièmes de degré, dans l'autre sens, depuis le haut de la feuille.
@@ -118,6 +133,7 @@ export function buildMapPackage({ ocadFile, objectsGeoJson, fileName, sha256, pa
       sym_type: sym.type ?? null,
       kinds: new Set(),
       line_width_mm: lineWidthMm,
+      tag_side: tagSide(sym),
       white_fill_order: whiteFillOrder(sym, ocadFile.colors),
       top_order: topOrder(sym, ocadFile.colors),
       _n_objects: 0,
@@ -186,6 +202,7 @@ export function buildMapPackage({ ocadFile, objectsGeoJson, fileName, sha256, pa
       sym_type: s.sym_type,
       kinds: Array.from(s.kinds).sort(),
       line_width_mm: s.line_width_mm,
+      tag_side: s.tag_side,
       white_fill_order: s.white_fill_order,
       top_order: s.top_order,
       n_objects: s._n_objects,

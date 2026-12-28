@@ -13,7 +13,7 @@
 > fois, quand le traceur le demande (`api/v2/relief.py`) ; dalles brutes au pas de 2 m, donc aucun
 > lecteur GeoTIFF à installer ; contrôle de la place de la carte (`relief/placement.py`). Restent à
 > faire ici (avec, depuis le 28 décembre 2026, la détection des rentrants et éperons écrite à la demande du traceur,
-> `relief/landforms.py`, pas encore utilisée comme sites : il juge d'abord ceux de Sainte-Anne) : la porte « dénivelé », le solveur sensible à la pente, les éléments de relief, `.omap`.
+> `relief/landforms.py` ; rentrants portant un tiret de pente, collines et dépressions sont des sites depuis ce jour, voir E108 du registre) : la porte « dénivelé », le solveur sensible à la pente, les autres éléments de relief (éperons, cols, crêtes), `.omap`.
 > Mesures : `mesures/P6_relief.md`.
 
 ## But

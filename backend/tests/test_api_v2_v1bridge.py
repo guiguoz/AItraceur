@@ -9,6 +9,7 @@ from pyproj import Transformer
 from shapely.geometry import Point, Polygon
 
 from tests.aitraceur.fixtures.maps import bois, bois_t, village
+from tests.aitraceur.test_layers import add_object
 
 
 # ---------------------------------------------------------------------------
@@ -341,6 +342,19 @@ async def test_v1inputs_bois_sites(client, tmp_path, monkeypatch):
     # Les bouts de chemin sont au bord de la carte : refusés. Rien au centre des surfaces.
     assert _sites(body, 405) == set()
     assert _sites(body) & {(300, 50), (150, 300), (450, 300), (490, 100)} == {(150, 300)}
+
+
+@pytest.mark.asyncio
+async def test_v1inputs_without_reentrants(client, tmp_path, monkeypatch):
+    """Le moteur v1 ne trie pas les emplacements par niveau : un débutant recevrait un rentrant."""
+    monkeypatch.setenv("AITRACEUR_DATA_DIR", str(tmp_path))
+    pkg = add_object(bois(), 101000, "L", "Courbe de niveau", [[310, 310], [350, 370], [390, 310]])
+    add_object(pkg, 101001, "P", "Tiret de pente", [350, 368])["objects"][-1]["a"] = 180.0
+    map_id = await _upload(client, _georeferenced(pkg))
+    sites = (await client.get(f"/api/v2/maps/{map_id}/sites")).json()
+    assert '"rentrant"' in json.dumps(sites)
+    body = (await client.get(f"/api/v2/maps/{map_id}/v1-inputs")).json()
+    assert "rentrant" not in {c["role"] for c in body["candidate_points"]}
 
 
 @pytest.mark.asyncio

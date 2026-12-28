@@ -241,3 +241,22 @@ describe("buildMapPackage — rang d'impression", () => {
     expect([s.white_fill_order, s.top_order]).toEqual([null, null]);
   });
 });
+
+// --- Barbes des talus et des falaises ---
+describe("buildMapPackage — côté des barbes", () => {
+  const sideOf = (primSymElements) => buildMapPackage({
+    ocadFile: makeMockOcadFile({ symbols: [{ ...makeSym(201001, 2, "Falaise", 52), primSymElements }] }),
+    objectsGeoJson: makeGeoJson([]), fileName: "t.ocd", sha256: "a".repeat(64), parserVersion: "2.1.20",
+  }).symbols[0].tag_side;
+
+  it("barbe d'une vraie carte, sous l'axe du trait : le bas est à droite", () => {
+    expect(sideOf([{ type: 1, coords: [[0, 0], [0, -87]] }])).toBe(-1);
+    expect(sideOf([{ type: 1, coords: [[0, 0], [0, 87]] }])).toBe(1);
+  });
+
+  it("pas de barbe, point rond, ou barbes des deux côtés : on ne sait pas", () => {
+    expect(sideOf(undefined)).toBeNull();
+    expect(sideOf([{ type: 4, coords: [[0, 0]] }])).toBeNull();
+    expect(sideOf([{ type: 1, coords: [[0, -40], [0, 40]] }])).toBeNull();
+  });
+});

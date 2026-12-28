@@ -7,10 +7,10 @@ import numpy as np
 import pytest
 
 from aitraceur.routes.context import PHYSICAL, FieldStore, build_context, radius_for
-from aitraceur.routes.leg import analyze_both_ways, analyze_leg
+from aitraceur.routes.leg import across_basin, analyze_both_ways, analyze_leg
 from aitraceur.sites.extract import extract_sites
 from aitraceur.terrain.reach import compute_reachability
-from tests.aitraceur.fixtures.maps import bois, croix, place, village
+from tests.aitraceur.fixtures.maps import _rect, bois, croix, place, village
 from tests.aitraceur.fixtures.world import world_of
 from tests.aitraceur.test_layers import add_object
 
@@ -66,6 +66,15 @@ def test_running_along_a_wide_road_is_measured(cross):
     assert along.road_m == pytest.approx(280, rel=0.1)
     assert across.road_m <= 15
     assert leg(cross, (100, 200), (300, 100)).routes[0].road_m == 0      # un chemin n'est pas une route
+
+
+def test_the_mass_between_two_routes_is_measured():
+    """« La grosse masse verte […] : je passe à l'ouest ou je passe à l'est » (traceur, 28 décembre 2026)."""
+    green = add_object(croix(), 410000, "A", "Végétation impénétrable", [[[60, 60], [130, 60], [130, 140], [60, 140], [60, 60]]])
+    ctx = context_of(green, FOREST_MAP)
+    around = leg(ctx, (20, 100), (170, 100))
+    assert around.n_choices == 2 and around.around_m2 == pytest.approx(70 * 80, rel=0.1)
+    assert leg(ctx, (20, 20), (170, 20)).around_m2 == 0                  # passe à côté
 
 
 def test_attack_point_then_offline(cross):
@@ -234,3 +243,28 @@ def test_both_ways_at_once(forest):
         assert [r.time_s for r in both.routes] == pytest.approx([r.time_s for r in alone.routes], rel=0.02)
         assert both.routes[0].approach_bearing_deg == pytest.approx(alone.routes[0].approach_bearing_deg, abs=15)
         assert both.attack_dist_m[3] == pytest.approx(alone.attack_dist_m[3], abs=10)
+
+
+def test_only_the_ways_a_runner_would_take_are_proposed(block):
+    """« Personne ne prendra le vert » (traceur, 28 décembre 2026, Dôme 4 → 5) : plus lent et plus compliqué."""
+    facts = leg(block, (30, 40), (90, 40))
+    one = facts.routes[0]
+
+    def ways(*others):
+        routes = (one, *(replace(one, flat_time_s=one.flat_time_s * slower, n_turns=one.n_turns + more) for slower, more in others))
+        return len(replace(facts, routes=routes, n_choices=len(routes)).ways)
+
+    assert ways((1.05, 1)) == 1 and ways((1.05, 0)) == 2 and ways((1.02, 1)) == 2
+    assert len(replace(facts, routes=(one, one), n_choices=1).ways) == 1          # au-delà de l'écart de temps admis
+
+
+def test_a_leg_across_a_basin_asks_which_side_to_take():
+    """« Créer un choix qui traverse le bassin » (traceur, 28 décembre 2026, Port-en-Bessin)."""
+    def port(basin):
+        return context_of(add_object(place(width=300, height=300), 301000, "A", "Eau infranchissable", [_rect(*basin)]), TOWN_MAP)
+
+    ends = (150, 60), (150, 240)
+    around = leg(port((60, 100, 240, 200)), *ends)
+    assert around.n_choices == 2 and around.around_m2 == pytest.approx(18_000, rel=0.03)
+    pond = port((120, 130, 180, 170))                          # 2 400 m² : une mare, pas un bassin
+    assert leg(pond, *ends).around_m2 == 0 and not across_basin(*ends, pond)

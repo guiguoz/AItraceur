@@ -282,3 +282,20 @@ def test_a_weak_leg_is_forgiven_once_before_a_great_one():
     Watched(book).run(np.random.default_rng(0))
     assert all(state.n_flaws == book.n_flaws(state.legs) for state in seen)        # le compte au fil de l'eau est le bon
     assert {state.n_setups for state in seen} == {0, 1}
+
+
+def test_the_search_goes_and_gets_the_leg_across_the_basin():
+    """« Il aurait fallu […] créer un choix qui traverse le bassin » (traceur, 28 décembre 2026, Port-en-Bessin). Cette
+    jambe fait un grand détour : sans rien pour l'attirer, la recherche passe à côté."""
+    rng = np.random.default_rng(3)
+    points = [(0.0, 0.0), (0.0, 60.0)] + [(x + rng.uniform(-20, 20), y + rng.uniform(-20, 20)) for x in range(80, 700, 110) for y in range(0, 500, 110)]
+    across = max(((a, b) for a in range(2, len(points)) for b in range(2, len(points)) if a != b and 250 < math.dist(points[a], points[b]) < 300),
+                 key=lambda p: points[p[0]][0] + points[p[1]][0])
+    changes = {across: {"around_m2": 23_000.0, "route_m": 600.0, "interest": 0.5, "choice": 0.8}}
+    ask = CourseBrief(Color.ORANGE, Format.SPRINT, distance_km=(2.0, 3.0), n_proposals=1)
+
+    def takes_it(marked):
+        cat = catalog(points, color=Color.ORANGE, fmt=Format.SPRINT, changes={across: changes[across] | ({} if marked else {"around_m2": 0.0})})
+        return across in pairwise(assemble(cat, ask).courses[0].stops)
+
+    assert takes_it(True) and not takes_it(False)

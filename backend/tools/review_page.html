@@ -100,7 +100,7 @@ function zoom(f,cx=box.clientWidth/2,cy=box.clientHeight/2){const k=Math.min(8,M
 
 function draw(){const c=C();$('in').replaceChildren(el('img',{alt:'Carte avec le circuit',src:c.image,width:c.size[0],height:c.size[1]}));$('in').insertAdjacentHTML('beforeend',svg())}
 function ways(){const k=$('key');k.hidden=leg===null;if(leg===null)return
-  k.replaceChildren(...C().legs[leg].routes.map((o,i)=>{const d=el('i');d.style.background=WAYS[i];return el('span',{},d,C().town?`${o.m} m à courir`:i?o.more?`${o.more} % plus long en temps`:'aussi rapide':'le plus rapide')}))}
+  k.replaceChildren(...C().legs[leg].routes.map((o,i)=>{const d=el('i');d.style.background=WAYS[i];return el('span',{},d,C().town?`${o.m} m à courir`:(i?o.more?`${o.more} % plus long en temps`:'aussi rapide':'le plus rapide')+(o.up==null?'':`, ${o.up} m de montée`))}))}
 function list(){
   $('legs').replaceChildren(...C().legs.map((l,k)=>{
     const a=mine().legs[k]||{},li=el('li'),on=leg===k,mark=el('span',{className:'mark',textContent:SAY[a.say]||(a.note?'Noté':'')})

@@ -32,13 +32,14 @@ from aitraceur.legs.catalog import (
 from aitraceur.levels.ffco import Color, LevelSpec, load_levels
 from aitraceur.levels.formats import Format
 from aitraceur.mapmodel.package import load_map_package
+from aitraceur.relief.placement import contours, usable_dtm
 from aitraceur.routes.context import LegContext, build_context
 from aitraceur.sites.extract import extract_sites
 from aitraceur.sites.lines import LineIndex
 from aitraceur.sites.model import Site
 from aitraceur.symbols.classify import read_map
 from aitraceur.terrain.layers import build_terrain
-from aitraceur.terrain.reach import compute_reachability
+from aitraceur.terrain.reach import compute_reachability, nearest_passable
 
 LngLat = tuple[float, float]
 
@@ -77,20 +78,28 @@ def read_briefs(path: Path) -> list[BenchBrief]:
 class Bench:
     """Une carte prête, pour un niveau."""
 
-    def __init__(self, package: Path, brief: BenchBrief) -> None:
+    def __init__(self, package: Path, brief: BenchBrief, dtm_dir: Path | None = None) -> None:
+        """`dtm_dir` : dalles d'altitude ; sans elles, ou si la carte n'est pas à sa place, le terrain est plat."""
         self.brief, self.levels = brief, load_levels()
         self.spec: LevelSpec = self.levels.spec(brief.color, brief.fmt)
         pkg = load_map_package(package)
         reading = read_map(pkg)
         terrain = build_terrain(pkg, reading, allow_unresolved=True)
         self.sites: list[Site] = extract_sites(pkg, reading, terrain, compute_reachability(terrain))
-        self.ctx: LegContext = build_context(pkg, reading, terrain, self.sites, guided=guided_for(self.spec))
+        lines_of_level = contours(pkg, reading) if dtm_dir else []
+        dtm = usable_dtm(dtm_dir, terrain.mapped_geom, pkg.georef.epsg, lines_of_level)[0] if dtm_dir else None
+        self.ctx: LegContext = build_context(pkg, reading, terrain, self.sites, guided=guided_for(self.spec), dtm=dtm)
         self.lines = LineIndex(pkg, reading, terrain.mapped_geom)
         epsg = f"EPSG:{pkg.georef.epsg}"
         self.to_map = Transformer.from_crs("EPSG:4326", epsg, always_xy=True).transform
         self.to_wgs = Transformer.from_crs(epsg, "EPSG:4326", always_xy=True).transform
         self.count_unreachable = unreachable_counter(package)      # recalculé à part : ne croit pas le générateur
-        self.start, self.finish = self.to_map(*brief.start), self.to_map(*brief.finish)
+        # Comme dans l'application : un départ posé sur un mur ou dans une haie est ramené là où l'on court.
+        reach = compute_reachability(terrain, self.to_map(*brief.start))
+        self.start, self.finish = (
+            terrain.grid.center_of(*cell) if (cell := nearest_passable(terrain.grid, reach.labels == reach.main_label, p, 10.0)) else p
+            for p in (self.to_map(*brief.start), self.to_map(*brief.finish))
+        )
 
     def catalog(self, seed: int, config: CatalogConfig | None = None) -> LegCatalog:
         target = target_of(self.brief.request(), self.spec, self.levels)

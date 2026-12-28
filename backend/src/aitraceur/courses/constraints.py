@@ -14,7 +14,7 @@ import shapely
 from shapely.geometry import LineString
 
 from aitraceur.courses.model import Course, CourseBrief, Target, target_of
-from aitraceur.legs.catalog import FINISH, START, LegCatalog, LegEntry
+from aitraceur.legs.catalog import BASIN_M2, FINISH, START, LegCatalog, LegEntry
 from aitraceur.levels.ffco import Color, Levels, course_rules, load_levels
 from aitraceur.levels.formats import Format
 
@@ -115,11 +115,26 @@ LONG_LEGS = {
     Format.MD: LongLegs(from_m=800.0, share=0.15, wanted=1, at_most=1),
     Format.LD: LongLegs(from_m=1500.0, share=0.12, wanted=2, at_most=None),
 }
+SAME_SECTOR = 1.5
+"""Dans le petit amas d'un sprint, on court au plus cette fois la distance à vol d'oiseau : au-delà, une haie ou un mur
+sépare les postes, qui ne sont plus « dans un même secteur ». source="traceur, 28/12/2026" (Bayeux, 5 → 6 : 30 m, 53 à courir)."""
+MAX_OUTSIDE = 2
+"""« Trop de postes dans des champs » (traceur, même jour ; cinq sur quinze). À Bayeux, deux postes loin des maisons ne l'ont
+pas gêné. Un poste est hors de la ville selon `LegCatalog.outside`."""
 SETUP_SHARE = 0.5
 """Un poste de peu d'intérêt est bienvenu s'il amène au bon endroit pour le grand choix qui suit (traceur, 28 décembre
 2026) : « a few very good legs joined by short links designed to enhance the legs rather than a larger number of even
 but lesser quality legs » (IOF, Guidelines for Forest Course Planning, juin 2020, §3.4.1 ; FFCO, Principes de traçage,
 §3.4.1). La liaison est courte : au plus la moitié du grand choix, source="implementation"."""
+AROUND_M2, AROUND_SHARE = 10_000.0, 0.5
+CLIMB_GAP_M = 8.0
+"""Deux questions que la carte peut poser au coureur, à chercher quand elle s'y prête : contourner une grande masse
+impénétrable d'un côté ou de l'autre, au moins la moitié de la plus grosse de la carte (« je passe à l'ouest ou je passe à l'est »), et rester à flanc ou monter jusqu'au
+chemin (traceur, 28 décembre 2026). Les seuils sont source="implementation"."""
+PATH_SHARE, DULL_PATH_SHARE = 0.5, 0.4
+"""En violet et en noir. Un poste à moins de 15 m d'un chemin est trop facile si ce chemin fait au moins la moitié de
+l'itinéraire ; une jambe sans choix qui en suit un sur 40 % est faible (« trop de chemin »). Valeurs calées sur 71 jambes
+jugées par le traceur le 28 décembre 2026 (P6.md)."""
 MIN_CHOICE = 0.5
 AFTER_LONG_SHARE = 0.5
 """Moyenne distance : « suivant les possibilités […] un poste à poste plus long (800 à 1000 m) proposant des choix
@@ -233,9 +248,37 @@ class Rulebook:
         """En violet et en noir, postes trop faciles, au bord d'un chemin : seulement comme dernier poste."""
         return self.catalog.easy - set(self.required) if self.picky else frozenset()
 
+    @cached_property
+    def outside(self) -> frozenset[int]:
+        """En sprint : postes dans les champs, loin des maisons."""
+        return self.catalog.outside - set(self.required) if self.picky else frozenset()
+
     def n_fine(self, controls: Sequence[int]) -> int:
         """Postes dans la zone la plus riche en petit relief ; au-delà de `FINE_WANTED`, un de plus n'apporte rien."""
         return min(FINE_WANTED, len(self.catalog.fine.intersection(controls)))
+
+    def led_by_path(self, leg: LegEntry) -> bool:
+        """Le chemin amène le coureur au poste, à quelques mètres près."""
+        return (
+            self.picky and leg.b in self.catalog.by_path and leg.b not in self.required
+            and leg.path_m >= PATH_SHARE * leg.route_m
+        )
+
+    @cached_property
+    def big_mass_m2(self) -> float:
+        """À partir de quelle surface une zone impénétrable est grosse, sur cette carte."""
+        return max(AROUND_M2, AROUND_SHARE * max((leg.around_m2 for leg in self.catalog.legs.values()), default=0.0))
+
+    def questions(self, leg: LegEntry) -> frozenset[str]:
+        """Ce que la jambe demande au coureur de trancher, dès le niveau où il choisit ses itinéraires."""
+        if leg.b == FINISH:
+            return frozenset()
+        if not self._forest:
+            return frozenset({"bassin"} if leg.around_m2 >= BASIN_M2 else ())
+        if self.long_legs is None:
+            return frozenset()
+        asked = {"masse": leg.around_m2 >= self.big_mass_m2, "relief": leg.climb_gap_m >= CLIMB_GAP_M}
+        return frozenset(name for name, found in asked.items() if found)
 
     def follows_road(self, leg: LegEntry) -> bool:
         """En forêt, la jambe se court le long d'une route. Permis pour aller à un poste imposé ou en repartir."""
@@ -303,6 +346,13 @@ class Rulebook:
         leg = self.leg(stops[place], stops[place + 1])
         if self._forest and leg.road_m > ALONG_ROAD_M:
             told = (f"suit une route sur {leg.road_m:.0f} m", *told)
+        questions = self.questions(leg)
+        if "relief" in questions:
+            told = (f"rester à niveau ou monter : {leg.climb_gap_m:.0f} m de montée d'écart", *told)
+        if "bassin" in questions:
+            told = ("un bassin à passer d'un côté ou de l'autre", *told)
+        if "masse" in questions:
+            told = ("une grande zone presque impénétrable à contourner d'un côté ou de l'autre", *told)
         after = self.leg(*stops[place + 1:place + 3]) if place + 2 < len(stops) else None
         if after is not None and self.is_dull(leg) and self.sets_up(leg, after):
             told = ("prépare le grand choix qui suit", *told)
@@ -365,12 +415,32 @@ class Rulebook:
         allowed = self.max_group is not None and max(places, default=0) - min(places, default=0) < self.max_group
         return places, not places or allowed
 
+    def tangles(self, stops: Sequence[int]) -> bool:
+        """Le petit amas de postes déboussole-t-il ? « J'aurais mis ces postes dans un même secteur, et je les aurais fait
+        se croiser » (traceur, 28 décembre 2026) : on passe droit de l'un à l'autre, et les traits se coupent."""
+        places, allowed = self.crowd([s for s in stops if s not in (START, FINISH)])
+        if not places or not allowed:
+            return False
+        shift = int(stops[0] == START)
+        first, last = min(places) + shift, max(places) + shift
+        legs = [self.leg(a, b) for a, b in pairwise(stops[max(0, first - 1):last + 2])]
+        inside = legs[int(first > 0):][:last - first]
+        if any(leg.route_m > SAME_SECTOR * leg.straight_m for leg in inside):
+            return False
+        return any(self.lines_cross(one, two) for k, one in enumerate(legs) for two in legs[k + 2:])
+
+    def loose_group(self, stops: Sequence[int]) -> bool:
+        """Un petit amas permis, mais qui ne déboussole personne."""
+        return bool(self.max_group) and bool(self.crowd([s for s in stops if s not in (START, FINISH)])[0]) and not self.tangles(stops)
+
     def n_assets(self, stops: Sequence[int]) -> int:
-        """Ce que l'application cherche à offrir quand la carte s'y prête : les longues jambes à vrai choix et
-        les postes de la zone la plus riche en forêt, le petit amas d'un sprint."""
-        places, allowed = self.crowd(stops[1:-1])
-        long = sum(self.is_strategic(self.leg(a, b)) for a, b in pairwise(stops[:-1]))
-        return min(long, self.long_legs.wanted if self.long_legs else 0) + bool(places and allowed) + self.n_fine(stops[1:-1])
+        """Ce que l'application cherche à offrir quand la carte s'y prête : les longues jambes à vrai choix, un
+        contournement, un choix entre le flanc et le chemin, les postes de la zone la plus riche en petit relief, en
+        forêt ; le petit amas d'un sprint, s'il déboussole."""
+        legs = [self.leg(a, b) for a, b in pairwise(stops[:-1])]
+        long, questions = sum(map(self.is_strategic, legs)), frozenset().union(*map(self.questions, legs))
+        long = min(long, self.long_legs.wanted if self.long_legs else 0)
+        return long + len(questions) + self.tangles(stops) + self.n_fine(stops[1:-1])
 
     def n_unwanted(self, stops: Sequence[int]) -> int:
         """Combien de choses l'application évite de proposer dans ce circuit, dont toutes les jambes existent."""
@@ -384,6 +454,8 @@ class Rulebook:
             + self.misplaced_long(legs[:-1])
             + sum(map(self.follows_road, legs))
             + len(self.easy.intersection(stops[1:-2]))
+            + max(0, len(self.outside.intersection(stops[1:-1])) - MAX_OUTSIDE)
+            + sum(map(self.led_by_path, legs[:-2]))
             + sum(self.passes_by(legs[:k], leg) for k, leg in enumerate(legs))
         )
 
@@ -402,25 +474,30 @@ class Rulebook:
 
     def untidy(self, one: LegEntry, two: LegEntry) -> bool:
         """En forêt, deux traits qui se coupent gênent la lecture. En sprint, de petites boucles qui se croisent
-        sont bienvenues (IOF, Guidelines for Sprint Course Planning, p. 25)."""
-        return self._forest and self.lines_cross(one, two)
+        sont bienvenues (IOF, Guidelines for Sprint Course Planning, p. 25). Une grande jambe à vrai choix peut être coupée :
+        elle l'est dans trois des sept exemples donnés par le traceur le 28 décembre 2026."""
+        return self._forest and self.lines_cross(one, two) and not (self.is_strategic(one) or self.is_strategic(two))
 
     def is_dull(self, leg: LegEntry) -> bool:
         """En forêt : trop facile pour le niveau, ou assez longue et sans choix. En sprint : ni choix, ni sortie de
         poste trompeuse."""
         if self._forest or leg.b == FINISH:
             plain = self.long_legs is not None and leg.b != FINISH and leg.straight_m >= HALF_LONG_M
-            return leg.easy or (plain and leg.choice < DULL_CHOICE)
+            on_path = self.spec.color in (Color.VIOLET, Color.NOIR) and leg.path_m >= DULL_PATH_SHARE * leg.route_m
+            return leg.easy or ((plain or on_path) and leg.b != FINISH and leg.choice < DULL_CHOICE)
         return leg.choice < DULL_CHOICE and angle(leg.exit_bearing_deg, self.bearing[leg.a, leg.b]) < DULL_EXIT_DEG
 
     @property
     def max_setups(self) -> int:
-        """Combien de jambes faibles un circuit peut avoir pour préparer un grand choix : une en moyenne distance, deux en longue."""
-        return self.long_legs.wanted if self.long_legs else 0
+        """Combien de jambes faibles un circuit peut avoir pour préparer un grand choix : une en sprint et en moyenne distance, deux en
+        longue. En sprint : « si le poste 13 est là pour améliorer la qualité du futur 13-14, pourquoi pas, sinon bof »
+        (traceur, 28 décembre 2026)."""
+        return self.long_legs.wanted if self.long_legs else int(not self._forest)
 
     def sets_up(self, one: LegEntry, two: LegEntry) -> bool:
-        """La jambe `one`, courte, amène au départ du grand choix `two` : on ne lui reproche pas d'être faible."""
-        return self.is_strategic(two) and one.straight_m <= SETUP_SHARE * two.straight_m
+        """La jambe `one`, courte, amène au départ du grand choix `two`, bien plus long : on ne lui reproche pas d'être faible."""
+        great = self.is_strategic(two) if self._forest else two.choice >= MIN_CHOICE and two.b != FINISH
+        return great and one.straight_m <= SETUP_SHARE * two.straight_m
 
     def n_flaws(self, legs: Sequence[LegEntry]) -> int:
         """Traits qui se croisent, postes sans changement de direction, jambes sans intérêt pour le niveau, sauf
@@ -429,7 +506,8 @@ class Rulebook:
         straight = sum(self.goes_straight(one.a, one.b, two.b) for one, two in pairwise(legs))
         excused = sum(self.is_dull(one) and self.sets_up(one, two) for one, two in pairwise(legs))
         # Une ou deux fois par circuit, pas plus : « le mieux étant d'avoir le max d'interpostes top » (traceur, même jour).
-        return crossed + straight + sum(map(self.is_dull, legs)) - min(excused, self.max_setups)
+        stops = (legs[0].a, *(leg.b for leg in legs)) if legs else ()
+        return crossed + straight + self.loose_group(stops) + sum(map(self.is_dull, legs)) - min(excused, self.max_setups)
 
     def crossings(self, one: LegEntry, two: LegEntry) -> int:
         """Combien de fois deux itinéraires passent d'un côté à l'autre l'un de l'autre."""

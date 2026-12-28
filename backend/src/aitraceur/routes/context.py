@@ -36,6 +36,7 @@ from aitraceur.symbols.roles import Passability
 from aitraceur.terrain.config import is_sprint
 from aitraceur.terrain.grid import Grid
 from aitraceur.terrain.layers import Terrain, usable_semantics
+from aitraceur.terrain.rasterize import iter_polygons
 
 HOME_GAP_M = 5.0
 """Entre une maison et la zone interdite qui l'entoure. source="implementation" """
@@ -55,6 +56,8 @@ class LegContext:
     multi_level: shapely.Geometry
     fields: FieldStore
     homes: shapely.Geometry = field(default_factory=shapely.MultiPolygon)   # maisons et leurs jardins
+    buildings: shapely.Geometry = field(default_factory=shapely.MultiPolygon)
+    basins: shapely.Geometry = field(default_factory=shapely.MultiPolygon)  # ville : grandes eaux infranchissables
     _zones: dict[str, np.ndarray] = field(default_factory=dict)
 
     @property
@@ -150,6 +153,11 @@ def build_context(
         [cache_key, dict(cost_config.speed_ratio), _plain(cost_config),
          sorted((guided or {}).items()), corridor], sort_keys=True,
     ).encode()).hexdigest()[:16]
+    water = [
+        obj.geom for obj in pkg.objects
+        if obj.kind == "A" and obj.geom is not None and (sem := semantics.get(obj.sym_num)) is not None
+        and sem.family == "eau" and sem.passability is Passability.IMPASSABLE
+    ] if is_sprint(standard) else []
     return LegContext(
         sprint=is_sprint(standard),
         cost=cost,
@@ -168,7 +176,14 @@ def build_context(
         multi_level=terrain.flagged_geom.get("multi_niveaux", shapely.MultiPolygon()),
         fields=FieldStore(terrain.grid, cost, None if cache_dir is None else cache_dir / digest),
         homes=homes(terrain),
+        buildings=terrain.building_geom,
+        basins=_large(water, config.basin_min_m2),
     )
+
+
+def _large(water: Sequence[shapely.Geometry], min_m2: float) -> shapely.MultiPolygon:
+    whole = shapely.union_all(water) if water else shapely.MultiPolygon()
+    return shapely.MultiPolygon([p for p in iter_polygons(whole) if p.area >= min_m2])
 
 
 def homes(terrain: Terrain) -> shapely.MultiPolygon:

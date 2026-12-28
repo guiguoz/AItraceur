@@ -38,6 +38,7 @@ from aitraceur.routes.leg import analyze_both_ways, analyze_leg
 from aitraceur.sites.extract import extract_sites
 from aitraceur.terrain.reach import compute_reachability
 from tests.aitraceur.fixtures.maps import bois, village
+from tests.aitraceur.fixtures.maps import place as square
 from tests.aitraceur.fixtures.world import world_of
 from tests.aitraceur.test_layers import add_object
 
@@ -298,7 +299,7 @@ def test_expert_courses_avoid_paths_and_look_for_the_finest_area():
     assert len(fine) >= 5 and all(s.family == "relief" or 40 < s.xy[0] < 210 for s in fine)
     paths = [ref.geom for ref in world.lines.lines if ref.family == "chemin" and ref.line_class == "L1"]
     near = {i for i, s in enumerate(found.sites) if i > FINISH and any(p.distance(shapely.Point(s.xy)) <= 10 for p in paths)}
-    assert near == found.easy
+    assert near == found.easy <= found.by_path
     yellow = replace(world.spec, color=Color.JAUNE)
     plain = build_catalog(
         world.ctx, world.lines, sites, yellow, start_xy=(300, 100), finish_xy=(300, 200), max_course_m=4000, config=ALONE)
@@ -352,3 +353,36 @@ def test_no_control_beside_a_house_but_a_field_is_no_house():
 
     assert near(replace(ALONE, from_homes_m=0.0))
     assert not near(ALONE)
+
+
+def test_controls_keep_away_from_the_edge_of_the_map(yellow):
+    """« Mieux vaut éviter les bordures des cartes » (traceur, 28 décembre 2026)."""
+    edge = yellow.lines.mapped.boundary
+
+    def nearest(config):
+        return min(edge.distance(shapely.Point(s.xy)) for s in yellow.catalog(config).sites[2:])
+
+    assert nearest(replace(ALONE, from_edge_m=0.0)) == 40 and nearest(replace(ALONE, from_edge_m=45.0)) >= 45
+    assert FOREST.from_edge_m == 20
+
+
+def test_a_sprint_stays_among_the_houses():
+    """« Trop de postes dans des champs » (traceur, 28 décembre 2026, Port-en-Bessin)."""
+    houses = [(x, y, x + 12, y + 12) for x in range(20, 180, 30) for y in range(20, 180, 30)]
+    pkg = square(*houses, width=600, height=200)
+    for k in range(40):
+        add_object(pkg, 417000, "P", "Arbre remarquable", [300.0 + 25 * (k % 10), 30.0 + 40 * (k // 10)])
+    w = world_of(pkg, "ISSPROM2019")
+    spec = level_spec(Color.ORANGE, Format.SPRINT)
+    sites = extract_sites(w.pkg, w.reading, w.terrain, compute_reachability(w.terrain))
+    ctx = build_context(w.pkg, w.reading, w.terrain, sites, guided=guided_for(spec))
+
+    def built(n_sites):
+        return build_catalog(
+            ctx, w.lines, sites, spec, start_xy=(10, 10), finish_xy=(190, 10), max_course_m=3000,
+            config=CatalogConfig(max_sites=n_sites, sectors=4, run_in_sites=0, nests=0, workers=0),
+        )
+
+    found = built(30)
+    assert len(found.outside) == 3 and all(found.sites[k].xy[0] > 220 for k in found.outside)
+    assert all(found.sites[k].xy[0] < 280 for k in range(2, len(found.sites)) if k not in found.outside)

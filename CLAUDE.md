@@ -235,6 +235,10 @@ GA génère circuit
   « Générateur actuel » / « Nouveau, à l'essai ». Le moteur v1 reste celui par défaut jusqu'à la porte K7.
 - Ce que l'application évite de proposer (`Rulebook.n_unwanted`) vient des critiques du traceur ; elle ne le reproche pas à un
   circuit dessiné par le traceur. Tableau des remarques : `docs/plan/comptes-rendus/P6.md`.
+- `Rulebook.questions` : ce qu'une jambe donne à trancher (`masse`, `relief`, `bassin`), atouts recherchés par l'assemblage. Le banc et la
+  page de critique ont besoin des dalles (`dtm_dir`, `--dtm`) ; sans elles, tout est à plat.
+- En ville : trous de haie illisibles fermés, papier blanc du bord retiré, deux postes au plus loin des maisons ; sans départ connu,
+  deux grandes zones sans lien sont admises (`Reachability.usable`).
 - En ville seulement, une jambe choisie montre ses itinéraires avec leur distance (`townWays`) ; pas de temps, rien en forêt.
 - Choix du traceur : `{DATA_DIR}/prefs/events.jsonl` (`learn/prefs.py`), ajout seul, sur ce poste.
 - Mesures : `python -m src.aitraceur.evalbench.run v2` ; comparaison à l'aveugle : `tools/blind_page.py` ;

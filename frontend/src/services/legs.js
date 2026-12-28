@@ -78,10 +78,11 @@ const SHARES = Array.from({ length: 41 }, (_, i) => 0.1 + 0.02 * i)
 /**
  * Itinéraires d'une jambe en ville, du plus court au plus long : trois au plus, chacun avec sa distance.
  * Le traceur veut « des distances pas des temps sur ces traits » (28 décembre 2026).
+ * Un détour que personne ne prendrait n'est pas montré : « aucun coureur ne fera ça » (traceur, même jour).
  * `at` : place de l'étiquette, là où l'itinéraire est le plus loin des autres.
  */
 export function townWays({ routes }) {
-  const ways = [...routes].sort((a, b) => a.length_m - b.length_m).slice(0, WAYS.length)
+  const ways = routes.filter((r) => r.natural !== false).sort((a, b) => a.length_m - b.length_m).slice(0, WAYS.length)
     .map(({ length_m, segments }) => ({ text: metres(length_m), coords: segments.flatMap((s) => s.coords) }))
     .filter(({ coords }) => coords.length > 1)
   const sampled = ways.map(({ coords }) => SHARES.map((share) => pointAlong(coords, share)))

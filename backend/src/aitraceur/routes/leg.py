@@ -7,6 +7,7 @@ from collections.abc import Collection, Mapping
 from dataclasses import dataclass, replace
 
 import numpy as np
+import shapely
 from shapely.geometry import LineString, Point
 
 from aitraceur.routes.alternatives import RouteSet, route_alternatives
@@ -21,6 +22,9 @@ from aitraceur.routes.features import (
 from aitraceur.routes.timefield import XY, Route, TimeField, window_cell
 
 LINE_CLASSES = ("L1", "L2", "L3")
+SLOWER = 0.03
+"""Écart de temps à partir duquel un itinéraire qui tourne plus n'intéresse personne. source="traceur, 28/12/2026"
+(Dôme 4 → 5 : 5 % de plus et un virage de plus) ; valeur exacte : implementation."""
 
 
 @dataclass(frozen=True)
@@ -41,6 +45,19 @@ class LegFacts:
     barrier_at_control: bool                   # ville : infranchissable collé au poste, qui commande l'approche
     n_obstacles: int                           # infranchissables sur la ligne droite, à contourner
     multi_level: tuple[bool, ...]              # par itinéraire : passe par un pont, un tunnel…
+    around_m2: float = 0.0
+    """Entre deux itinéraires qui se valent : terrain presque impénétrable en forêt, eau infranchissable en ville."""
+    climb_gap_m: float = 0.0                   # différence de montée entre deux itinéraires qui se valent
+
+    @property
+    def ways(self) -> tuple[RouteFacts, ...]:
+        """Itinéraires qu'un coureur prendrait vraiment, du plus rapide au plus lent : ni détour, ni variante à la fois
+        plus lente et plus compliquée qu'une autre. « Personne ne prendra le vert » (traceur, 28 décembre 2026)."""
+        near = self.routes[:self.n_choices]
+        return tuple(
+            r for k, r in enumerate(near)
+            if not any(r.time_s > (1 + SLOWER) * q.time_s and r.n_turns > q.n_turns for q in near[:k])
+        )
 
     @property
     def flags(self) -> tuple[str, ...]:
@@ -60,6 +77,11 @@ class LegFacts:
         bois pour quelques secondes, ce qu'un coureur ne fait pas (étape 5.6)."""
         shares = [r.on_line_m(classes) / r.length_m for r in self.routes[:self.n_choices] if r.length_m > 0]
         return max(shares, default=None)
+
+
+def across_basin(a_xy: XY, b_xy: XY, ctx: LegContext) -> bool:
+    """En ville : le trait de cette jambe traverse un bassin, une rivière large, un port."""
+    return not ctx.basins.is_empty and LineString([a_xy, b_xy]).intersection(ctx.basins).length >= 10.0
 
 
 def analyze_leg(
@@ -103,6 +125,8 @@ def _turned(found: RouteSet) -> RouteSet:
 
 
 def _search(a_xy: XY, b_xy: XY, ctx: LegContext, guided: Collection[str], radius_m: float | None = None) -> _Found:
+    if radius_m is not None and across_basin(a_xy, b_xy, ctx):
+        radius_m = max(radius_m, ctx.routes.around_basin_m)
     if b_xy < a_xy:
         # Toujours cherchée dans le même sens : deux itinéraires presque aussi rapides pourraient
         # sinon s'échanger selon que l'on part de A ou de B.
@@ -124,6 +148,7 @@ def _describe(found: _Found, ctx: LegContext) -> LegFacts:
     guided = {key: _facts(variants, ctx) for key, variants in found.guided.items()}
     best = routes[0] if routes else None
     times = [r.time_s for r in routes]
+    rivals = [r for r in routes[1:] if r.time_s <= (1 + ctx.routes.choice_eps / (1 if ctx.sprint else 2)) * times[0]]
     return LegFacts(
         a_xy=found.a_xy, b_xy=b_xy, straight_m=straight, routes=routes,
         n_choices=sum(t <= (1 + ctx.routes.choice_eps) * times[0] for t in times),
@@ -142,7 +167,37 @@ def _describe(found: _Found, ctx: LegContext) -> LegFacts:
         barrier_at_control=ctx.sprint and found.from_b is not None and _barrier(b_xy, found.from_b, ctx),
         n_obstacles=_obstacles(found.a_xy, b_xy, best, ctx),
         multi_level=tuple(len(r.xy) > 1 and ctx.multi_level.intersects(LineString(r.xy)) for r in routes),
+        around_m2=max(((_water_m2 if ctx.sprint else _impenetrable_m2)(best.xy, r.xy, ctx) for r in rivals), default=0.0),
+        climb_gap_m=max((abs(r.climb_m - best.climb_m) for r in rivals if None not in (r.climb_m, best.climb_m)), default=0.0),
     )
+
+
+def _between(one: np.ndarray, two: np.ndarray) -> shapely.Geometry:
+    return shapely.make_valid(shapely.polygons(np.concatenate([one, two[::-1]])))
+
+
+def _water_m2(one: np.ndarray, two: np.ndarray, ctx: LegContext) -> float:
+    """Bassin, canal ou rivière entre deux itinéraires : on passe par un pont ou par un autre, ou l'on fait le tour."""
+    return 0.0 if ctx.basins.is_empty else float(_between(one, two).intersection(ctx.basins).area)
+
+
+def _impenetrable_m2(one: np.ndarray, two: np.ndarray, ctx: LegContext) -> float:
+    """Surface presque impénétrable, ou infranchissable, qu'entourent deux itinéraires : ce que l'on contourne d'un
+    côté ou de l'autre."""
+    grid, speed = ctx.grid, ctx.features.speed_class
+    loop = _between(one, two)
+    if loop.area == 0:
+        return 0.0
+    west, south, east, north = loop.bounds
+    rows = np.arange(max(0, int((grid.y0 - north) / grid.res_m)), min(grid.n_rows, int((grid.y0 - south) / grid.res_m) + 1), 2)
+    cols = np.arange(max(0, int((west - grid.x0) / grid.res_m)), min(grid.n_cols, int((east - grid.x0) / grid.res_m) + 1), 2)
+    shut = np.isin(speed[np.ix_(rows, cols)], (0, 5))
+    if not shut.any():
+        return 0.0
+    r, c = np.nonzero(shut)
+    x, y = grid.x0 + (cols[c] + 0.5) * grid.res_m, grid.y0 - (rows[r] + 0.5) * grid.res_m
+    shapely.prepare(loop)
+    return float(shapely.contains_xy(loop, x, y).sum()) * (2 * grid.res_m) ** 2
 
 
 def _facts(found: RouteSet, ctx: LegContext) -> tuple[RouteFacts, ...]:

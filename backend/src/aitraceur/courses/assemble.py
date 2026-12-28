@@ -13,6 +13,7 @@ from aitraceur.courses.constraints import (
     AFTER_LONG_SHARE,
     FINE_WANTED,
     LONG_BEFORE_SHORT_M,
+    MAX_OUTSIDE,
     MAX_SHORT_LEGS,
     Rulebook,
 )
@@ -38,11 +39,13 @@ class AssembleConfig:
     open_cost: float = 1.0           # note retirée par part manquante de postes sans ligne d'arrêt (violet)
     drawing_cost: float = 0.02       # note retirée par défaut du tracé (`Rulebook.n_flaws`)
     asset_gain: float = 0.06         # note ajoutée par atout (`Rulebook.n_assets`)
+    basin_gain: float = 0.12         # pour un choix d'une rive à l'autre : « il aurait fallu » l'exploiter (traceur, 28/12/2026)
     fine_gain: float = 0.03          # et par poste dans la zone la plus riche en petit relief, trois au plus
     asset_pull: float = 0.3          # intérêt ajouté à une jambe qui en apporte un, pour qu'elle soit essayée
     max_candidates: int = 400
 
 
+LURE_SHARE = 0.12                    # part du circuit à laquelle une telle jambe se fait déjà sentir (implementation)
 DEFAULT_ASSEMBLE = AssembleConfig()
 
 
@@ -67,6 +70,7 @@ class _State:
     n_long: int                      # longues jambes à vrai choix
     has_group: bool                  # a déjà son petit amas de postes
     n_fine: int                      # postes dans la zone la plus riche en petit relief
+    questions: frozenset[str]        # ce que le circuit a déjà donné à trancher (`Rulebook.questions`)
     n_setups: int                    # jambes faibles pardonnées parce qu'elles préparent un grand choix
     cells: frozenset[int]
 
@@ -86,6 +90,8 @@ class _Exits:
         self.strategic = np.array([book.is_strategic(leg) for leg in legs], bool)
         last = [book.catalog.to_finish[leg.b] if leg.b in book.homes else None for leg in legs]
         self.home_cost = np.array([math.nan if leg is None else cost(leg) for leg in last], float)
+        asked = [book.questions(leg) for leg in legs]
+        self.asks = {name: np.array([name in found for found in asked], bool) for name in ("masse", "relief", "bassin")}
         self.fine = np.isin(self.to, list(book.catalog.fine))
         self.exit_deg = np.array([leg.exit_bearing_deg for leg in legs], float)
         self.sector = (self.exit_deg / 360 * n_sectors).astype(int) % n_sectors
@@ -111,7 +117,20 @@ class Assembler:
         self.n_long_wanted = book.long_legs.wanted if book.long_legs else 0
         self.max_long = book.long_legs.at_most if book.long_legs else None
         self.groups = book.neighbours & crowded & crowded[:, None]      # paires d'où un petit amas peut naître
+        self.lures = self._lures()
         self.avoided = {i for i, s in enumerate(self.catalog.sites) if s.id in set(book.brief.avoid_ids)}
+
+    def _lures(self) -> dict[str, np.ndarray]:
+        """Pour chaque question à poser au coureur, combien un poste est près du départ d'une jambe qui la pose : de 1, sur
+        place, à 0. Sans ce repère, la recherche passe à côté des quelques jambes qui traversent un bassin."""
+        starts = defaultdict(set)
+        for exits in self.exits.values():
+            for leg in exits.legs:
+                if not self.book.is_dull(leg):
+                    for name in self.book.questions(leg):
+                        starts[name].add(leg.a)
+        reach = LURE_SHARE * self.book.target.max_length_m
+        return {name: np.clip(1 - self.book.dist[:, sorted(found)].min(axis=1) / reach, 0, 1) for name, found in starts.items()}
 
     def _to_go(self) -> list[np.ndarray]:
         """Coût minimal de chaque poste à l'arrivée, selon le nombre de postes imposés déjà pris."""
@@ -127,7 +146,7 @@ class Assembler:
         n = len(self.catalog.sites)
         blocked = self.book.too_close[START].copy()
         blocked[[START, FINISH, *self.avoided]] = True
-        beam = [_State((START,), (), 0.0, blocked, np.zeros(n, int), 0, 0, 0, 0, 0, 0, False, 0, 0, frozenset())]
+        beam = [_State((START,), (), 0.0, blocked, np.zeros(n, int), 0, 0, 0, 0, 0, 0, False, 0, frozenset(), 0, frozenset())]
         found: dict[frozenset[int], tuple[float, tuple[int, ...]]] = {}
         limit = self.book.brief.n_controls[1] if self.book.brief.n_controls else n
         while beam and len(beam[0].stops) <= limit:
@@ -136,7 +155,8 @@ class Assembler:
             for note, _, state in noted:
                 if (stops := self._finish(state)) is not None:
                     key, home = frozenset(stops), self.catalog.to_finish[stops[-2]]
-                    total = note - self.config.drawing_cost * sum(self.book.untidy(leg, home) for leg in state.legs)
+                    more = sum(self.book.untidy(leg, home) for leg in state.legs) + self.book.loose_group(stops)
+                    total = note - self._lured(state) - self.config.drawing_cost * more
                     if key not in found or found[key][0] < total:
                         found[key] = total, stops
             beam = self._keep(noted)
@@ -145,15 +165,23 @@ class Assembler:
     def _note(self, state: _State, used: Counter | None) -> float:
         note = self.book.total(self.book.parts(state.legs))
         # Des jambes trop longues mèneraient à un circuit qui manque de postes.
-        extra = sum(leg.route_m for leg in state.legs) / len(state.legs) / self.max_mean_leg_m - 1
+        # Le grand détour d'une rive à l'autre est voulu : il compte comme une jambe ordinaire.
+        run = sum(min(leg.route_m, self.max_mean_leg_m) if "bassin" in self.book.questions(leg) else leg.route_m for leg in state.legs)
+        extra = run / len(state.legs) / self.max_mean_leg_m - 1
         if extra > 0:
             note -= self.config.long_leg_cost * extra
         note -= self.config.open_cost * self._late(state) + self.config.drawing_cost * state.n_flaws
-        note += self.config.asset_gain * (min(state.n_long, self.n_long_wanted) + state.has_group)
-        note += self.config.fine_gain * min(state.n_fine, FINE_WANTED)
+        note += self.config.asset_gain * (min(state.n_long, self.n_long_wanted) + state.has_group + len(state.questions - {"bassin"}))
+        note += self.config.basin_gain * ("bassin" in state.questions)
+        note += self._lured(state) + self.config.fine_gain * min(state.n_fine, FINE_WANTED)
         if used:
             note -= self.config.reuse_cost * sum(used[i] > 0 for i in state.stops[1:]) / (len(state.stops) - 1)
         return note
+
+    def _lured(self, state: _State) -> float:
+        """Avance donnée à un état qui approche d'une jambe posant une question de plus ; reprise à l'arrivée."""
+        close = [lure[state.stops[-1]] for name, lure in self.lures.items() if name not in state.questions]
+        return self.config.asset_gain / 2 * float(sum(close))
 
     def _late(self, state: _State) -> float:
         """Part des postes sans ligne d'arrêt qui manque encore. Sans ce rappel, la recherche s'aperçoit
@@ -201,6 +229,11 @@ class Assembler:
             value = value + config.asset_pull * exits.strategic[rank]
         if book.max_group and not state.has_group:
             value = value + config.asset_pull * self.groups[last, exits.to[rank]]
+        for name, asks in exits.asks.items():
+            if name not in state.questions:
+                value = value + config.asset_pull * asks[rank]
+                if name in self.lures:
+                    value = value + config.asset_pull / 2 * self.lures[name][exits.to[rank]]
         if state.n_fine < FINE_WANTED:
             value = value + config.asset_pull * exits.fine[rank]
         if config.temperature > 0:                         # tirage de Gumbel : proba ∝ exp(valeur ÷ T)
@@ -224,7 +257,11 @@ class Assembler:
 
     def _add(self, state: _State, leg: LegEntry, cost: float, due: int | None) -> _State | None:
         book, b = self.book, leg.b
+        if b in book.outside and len(book.outside.intersection(state.stops)) >= MAX_OUTSIDE:
+            return None
         if state.stops[-1] in book.easy:                       # bon pour finir, pas au milieu du circuit
+            return None
+        if state.legs and book.led_by_path(state.legs[-1]):    # de même
             return None
         if state.legs and (book.comes_back(state.legs[-1], leg) or book.passes_by(state.legs, leg)):
             return None
@@ -248,10 +285,10 @@ class Assembler:
         grouped = False
         if book.max_group:
             if near[b] > 1:                                # sinon, rien de nouveau
-                places, allowed = book.crowd((*state.stops[1:], b))
+                _places, allowed = book.crowd((*state.stops[1:], b))
                 if not allowed:
                     return None
-                grouped = bool(places)
+            grouped = not state.has_group and near[state.stops[-1]] > 1 and book.tangles((*state.stops, b))
         else:
             blocked |= near >= book.max_cluster
             for old in (*state.stops[1:], b):              # un amas complet ne reçoit plus personne
@@ -263,7 +300,7 @@ class Assembler:
             (*state.stops, b), (*state.legs, leg), state.cost + cost, blocked, near,
             state.n_required + (b == due), changes, crossed, flaws, state.n_short + book.is_short(leg),
             state.n_long + book.is_strategic(leg), state.has_group or grouped, state.n_fine + (b in book.catalog.fine),
-            state.n_setups + setup,
+            state.questions | book.questions(leg), state.n_setups + setup,
             state.cells | {int(book.cell[b])},
         )
 

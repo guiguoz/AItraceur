@@ -22,7 +22,7 @@ from aitraceur.routes.context import build_context
 from aitraceur.routes.leg import analyze_leg
 from aitraceur.sites.extract import extract_sites
 from aitraceur.terrain.reach import compute_reachability
-from tests.aitraceur.fixtures.maps import place
+from tests.aitraceur.fixtures.maps import croix, place
 from tests.aitraceur.fixtures.world import world_of
 
 E0, N0 = 455, 6903          # km, près de Caen
@@ -155,7 +155,9 @@ def test_effort():
 def shifted(pkg):
     """La carte d'essai, posée sur la dalle."""
     for obj in pkg["objects"]:
-        obj["c"] = [[[x + E0 * 1000 + 100, y + N0 * 1000 + 100] for x, y in ring] for ring in obj["c"]]
+        obj["c"] = (np.array(obj["c"]) + (E0 * 1000 + 100, N0 * 1000 + 100)).tolist() if obj["k"] == "L" else [
+            [[x + E0 * 1000 + 100, y + N0 * 1000 + 100] for x, y in ring] for ring in obj["c"]
+        ]
     pkg["bbox"] = [v + d for v, d in zip(pkg["bbox"], (E0 * 1000 + 100, N0 * 1000 + 100) * 2)]
     return pkg
 
@@ -171,9 +173,21 @@ def test_the_flat_way_wins(tmp_path):
     flat = analyze_leg(a, b, build_context(w.pkg, w.reading, w.terrain, sites))
     hilly = analyze_leg(a, b, build_context(w.pkg, w.reading, w.terrain, sites, dtm=dtm))
     assert flat.routes[0].climb_m is None and flat.n_choices == 2
-    assert hilly.n_choices == 1
+    assert hilly.n_choices == 1 and hilly.climb_gap_m == 0             # le détour par la butte n'est pas un choix
     best, other = hilly.routes[:2]
     assert best.climb_m < 1 and other.climb_m > 5
     assert max(best.xy[:, 1]) > south + 70 > max(other.xy[:, 1])
     assert other.time_s == pytest.approx(other.flat_time_s + 2.4 * other.climb_m)
     assert math.isclose(hilly.spread, other.time_s / best.time_s - 1)
+
+
+def test_staying_level_or_climbing_to_the_path(tmp_path):
+    """« Est ce que je continue à flanc ou dois je remonter sur le chemin » (traceur, 28 décembre 2026) : un chemin, plus haut,
+    et la forêt à niveau se valent ; la montée d'écart est mesurée."""
+    pkg = shifted(croix())                                              # un chemin d'est en ouest, à 200 m du bas
+    x0, y0 = E0 * 1000 + 100, N0 * 1000 + 100
+    w = world_of(pkg, "ISOM2017_2")
+    write_tiles(tmp_path, lambda x, y: 0.06 * np.clip(y - y0 - 80, 0, 120))
+    dtm = load_dtm(tmp_path, w.terrain.mapped_geom, EPSG)
+    facts = analyze_leg((x0 + 10, y0 + 80), (x0 + 390, y0 + 80), build_context(w.pkg, w.reading, w.terrain, [], dtm=dtm))
+    assert facts.n_choices >= 2 and facts.climb_gap_m == pytest.approx(7.2, abs=0.8)

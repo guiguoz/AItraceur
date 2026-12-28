@@ -13,7 +13,14 @@ from shapely.geometry import Point
 
 from aitraceur.mapmodel.package import MapObject, MapPackage
 from aitraceur.sites.model import FOREST, SPRINT, XY, Site, SiteConfig
-from aitraceur.sites.shapes import bends, corners, lone_sides, max_dim_m, merge_lines, network
+from aitraceur.sites.shapes import (
+    bends,
+    corners,
+    lone_sides,
+    max_dim_m,
+    merge_lines,
+    network,
+)
 from aitraceur.symbols.classify import MapReading
 from aitraceur.symbols.roles import SymbolSemantics
 from aitraceur.terrain.config import is_sprint
@@ -383,11 +390,11 @@ def _stand_finder(
     base_radius = max(config.stand_radius_m, config.stand_radius_cells * res)
 
     def find(c: _Candidate) -> tuple[XY | None, bool]:
-        """Place du coureur, et si elle est dans la zone principale."""
+        """Place du coureur, et si elle est dans une zone où un circuit peut se tenir."""
         x, y = c.xy
         cell = grid.cell_of(x, y)
         if cell is not None and passable[cell]:
-            return c.xy, bool(labels[cell] == reach.main_label)
+            return c.xy, bool(reach.usable[cell])
         # Un mur épais cache ses propres cellules : on part de son bord, pas de son axe.
         own = 1.5 * c.half_width_m
         radius = base_radius + own
@@ -405,7 +412,7 @@ def _stand_finder(
         px = grid.x0 + (cols + c0 + 0.5) * res
         py = grid.y0 - (rows + r0 + 0.5) * res
         dist = np.round(np.hypot(px - x, py - y), 6)
-        is_main = window[rows, cols] == reach.main_label
+        is_main = reach.usable[r0:r1, c0:c1][rows, cols]
         for k in np.lexsort((cols, rows, dist, ~is_main)):
             if dist[k] <= radius and _in_sight(c.xy, (px[k], py[k]), dist[k], hidden):
                 return (float(px[k]), float(py[k])), bool(is_main[k])

@@ -15,8 +15,11 @@ from dataclasses import asdict, dataclass
 from functools import lru_cache
 from pathlib import Path
 
-import aitraceur
 import shapely
+from pyproj import Transformer
+from shapely.geometry import MultiPolygon, Polygon
+
+import aitraceur
 from aitraceur.levels.ffco import Color, map_limit
 from aitraceur.levels.map_limit import MapMeasures, max_color, measure_map, reason_fr
 from aitraceur.mapmodel.package import MapPackage
@@ -26,9 +29,6 @@ from aitraceur.sites.model import Site
 from aitraceur.symbols.classify import MapReading
 from aitraceur.terrain.layers import Terrain, build_terrain
 from aitraceur.terrain.reach import compute_reachability, inaccessible_geom
-from pyproj import Transformer
-from shapely.geometry import MultiPolygon, Polygon
-
 from api.v2 import storage
 from api.v2.reading import read_stored_map
 
@@ -149,7 +149,7 @@ def compute(
             "passable": round(float(terrain.passable.sum() * cell)),
             "forbidden": round(float((terrain.forbidden & terrain.mapped).sum() * cell)),
             "impassable": round(float((terrain.impassable & terrain.mapped).sum() * cell)),
-            "inaccessible": round(float(terrain.passable.sum() * cell) - reach.area_m2[reach.main_label]),
+            "inaccessible": round(float(terrain.passable.sum() * cell) - sum(reach.area_m2[k] for k in (reach.main_label, *reach.other_labels))),
         },
         "n_components": reach.n_components,
         "warnings": list(terrain.warnings),

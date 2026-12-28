@@ -1,6 +1,7 @@
 """Règles d'un circuit entier (étape 6.5), sur des catalogues dessinés à la main."""
 
 from dataclasses import replace
+from itertools import pairwise
 
 import pytest
 from shapely.geometry import LineString
@@ -9,7 +10,7 @@ from aitraceur.courses import constraints as c
 from aitraceur.courses.constraints import Rulebook, count_crossings
 from aitraceur.courses.model import CourseBrief
 from aitraceur.legs.catalog import FINISH, START
-from aitraceur.levels.ffco import Color
+from aitraceur.levels.ffco import Color, level_spec
 from aitraceur.levels.formats import Format
 from tests.aitraceur.fixtures.catalogs import catalog
 
@@ -337,6 +338,41 @@ def test_an_easy_control_only_ends_the_course():
     assert book.n_assets(stops) == plain.n_assets(stops) + 2                   # deux postes dans la zone la plus riche
 
 
+def test_a_path_that_leads_to_the_control_makes_it_too_easy():
+    """« Poste 12 trop près du chemin », « trop facile pour du violet » (traceur, 28 décembre 2026, Sainte-Anne)."""
+    points = [(0, 0), (900, 900), (400, 0), (400, 500), (800, 820)]
+    along = {(2, 3): {"path_m": 300.0}, (3, 4): {"path_m": 300.0}}
+    cat = replace(black(points, changes=along).catalog, by_path=frozenset({3, 4}))
+    ask = CourseBrief(Color.NOIR, Format.MD, distance_km=(6.0, 8.0))
+    book, plain = Rulebook(cat, ask), black(points)
+    stops = [START, 2, 3, 4, FINISH]
+    assert book.n_unwanted(stops) == plain.n_unwanted(stops) + 1               # le 4 mène à l'arrivée
+    assert not book.led_by_path(replace(book.leg(2, 3), path_m=100.0))         # on arrive à travers bois
+    assert not Rulebook(cat, replace(ask, required_ids=("p3",))).led_by_path(book.leg(2, 3))
+
+
+def test_a_leg_along_a_path_without_choice_is_dull():
+    """« Trop de chemin sur cet interposte » (traceur, 28 décembre 2026, Sainte-Anne)."""
+    points = [(0, 0), (900, 900), (400, 0), (400, 300)]
+    book = black(points, changes={(2, 3): {"path_m": 150.0}})
+    leg = book.leg(2, 3)
+    assert book.is_dull(leg) and not book.is_dull(replace(leg, choice=0.5)) and not book.is_dull(replace(leg, path_m=100.0))
+
+
+def test_left_or_right_of_a_big_mass_is_sought():
+    """« Je passe à l'ouest ou je passe à l'est » ; « à flanc ou […] remonter sur le chemin » (traceur, 28 décembre 2026)."""
+    points = [(0, 0), (900, 900), (400, 0), (400, 500), (800, 820)]
+    asks = {(START, 2): {"around_m2": 70_000.0}, (2, 3): {"around_m2": 20_000.0}, (3, 4): {"climb_gap_m": 12.0, "around_m2": 50_000.0}}
+    book, plain = black(points, changes=asks), black(points)
+    stops = [START, 2, 3, 4, FINISH]
+    assert [sorted(book.questions(book.leg(a, b))) for a, b in pairwise(stops)] == [["masse"], [], ["masse", "relief"], []]
+    assert book.n_assets(stops) == plain.n_assets(stops) + 2                   # chaque question compte une fois
+    assert any("d'un côté ou de l'autre" in told for told in book.reasons_fr(stops, 0))
+    assert any("12 m de montée" in told for told in book.reasons_fr(stops, 2))
+    yellow = Rulebook(replace(book.catalog, spec=level_spec(Color.JAUNE, Format.MD)), CourseBrief(Color.JAUNE, Format.MD))
+    assert not yellow.questions(book.leg(START, 2))                            # trop tôt : un choix simple suffit
+
+
 def test_in_town_only_the_control_before_counts():
     points = [(0, 0), (900, 900), (400, 0), (400, 300), (700, 300), (410, 150)]
     book = Rulebook(catalog(points, color=Color.ORANGE, fmt=Format.SPRINT), CourseBrief(Color.ORANGE, Format.SPRINT))
@@ -375,7 +411,7 @@ def test_a_long_distance_race_wants_two_long_legs():
     cat = catalog(points, color=Color.NOIR, fmt=Format.LD, changes=choice)
     book = Rulebook(cat, CourseBrief(Color.NOIR, Format.LD, distance_km=(10, 14)))
     stops = [START, 2, 3, 4, 5, FINISH]
-    assert book.n_assets(stops) == 2 and book.misplaced_long([book.leg(a, b) for a, b in zip(stops, stops[1:5], strict=False)]) == 0
+    assert book.n_assets(stops) == 2 and book.misplaced_long([book.leg(a, b) for a, b in pairwise(stops)]) == 0
 
 
 def test_easy_levels_and_sprint_have_no_long_leg():
@@ -398,7 +434,21 @@ def test_one_small_group_of_controls_is_allowed_in_sprint():
     forest = catalog([(2 * x, 2 * y) for x, y in PARK])
     assert c.CLUSTER in broken(forest, [START, 2, 3, 4, 6, 8, FINISH], max_crossings=9)
     book = Rulebook(town, CourseBrief(Color.ORANGE, Format.SPRINT))
-    assert book.n_assets([START, 2, 3, 4, 6, 8, FINISH]) == 1 and book.n_assets([START, 2, 3, 4, 8, FINISH]) == 0
+    assert book.n_assets([START, 2, 3, 4, 8, FINISH]) == 0
+
+
+def test_the_small_group_should_confuse_the_runner():
+    """Bayeux, 5-6-7 : « je les aurais fait se croiser afin de déboussoler le coureur » (traceur, 28 décembre 2026)."""
+    sprint = CourseBrief(Color.ORANGE, Format.SPRINT)
+    book = Rulebook(catalog(PARK, color=Color.ORANGE, fmt=Format.SPRINT), sprint)
+    crossed, around = [START, 2, 3, 6, 4, 5, 8, FINISH], [START, 2, 3, 5, 6, 4, 8, FINISH]
+    assert book.tangles(crossed) and book.n_assets(crossed) == 1
+    assert not book.tangles(around) and book.n_assets(around) == 0
+    assert book.loose_group(around) and not book.loose_group(crossed)
+    legs = [book.leg(a, b) for a, b in pairwise(around)]
+    assert book.n_flaws(legs) == 1 + sum(map(book.is_dull, legs)) + sum(book.goes_straight(a.a, a.b, b.b) for a, b in pairwise(legs))
+    behind_a_hedge = catalog(PARK, color=Color.ORANGE, fmt=Format.SPRINT, routes={(3, 6): [(380, 360)]})
+    assert not Rulebook(behind_a_hedge, sprint).tangles(crossed)
 
 
 def test_town_and_forest_do_not_share_the_same_spirit():
@@ -448,3 +498,44 @@ def test_coming_back_the_same_way_is_avoided_in_town_too():
     cat = catalog(points, color=Color.ORANGE, fmt=Format.SPRINT, changes=same)
     book = Rulebook(cat, CourseBrief(Color.ORANGE, Format.SPRINT))
     assert book.comes_back(book.leg(START, 2), book.leg(2, 3))
+
+
+def test_only_two_controls_away_from_the_houses():
+    """« Trop de postes dans des champs » (traceur, 28 décembre 2026, Port-en-Bessin)."""
+    points = [(0, 0), (900, 0), (0, 300), (300, 500), (600, 500), (900, 300)]
+    town = catalog(points, color=Color.ORANGE, fmt=Format.SPRINT)
+    ask, stops = CourseBrief(Color.ORANGE, Format.SPRINT), [START, 2, 3, 4, 5, FINISH]
+    base = Rulebook(town, ask).n_unwanted(stops)
+    assert Rulebook(replace(town, outside=frozenset({2, 3})), ask).n_unwanted(stops) == base
+    fields = replace(town, outside=frozenset({2, 3, 4, 5}))
+    assert Rulebook(fields, ask).n_unwanted(stops) == base + 2
+    chosen = replace(ask, required_ids=("p2", "p3"))                      # le traceur les a voulus
+    assert Rulebook(fields, chosen).n_unwanted(stops) == Rulebook(town, chosen).n_unwanted(stops)
+
+
+def test_a_basin_to_go_around_is_an_asset_in_town():
+    points = [(0, 0), (900, 0), (0, 300), (300, 500), (600, 500)]
+    around = {(2, 3): {"around_m2": 23_000.0}}
+    ask, stops = CourseBrief(Color.ORANGE, Format.SPRINT), [START, 2, 3, 4, FINISH]
+    port, town = (Rulebook(catalog(points, color=Color.ORANGE, fmt=Format.SPRINT, changes=x), ask) for x in (around, {}))
+    assert port.n_assets(stops) == town.n_assets(stops) + 1
+    assert "un bassin à passer d'un côté ou de l'autre" in port.reasons_fr(stops, 1)
+
+
+def test_in_town_too_a_weak_leg_may_set_up_the_next():
+    """« Si le poste 13 est là pour améliorer la qualité du futur 13-14 pourquoi pas, sinon bof » (traceur, 28 décembre 2026)."""
+    points = [(0, 0), (900, 0), (0, 100), (0, 300), (100, 300)]
+    great = catalog(points, color=Color.ORANGE, fmt=Format.SPRINT, changes={(2, 3): {"choice": 0.9}})
+    book = Rulebook(great, CourseBrief(Color.ORANGE, Format.SPRINT))
+    one, two, weak = book.leg(START, 2), book.leg(2, 3), book.leg(3, 4)
+    assert book.is_dull(one) and book.sets_up(one, two) and book.max_setups == 1
+    assert not book.sets_up(one, weak) and not book.sets_up(replace(one, straight_m=150.0), two)
+
+
+def test_a_great_leg_may_be_crossed():
+    """Dans trois des sept grandes jambes données en exemple par le traceur (28 décembre 2026), un autre trait la coupe."""
+    points = [(0, 0), (900, 900), (300, 0), (300, 900), (0, 500), (600, 500)]
+    great = black(points, changes={(2, 3): {"choice": 0.8}})
+    one, two = great.leg(2, 3), great.leg(4, 5)
+    assert great.lines_cross(one, two) and great.is_strategic(one) and not great.untidy(one, two)
+    assert great.untidy(replace(one, choice=0.1), two)

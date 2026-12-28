@@ -145,6 +145,8 @@ describe('itinéraires d’une jambe en ville', () => {
     expect(ways[1].at[1]).toBeCloseTo(0.001)          // sur la partie que les autres ne suivent pas
     expect(townWays({ routes: [routes[1]] })[0].at).toEqual([0.001, 0])
     expect(townWays({ routes: [] })).toEqual([])
+    // Un détour que personne ne prendrait.
+    expect(townWays({ routes: [routes[1], routes[0], { ...routes[2], natural: false }] }).map((w) => w.text)).toEqual(['180 m', '212 m'])
   })
 
   it('demande la jambe par ses emplacements quand il y en a', async () => {

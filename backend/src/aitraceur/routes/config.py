@@ -40,6 +40,11 @@ class RouteConfig:
     corridor_m: float               # à cette distance d'une ligne, le coureur la suit
     sep_m: float                    # deux itinéraires plus proches que cela n'en font qu'un
     choice_eps: float               # écart de temps sous lequel un itinéraire est un choix
+    basin_min_m2: float = 5000.0
+    """En ville, une eau infranchissable au moins aussi grande que cela est un bassin : on en fait le tour, ou l'on
+    passe par un pont ou par un autre. source="implementation" (le bassin sud de Port-en-Bessin fait 2,3 ha)."""
+    around_basin_m: float = 650.0
+    """Rayon où chercher les itinéraires d'une jambe qui traverse un bassin. source="implementation"""
     eps: float = 0.25               # écart de temps au-delà duquel un itinéraire n'est pas cherché
     same_share: float = 0.8
     max_routes: int = 4

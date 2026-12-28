@@ -104,6 +104,16 @@ maximum plus bas que violet ; une carte de ville n'est pas mesurée.
   exception, puisqu'une main courante doit mener à l'arrivée.
 - **Des postes là où la carte est la plus riche en petit relief.** À éviter : des jambes qui traversent ces zones sans
   aucun poste dedans (même guide, p. 27).
+- **Une masse à contourner.** « Je passe à l'ouest ou je passe à l'est » : la grande zone verte de la carte sert à créer un
+  choix. État : oui.
+- **Le flanc ou le chemin.** Rester à niveau, ou monter jusqu'au chemin et redescendre ; c'est la place du poste qui fait
+  hésiter. État : oui, si le relief est chargé.
+- **Une suite de petits interpostes en azimut** est intéressante, mais « un circuit ne peut pas être fait que de ça ».
+  État : en partie, par la répartition des longueurs.
+- **En ville, un petit amas doit déboussoler** : postes dans un même secteur, et traits qui se croisent. État : oui.
+- **En ville, peu de postes dans les champs**, et un choix d'une rive à l'autre d'un bassin quand il y en a un. État : oui.
+- **Éviter le bord de la carte.** Ni les RTS, ni le règlement 2027, ni les guides IOF lus n'en parlent : règle du traceur. État : oui, 20 m.
+- **Un détour que personne ne prendrait n'est pas un choix.** État : oui, en ville.
 
 ## 4. L'arrivée
 

@@ -36,7 +36,7 @@ async def test_leg_along_two_paths(client):
     leg = await _leg(client, await _upload(client, _georeferenced(pkg)), (100, 200), (300, 100))
     fastest = leg["routes"][0]
     assert fastest["length_m"] == pytest.approx(300, rel=0.05)
-    assert fastest["line_share"] > 0.9 and fastest["n_turns"] == 1 and fastest["gap"] == 0
+    assert fastest["line_share"] > 0.9 and fastest["n_turns"] == 1 and fastest["gap"] == 0 and fastest["natural"]
     assert "L1" in {s["kind"] for s in fastest["segments"]}
     assert leg["straight_m"] == pytest.approx(223.6, abs=3)
 

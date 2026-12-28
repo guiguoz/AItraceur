@@ -39,7 +39,7 @@ from aitraceur.routes.context import (
     guided_key,
 )
 from aitraceur.routes.features import RouteFacts
-from aitraceur.routes.leg import LegFacts, analyze_both_ways
+from aitraceur.routes.leg import LegFacts, across_basin, analyze_both_ways
 from aitraceur.routes.timefield import XY
 from aitraceur.sites.lines import LineIndex
 from aitraceur.sites.model import Site
@@ -62,6 +62,15 @@ EASY_PATH_M = 10.0
 """En violet et en noir, un poste à moins de cela d'un chemin net est trop facile : « poste sur un chemin, bof trop
 facile » (traceur, 28 décembre 2026, postes à 0 et 5 m d'un chemin). Le Mémento
 fédéral range la jonction de chemins parmi les postes faciles du premier niveau (`MF_T1`). La distance est source="implementation"."""
+BASIN_M2 = 1000.0
+"""En ville, eau infranchissable entre deux itinéraires qui se valent, à partir de laquelle on choisit son côté. La valeur est
+source="implementation"."""
+TOWN_RADIUS_M, TOWN_BUILT_SHARE = 75.0, 0.05
+"""Un poste est en ville si les bâtiments couvrent cette part du sol autour de lui. Calé sur les circuits critiqués par le
+traceur le 28 décembre 2026 : 0 à 3 % pour les postes « dans des champs » de Port-en-Bessin, 7 à 32 % pour presque tous
+ceux de Bayeux et du Dôme. source="implementation"."""
+BY_PATH_M = 15.0
+"""Un peu plus loin, le poste n'est trop facile que si le chemin y mène (`Rulebook.led_by_path`)."""
 FINE_RADIUS_M, FINE_MIN, FINE_SHARE = 75.0, 15, 0.7
 """La zone la plus riche en petit relief et en rochers : au moins `FINE_MIN` éléments à `FINE_RADIUS_M` à la ronde, et au moins
 `FINE_SHARE` du maximum de la carte. « Zone de micro relief […] pas assez exploitée » (traceur, 28 décembre 2026) ; à éviter :
@@ -79,7 +88,9 @@ class CatalogConfig:
     length_tiers: int = 3
     per_stratum: int = 1
     max_detour: float = 3.0
-    max_leg_share: float = 0.15     # jambe la plus longue, en part de la longueur du circuit
+    max_leg_share: float = 0.18
+    """Jambe la plus longue, en part de la longueur du circuit : 1 106 m sur 6,4 km dans un circuit hongrois donné en exemple
+    par le traceur (28 décembre 2026). source="implementation"."""
     field_margin: float = 1.25      # rayon des champs de temps ÷ jambe la plus longue ; au-delà, trop grand détour
     reach_share: float = 0.6        # départ → poste → arrivée : au plus cette part de la longueur du circuit
     run_in_sites: int = 8           # postes ajoutés près de l'arrivée, au bord d'une ligne en forêt
@@ -91,6 +102,12 @@ class CatalogConfig:
     fine_sites: int = 16            # postes ajoutés dans la zone la plus riche en petit relief
     run_in_per_stratum: int = 4     # jambes qui y mènent, par direction et par longueur
     from_homes_m: float = 0.0       # distance à garder autour des maisons et de leurs jardins
+    basin_pairs: int = 200          # en ville, jambes de plus à essayer d'une rive à l'autre d'un bassin
+    basin_reach: float = 1.5        # leur longueur, au plus tant de fois celle des autres
+    outside_share: float = 0.1      # en ville, part des emplacements prise loin des maisons
+    from_edge_m: float = 20.0
+    """Distance à garder du bord de la carte : « mieux vaut éviter les bordures des cartes » (traceur, 28 décembre 2026,
+    Dôme 7 → 8). Aucun règlement lu n'en parle ; la valeur est source="implementation"."""
     max_off_map_m: float = 30.0     # longueur du trait hors de la carte
     finish_candidates: int = 40     # postes les plus proches de l'arrivée, seuls derniers postes possibles
     workers: int | None = None      # None : tous les cœurs sauf un, six au plus ; 0 : sans processus à part
@@ -118,6 +135,9 @@ class LegEntry:
     line_share: float = 0.0         # vers l'arrivée : part de l'itinéraire le long d'une ligne nette
     choice: float = 0.0             # 0 à 1 : deux itinéraires bien séparés et presque aussi rapides
     road_m: float = 0.0             # le long d'une route large, au plus parmi les itinéraires qui se valent
+    path_m: float = 0.0             # le long d'un chemin net ou d'une autre ligne évidente, sur l'itinéraire de référence
+    around_m2: float = 0.0          # terrain presque impénétrable à contourner d'un côté ou de l'autre (`LegFacts`)
+    climb_gap_m: float = 0.0        # montée de plus ou de moins sur un autre itinéraire qui se vaut (`LegFacts`)
     easy: bool = False              # en violet et en noir : la jambe conviendrait déjà en jaune
     leaves_by: tuple[XY, ...] = ()      # où passent, à `GATE_M` du départ, les itinéraires qui se valent
     arrives_by: tuple[XY, ...] = ()     # et à `GATE_M` de l'arrivée
@@ -140,7 +160,10 @@ class LegCatalog:
     """En ville, distance à courir entre deux postes trop proches à vol d'oiseau (rangs croissants)."""
     warnings: tuple[str, ...] = ()
     easy: frozenset[int] = frozenset()             # en violet et en noir : postes trop faciles, au bord d'un chemin
+    by_path: frozenset[int] = frozenset()          # en violet et en noir : postes que l'on trouve du chemin, s'il y mène
     fine: frozenset[int] = frozenset()             # en violet et en noir : postes de la zone la plus riche en petit relief
+
+    outside: frozenset[int] = frozenset()          # en ville : postes loin des maisons, dans les champs
 
     def leaving(self, a: int) -> list[LegEntry]:
         return [leg for (i, _), leg in self.legs.items() if i == a]
@@ -200,12 +223,20 @@ def build_catalog(
         and math.dist(start_xy, s.xy) + math.dist(s.xy, finish_xy) <= config.reach_share * max_course_m
         and not (config.from_homes_m and ctx.homes.distance(shapely.Point(s.xy)) < config.from_homes_m)
     ]
+    edge = lines.mapped.boundary
+    close = [s for s in close if edge.distance(shapely.Point(s.xy)) >= config.from_edge_m] or close
     fixed = (*ends, *required)
     expert = spec.fmt is not Format.SPRINT and spec.color in (Color.VIOLET, Color.NOIR)
     easy = {s.id for s in close if _on_path(s, lines)} if expert else set()
     hard = [s for s in close if s.id not in easy]
     fine = _finest(hard, sites) if expert else []
-    spread = _spread(hard or close, [s.xy for s in fixed], config.max_sites, rng)
+    outside = {s.id for s in close if not _in_town(s, ctx)} if spec.fmt is Format.SPRINT else set()
+    if len(close) - len(outside) >= config.max_sites / 2:           # sinon, c'est un sprint de parc
+        streets, n_out = [s for s in hard if s.id not in outside], min(len(outside), round(config.outside_share * config.max_sites))
+        spread = _spread(streets, [s.xy for s in fixed], config.max_sites - n_out, rng)
+        spread += _spread([s for s in hard if s.id in outside], [s.xy for s in (*fixed, *spread)], n_out, rng)
+    else:
+        outside, spread = set(), _spread(hard or close, [s.xy for s in fixed], config.max_sites, rng)
     in_fine = _spread(fine, [s.xy for s in fixed], config.fine_sites, rng)
     run_in = _run_in(close, finish_xy, lines if spec.fmt is not Format.SPRINT else None, config, easy)
     bounds, radius_m = leg_window(spec, max_course_m, config)
@@ -216,6 +247,7 @@ def build_catalog(
     inside += [
         tuple(sorted((rank[a.id], rank[b.id]))) for a, b in combinations(in_fine, 2) if bounds[0] <= math.dist(a.xy, b.xy) <= bounds[1]
     ]
+    inside += _across(kept, len(fixed), bounds, ctx, config, rng)
     chosen = _pairs(kept, len(fixed), {rank[s.id] for s in run_in}, bounds, config, rng)
     pairs, n_off = _on_map(sorted({*chosen, *inside}), kept, len(fixed), lines, config)
     last = _last_legs(kept, bounds[1], config)
@@ -237,13 +269,20 @@ def build_catalog(
         examined=len(legs) + sum(refused.values()), refused=dict(sorted(refused.items(), key=lambda x: (-x[1], x[0]))),   # sans dépendre de l'ordre des calculs
         n_allowed_sites=len(allowed), near_run_m=near, warnings=warnings,
         easy=frozenset(rank[i] for i in easy & rank.keys()),
+        by_path=frozenset(k for s in kept if expert and (k := rank.get(s.id)) and _on_path(s, lines, BY_PATH_M)),
         fine=frozenset(rank[s.id] for s in fine if s.id in rank),
+        outside=frozenset(rank[i] for i in outside & rank.keys()),
     )
 
 
 # ---------------------------------------------------------------------------
 # Tri des emplacements et des paires
 # ---------------------------------------------------------------------------
+
+def _in_town(site: Site, ctx: LegContext) -> bool:
+    around = shapely.Point(site.xy).buffer(TOWN_RADIUS_M, quad_segs=4)
+    return ctx.buildings.intersection(around).area >= TOWN_BUILT_SHARE * around.area
+
 
 def _spread(sites: Sequence[Site], around: Sequence[XY], n: int, rng: np.random.Generator) -> list[Site]:
     """`n` emplacements bien répartis : chacun est le plus loin possible des précédents."""
@@ -284,6 +323,20 @@ def _pairs(
     return sorted(found)
 
 
+def _across(
+    sites: Sequence[Site], n_fixed: int, bounds: tuple[float, float], ctx: LegContext, config: CatalogConfig, rng: np.random.Generator,
+) -> list[tuple[int, int]]:
+    """Jambes d'une rive à l'autre d'un bassin : sans elles, un circuit de port reste du même côté."""
+    if ctx.basins.is_empty:
+        return []
+    low, high = max(bounds[0], 80.0), config.basin_reach * bounds[1]
+    pairs = [
+        (i, j) for i, j in combinations(range(n_fixed, len(sites)), 2)
+        if low <= math.dist(sites[i].stand_xy, sites[j].stand_xy) <= high and across_basin(sites[i].stand_xy, sites[j].stand_xy, ctx)
+    ]
+    return [pairs[k] for k in sorted(rng.permutation(len(pairs))[:config.basin_pairs])]
+
+
 def _stratified(
     rank: np.ndarray, delta: np.ndarray, dist: np.ndarray, bounds: tuple[float, float],
     config: CatalogConfig, rng: np.random.Generator, per_stratum: int,
@@ -317,8 +370,8 @@ def _run_in(
     return _spread(near, [finish], config.run_in_sites, np.random.default_rng(0))
 
 
-def _on_path(site: Site, lines: LineIndex) -> bool:
-    return any(ref.family == "chemin" for ref in lines.within(shapely.Point(site.xy).buffer(EASY_PATH_M), ("L1",)))
+def _on_path(site: Site, lines: LineIndex, within_m: float = EASY_PATH_M) -> bool:
+    return any(ref.family == "chemin" for ref in lines.within(shapely.Point(site.xy).buffer(within_m), ("L1",)))
 
 
 def _finest(sites: Sequence[Site], every: Sequence[Site]) -> list[Site]:
@@ -519,7 +572,7 @@ def _analyze(batch: list[tuple[int, int]]) -> _Found:
             verdict = leg_conformity(leg, job.sites[m], job.sites[n], job.spec, job.lines, a_is_start=m == START)
             if not verdict.ok:
                 found.refused[verdict.violations[0].param] += 1
-            elif leg.detour > job.max_detour:
+            elif leg.detour > job.max_detour and not is_basin_choice(leg):
                 found.refused[NO_ACCESS] += 1
             else:
                 interest = leg_interest(leg, job.sites[n], job.spec, eps)
@@ -528,6 +581,12 @@ def _analyze(batch: list[tuple[int, int]]) -> _Found:
                 ).ok
                 found.legs[m, n] = replace(leg_entry(m, n, leg, job.spec, interest), easy=easy)
     return found
+
+
+def is_basin_choice(leg: LegFacts) -> bool:
+    """Une jambe d'une rive à l'autre fait un grand détour, et c'est voulu : « créer un choix qui traverse le bassin »
+    (traceur, 28 décembre 2026, Port-en-Bessin)."""
+    return leg.around_m2 >= BASIN_M2
 
 
 def leg_entry(a: int, b: int, leg: LegFacts, spec: LevelSpec, interest: Interest) -> LegEntry:
@@ -542,6 +601,7 @@ def leg_entry(a: int, b: int, leg: LegFacts, spec: LevelSpec, interest: Interest
         has_catching=any(s is not None and s.dist_m <= limit for s in leg.catching.values()),
         route_xy=tuple(map(tuple, route.xy.tolist())),
         road_m=max((r.road_m for r in _near_best(leg)), default=0.0),
+        path_m=route.on_line_m(("L1",)), around_m2=leg.around_m2, climb_gap_m=leg.climb_gap_m,
         leaves_by=_gates(leg, at_end=False), arrives_by=_gates(leg, at_end=True),
     )
 

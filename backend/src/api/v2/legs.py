@@ -113,6 +113,7 @@ def place_of(point: LegPoint, prepared: PreparedMap, name: str) -> tuple[float, 
 def _leg_out(facts: LegFacts, prepared: PreparedMap, pace: float) -> dict:
     convert = lnglat_converter(prepared.data.epsg)
     best_s = facts.routes[0].time_s if facts.routes else 0.0
+    ways = facts.ways
     caught = [(cls, facts.catching[cls]) for cls in LINE_CLASSES if facts.catching[cls] is not None]
     cls, line = min(caught, key=lambda c: c[1].dist_m, default=(None, None))
     return {
@@ -128,6 +129,7 @@ def _leg_out(facts: LegFacts, prepared: PreparedMap, pace: float) -> dict:
                 "line_share": round(r.on_line_m(_CLEAR_LINES) / r.length_m, 3) if r.length_m else 0.0,
                 "max_offline_m": round(max((o.length_m for o in r.offline_runs(_CLEAR_LINES, open_counts=True)), default=0.0), 1),
                 "n_turns": r.n_turns,
+                "natural": any(r is way for way in ways),
                 "segments": _segments(r, convert),
             }
             for r in facts.routes

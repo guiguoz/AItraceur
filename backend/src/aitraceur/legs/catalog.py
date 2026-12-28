@@ -69,8 +69,13 @@ TOWN_RADIUS_M, TOWN_BUILT_SHARE = 75.0, 0.05
 """Un poste est en ville si les bâtiments couvrent cette part du sol autour de lui. Calé sur les circuits critiqués par le
 traceur le 28 décembre 2026 : 0 à 3 % pour les postes « dans des champs » de Port-en-Bessin, 7 à 32 % pour presque tous
 ceux de Bayeux et du Dôme. source="implementation"."""
-BY_PATH_M = 15.0
-"""Un peu plus loin, le poste n'est trop facile que si le chemin y mène (`Rulebook.led_by_path`)."""
+BY_PATH_M = 25.0
+"""Un peu plus loin, le poste n'est trop facile que si le chemin y mène (`Rulebook.led_by_path`). « Poste trop près du
+chemin » (traceur, 28 décembre 2026) : 12, 13 et 21 m à Sainte-Anne. source="implementation"."""
+PATH_WORTH, PATH_SHARE, OFF_PATH_M = 1.15, 0.35, 35.0
+"""Le chemin mène au poste s'il existe un itinéraire, plus lent de 15 % au plus, qui suit un chemin sur au moins 35 % et ne le
+quitte qu'à 35 m du poste ou moins. À la même distance d'un chemin, un poste où l'on arrive à travers bois convient. Valeurs
+calées sur les jambes jugées par le traceur le 28 décembre 2026 (P6.md). source="implementation"."""
 FINE_RADIUS_M, FINE_MIN, FINE_SHARE = 75.0, 15, 0.7
 """La zone la plus riche en petit relief et en rochers : au moins `FINE_MIN` éléments à `FINE_RADIUS_M` à la ronde, et au moins
 `FINE_SHARE` du maximum de la carte. « Zone de micro relief […] pas assez exploitée » (traceur, 28 décembre 2026) ; à éviter :
@@ -139,6 +144,7 @@ class LegEntry:
     choice: float = 0.0             # 0 à 1 : deux itinéraires bien séparés et presque aussi rapides
     road_m: float = 0.0             # le long d'une route large, au plus parmi les itinéraires qui se valent
     path_m: float = 0.0             # le long d'un chemin net ou d'une autre ligne évidente, sur l'itinéraire de référence
+    path_ends_near: bool = False    # un itinéraire facile suit un tel chemin et ne le quitte que tout près du poste
     around_m2: float = 0.0          # terrain presque impénétrable à contourner d'un côté ou de l'autre (`LegFacts`)
     climb_gap_m: float = 0.0        # montée de plus ou de moins sur un autre itinéraire qui se vaut (`LegFacts`)
     easy: bool = False              # en violet et en noir : la jambe conviendrait déjà en jaune
@@ -605,7 +611,7 @@ def leg_entry(a: int, b: int, leg: LegFacts, spec: LevelSpec, interest: Interest
         has_catching=any(s is not None and s.dist_m <= limit for s in leg.catching.values()),
         route_xy=tuple(map(tuple, route.xy.tolist())),
         road_m=max((r.road_m for r in _near_best(leg)), default=0.0),
-        path_m=route.on_line_m(("L1",)), around_m2=leg.around_m2, climb_gap_m=leg.climb_gap_m,
+        path_m=route.on_line_m(("L1",)), path_ends_near=_path_ends_near(leg), around_m2=leg.around_m2, climb_gap_m=leg.climb_gap_m,
         leaves_by=_gates(leg, at_end=False), arrives_by=_gates(leg, at_end=True),
     )
 
@@ -623,6 +629,13 @@ def finish_entry(a: int, leg: LegFacts, spec: LevelSpec) -> LegEntry:
 def _near_best(leg: LegFacts) -> list[RouteFacts]:
     """Les itinéraires qui valent le plus rapide."""
     return [r for r in leg.routes if r.time_s <= NEAR_BEST * leg.routes[0].time_s and r.length_m > 0]
+
+
+def _path_ends_near(leg: LegFacts) -> bool:
+    return any(
+        r.time_s <= PATH_WORTH * leg.routes[0].time_s and r.on_line_m(("L1",)) >= PATH_SHARE * r.length_m
+        and r.left_line_m(("L1",)) <= OFF_PATH_M for r in leg.routes
+    )
 
 
 def _gates(leg: LegFacts, *, at_end: bool) -> tuple[XY, ...]:

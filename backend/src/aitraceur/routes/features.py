@@ -79,6 +79,11 @@ class RouteFacts:
         """Longueur parcourue le long d'une ligne de ces classes."""
         return float(self._share_m[np.isin(self.line_class, _ranks(classes))].sum())
 
+    def left_line_m(self, classes: Collection[str]) -> float:
+        """Distance courue après avoir quitté la dernière ligne de ces classes ; tout l'itinéraire s'il n'en suit pas."""
+        followed = np.flatnonzero(np.isin(self.line_class, _ranks(classes)))
+        return self.length_m - float(self.s_m[followed[-1]]) if len(followed) else self.length_m
+
     @property
     def road_m(self) -> float:
         """Longueur parcourue le long d'une route large."""

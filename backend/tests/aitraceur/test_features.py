@@ -6,6 +6,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
+from aitraceur.legs.catalog import _path_ends_near
 from aitraceur.routes.context import PHYSICAL, FieldStore, build_context, radius_for
 from aitraceur.routes.leg import across_basin, analyze_both_ways, analyze_leg
 from aitraceur.sites.extract import extract_sites
@@ -57,6 +58,20 @@ def test_two_paths_and_one_turn(cross):
     assert facts.detour == pytest.approx(300 / math.hypot(200, 100), rel=0.05)
     assert best.exit_bearing_deg == pytest.approx(90, abs=6)
     assert best.approach_bearing_deg == pytest.approx(180, abs=6)
+
+
+def test_what_is_left_to_run_after_the_path_is_measured(cross):
+    """« Poste trop près du chemin » (traceur, 28 décembre 2026) : ce qui compte est où l'on quitte le chemin."""
+    route = leg(cross, (100, 200), (450, 160)).routes[0]
+    assert 30 <= route.left_line_m({"L1"}) <= 60                               # le poste est à 40 m du chemin
+    through = leg(cross, (30, 60), (80, 60)).routes[0]
+    assert through.left_line_m({"L1"}) == through.length_m                     # aucun chemin suivi
+
+
+def test_a_path_may_lead_almost_to_the_control(cross):
+    assert _path_ends_near(leg(cross, (100, 200), (450, 180)))
+    assert not _path_ends_near(leg(cross, (100, 200), (450, 120)))             # 80 m à chercher à travers bois
+    assert not _path_ends_near(leg(cross, (350, 120), (450, 120)))             # tout se court à travers bois
 
 
 def test_running_along_a_wide_road_is_measured(cross):

@@ -341,13 +341,13 @@ def test_an_easy_control_only_ends_the_course():
 def test_a_path_that_leads_to_the_control_makes_it_too_easy():
     """« Poste 12 trop près du chemin », « trop facile pour du violet » (traceur, 28 décembre 2026, Sainte-Anne)."""
     points = [(0, 0), (900, 900), (400, 0), (400, 500), (800, 820)]
-    along = {(2, 3): {"path_m": 300.0}, (3, 4): {"path_m": 300.0}}
+    along = {(2, 3): {"path_ends_near": True}, (3, 4): {"path_ends_near": True}}
     cat = replace(black(points, changes=along).catalog, by_path=frozenset({3, 4}))
     ask = CourseBrief(Color.NOIR, Format.MD, distance_km=(6.0, 8.0))
     book, plain = Rulebook(cat, ask), black(points)
     stops = [START, 2, 3, 4, FINISH]
     assert book.n_unwanted(stops) == plain.n_unwanted(stops) + 1               # le 4 mène à l'arrivée
-    assert not book.led_by_path(replace(book.leg(2, 3), path_m=100.0))         # on arrive à travers bois
+    assert not book.led_by_path(replace(book.leg(2, 3), path_ends_near=False))    # on arrive à travers bois
     assert not Rulebook(cat, replace(ask, required_ids=("p3",))).led_by_path(book.leg(2, 3))
 
 

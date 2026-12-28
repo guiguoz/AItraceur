@@ -131,10 +131,9 @@ CLIMB_GAP_M = 8.0
 """Deux questions que la carte peut poser au coureur, à chercher quand elle s'y prête : contourner une grande masse
 impénétrable d'un côté ou de l'autre, au moins la moitié de la plus grosse de la carte (« je passe à l'ouest ou je passe à l'est »), et rester à flanc ou monter jusqu'au
 chemin (traceur, 28 décembre 2026). Les seuils sont source="implementation"."""
-PATH_SHARE, DULL_PATH_SHARE = 0.5, 0.4
-"""En violet et en noir. Un poste à moins de 15 m d'un chemin est trop facile si ce chemin fait au moins la moitié de
-l'itinéraire ; une jambe sans choix qui en suit un sur 40 % est faible (« trop de chemin »). Valeurs calées sur 71 jambes
-jugées par le traceur le 28 décembre 2026 (P6.md)."""
+DULL_PATH_SHARE = 0.4
+"""En violet et en noir, une jambe sans choix qui suit un chemin sur 40 % est faible (« trop de chemin »). Valeur calée sur
+71 jambes jugées par le traceur le 28 décembre 2026 (P6.md)."""
 MIN_CHOICE = 0.5
 AFTER_LONG_SHARE = 0.5
 """Moyenne distance : « suivant les possibilités […] un poste à poste plus long (800 à 1000 m) proposant des choix
@@ -260,8 +259,7 @@ class Rulebook:
     def led_by_path(self, leg: LegEntry) -> bool:
         """Le chemin amène le coureur au poste, à quelques mètres près."""
         return (
-            self.picky and leg.b in self.catalog.by_path and leg.b not in self.required
-            and leg.path_m >= PATH_SHARE * leg.route_m
+            self.picky and leg.path_ends_near and leg.b in self.catalog.by_path and leg.b not in self.required
         )
 
     @cached_property

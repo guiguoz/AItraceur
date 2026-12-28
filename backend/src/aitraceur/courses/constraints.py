@@ -87,6 +87,10 @@ le long d'une route). « a fast route choice should not only be a road choice »
 juin 2020, p. 12). Une longue jambe
 garde donc le droit d'offrir un itinéraire qui prend un peu la route. La carte ne dit pas si des voitures y passent.
 Les deux seuils, à dépasser ensemble, sont source="implementation"."""
+ALONG_STREET_M, ALONG_STREET_DETOUR = 150.0, 1.2
+"""En ville, une jambe de cette longueur, sans choix, où l'on court presque droit vers le poste : « sans intérêt, on longe la
+route » (traceur, 28 décembre 2026, Port-en-Bessin 8 → 9 : 229 m sous le trait, 253 m à courir). Les cinq autres jambes sans choix
+de plus de 100 m des trois villes, jugées bonnes, demandent 1,29 à 1,73 fois le trait. source="implementation"."""
 FINE_WANTED = 3                      # postes cherchés dans la zone la plus riche en petit relief (implementation)
 PASS_BY_M = 60.0
 PASS_BY_TOWN_M = 20.0
@@ -294,6 +298,13 @@ class Rulebook:
         """En forêt, la jambe se court le long d'une route. Permis pour aller à un poste imposé ou en repartir."""
         return self.picky and self._forest and leg.road_m > max(ALONG_ROAD_M, ALONG_ROAD_SHARE * leg.route_m) and not {leg.a, leg.b} & set(self.required)
 
+    def follows_street(self, leg: LegEntry) -> bool:
+        """En ville, une longue jambe toute droite et sans choix. Permis vers l'arrivée, pour un poste imposé ou en repartant."""
+        return (
+            self.picky and not self._forest and leg.b != FINISH and leg.choice < DULL_CHOICE and leg.straight_m >= ALONG_STREET_M
+            and leg.route_m <= ALONG_STREET_DETOUR * leg.straight_m and not {leg.a, leg.b} & set(self.required)
+        )
+
     @cached_property
     def _near_routes(self) -> dict[tuple[int, int], frozenset[int]]:
         """Postes près desquels passe l'itinéraire de chaque jambe."""
@@ -463,6 +474,7 @@ class Rulebook:
             + (stops[-2] not in self.homes)
             + self.misplaced_long(legs[:-1])
             + sum(map(self.follows_road, legs))
+            + sum(map(self.follows_street, legs))
             + len(self.easy.intersection(stops[1:-2]))
             + len(self.at_finish.intersection(stops[2:-2]))
             + max(0, len(self.outside.intersection(stops[1:-1])) - MAX_OUTSIDE)

@@ -103,7 +103,7 @@ class Assembler:
         self.cost = book.target.cost
         leaving = defaultdict(list)
         for (a, _), leg in self.catalog.legs.items():
-            if not book.follows_road(leg) and leg.b not in book.easy - book.homes:
+            if not book.follows_road(leg) and not book.follows_street(leg) and leg.b not in book.easy - book.homes:
                 leaving[a].append(leg)
         self.exits = {a: _Exits(legs, self.cost, book, config.sectors) for a, legs in leaving.items()}
         # Aucune jambe ne coûte moins, par mètre à vol d'oiseau : de quoi borner ce qui reste à courir.

@@ -291,11 +291,16 @@ def test_the_search_goes_and_gets_the_leg_across_the_basin():
     points = [(0.0, 0.0), (0.0, 60.0)] + [(x + rng.uniform(-20, 20), y + rng.uniform(-20, 20)) for x in range(80, 700, 110) for y in range(0, 500, 110)]
     across = max(((a, b) for a in range(2, len(points)) for b in range(2, len(points)) if a != b and 250 < math.dist(points[a], points[b]) < 300),
                  key=lambda p: points[p[0]][0] + points[p[1]][0])
-    changes = {across: {"around_m2": 23_000.0, "route_m": 600.0, "interest": 0.5, "choice": 0.8}}
+    # Ailleurs, on tourne dans les rues : une ville où tout va droit n'offrirait que des jambes « qui longent la route ».
+    streets = {
+        (a, b): {"route_m": 1.25 * math.dist(points[a], points[b])}
+        for a in range(len(points)) for b in range(1, len(points)) if a not in (b, 1)
+    }
+    changes = streets | {across: {"around_m2": 23_000.0, "route_m": 600.0, "interest": 0.5, "choice": 0.8}}
     ask = CourseBrief(Color.ORANGE, Format.SPRINT, distance_km=(2.0, 3.0), n_proposals=1)
 
     def takes_it(marked):
-        cat = catalog(points, color=Color.ORANGE, fmt=Format.SPRINT, changes={across: changes[across] | ({} if marked else {"around_m2": 0.0})})
+        cat = catalog(points, color=Color.ORANGE, fmt=Format.SPRINT, changes=changes | {across: changes[across] | ({} if marked else {"around_m2": 0.0})})
         return across in pairwise(assemble(cat, ask).courses[0].stops)
 
     assert takes_it(True) and not takes_it(False)

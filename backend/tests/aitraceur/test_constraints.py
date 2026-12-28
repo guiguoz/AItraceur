@@ -310,6 +310,28 @@ def test_a_complex_leg_may_use_another_control():
     assert under.passes_by([under.leg(*k) for k in done], under.leg(4, 5))     # un poste sous le trait reste refusé
 
 
+def test_a_town_leg_does_not_run_straight_along_a_street():
+    """« Sans intérêt, on longe la route » (traceur, 28 décembre 2026, Port-en-Bessin 8 → 9)."""
+    points = [(0, 0), (900, 900), (400, 0), (400, 229), (800, 229), (800, 100)]
+    changes = {(2, 3): {"route_m": 253.0, "choice": 0.0}, (3, 4): {"route_m": 440.0, "choice": 0.6}, (4, 5): {"route_m": 131.0, "choice": 0.0}}
+
+    def town(**options):
+        return Rulebook(catalog(points, color=Color.ORANGE, fmt=Format.SPRINT, **options), CourseBrief(Color.ORANGE, Format.SPRINT))
+
+    book = town(changes=changes)
+    assert book.follows_street(book.leg(2, 3))
+    assert not book.follows_street(book.leg(3, 4))                             # un vrai choix
+    assert not book.follows_street(book.leg(4, 5))                             # courte
+    winding = town(changes=changes | {(2, 3): {"route_m": 300.0, "choice": 0.0}})
+    assert not winding.follows_street(winding.leg(2, 3))                       # on tourne dans les rues
+    assert book.n_unwanted([0, 2, 3, 4, 1]) == winding.n_unwanted([0, 2, 3, 4, 1]) + 1
+    assert not book.relaxed().follows_street(book.leg(2, 3))
+    kept = Rulebook(book.catalog, CourseBrief(Color.ORANGE, Format.SPRINT, required_ids=("p3",)))
+    assert not kept.follows_street(kept.leg(2, 3))
+    forest = black(points, changes=changes)
+    assert not forest.follows_street(forest.leg(2, 3))
+
+
 def test_a_leg_does_not_follow_a_road():
     """« 6-7 la route, non » (traceur, 28 décembre 2026)."""
     points = [(0, 0), (900, 900), (400, 0), (400, 500), (800, 500)]

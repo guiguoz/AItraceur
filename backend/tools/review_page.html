@@ -61,7 +61,7 @@ const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}}
 let V={x:0,y:0,k:1},leg=null
 const box=$('map'),C=()=>D.courses[S.at],mine=()=>S.all[C().id]??={note:'',legs:{}}
 const el=(t,p={},...kids)=>{const e=Object.assign(document.createElement(t),p);e.append(...kids);return e}
-const name=k=>{const n=C().legs.length;return `${k?k:'Départ'} → ${k===n-1?'arrivée':k+1}`}
+const name=(k,n=C().legs.length)=>{return `${k?k:'Départ'} → ${k===n-1?'arrivée':k+1}`}
 
 function svg(){
   const {points:p,circle:r,size:[w,h]}=C(),q=r*1.15,cut=(a,b,end)=>{const d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d<2*q)return'';const u=[(b[0]-a[0])/d*q,(b[1]-a[1])/d*q]
@@ -106,11 +106,12 @@ function show(){const c=C();$('pick').value=S.at
   const km=x=>x.toFixed(1).replace('.',',')+' km',run=c.town?`${km(c.legs.reduce((n,l)=>n+l.routes[0].m,0)/1000)} à courir, `:''
   $('facts').textContent=`${run}${km(c.km)} sous le trait, ${c.points.length-2} postes`
   $('note').value=mine().note;draw();ways();list();fit()}
-const text=()=>D.courses.map((c,i)=>{const a=S.all[c.id];if(!a)return''
-  const was=S.at;S.at=i
-  const l=Object.entries(a.legs).filter(([,x])=>x.say||x.note).map(([k,x])=>`  ${name(+k)} : ${[SAY[x.say],x.note].filter(Boolean).join(', ')}`)
-  S.at=was;if(a.note)l.push('  Circuit entier : '+a.note)
-  return l.length?c.name+'\n'+l.join('\n'):''}).filter(Boolean).join('\n\n')
+const notes=(title,id,n)=>{const a=S.all[id];if(!a)return''
+  const l=Object.entries(a.legs).filter(([,x])=>x.say||x.note).map(([k,x])=>`  ${name(+k,n)} : ${[SAY[x.say],x.note].filter(Boolean).join(', ')}`)
+  if(a.note)l.push('  Circuit entier : '+a.note)
+  return l.length?title+'\n'+l.join('\n'):''}
+// Un circuit refait garde les remarques faites sur sa version précédente : elles restent dans la copie.
+const text=()=>D.courses.flatMap(c=>[notes(c.name,c.id,c.legs.length),c.was?notes(c.name+' (version précédente)',c.was.id,c.was.legs):'']).filter(Boolean).join('\n\n')
 
 D.courses.forEach((c,i)=>$('pick').append(el('option',{value:i,textContent:`${c.name}, ${c.text.toLowerCase()}`})))
 $('pick').onchange=e=>{S.at=+e.target.value;leg=null;keep();show()}

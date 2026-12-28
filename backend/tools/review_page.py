@@ -60,6 +60,8 @@ def legs_of(bench: Bench, points: list[tuple[float, float]]) -> list[dict]:
             tags.append("le grand choix du circuit")
         elif {k - 1, k} <= group:
             tags.append("petit amas de postes")
+        elif book.is_dull(leg) and k < len(checked.course.legs) and book.sets_up(leg, checked.course.legs[k]):
+            tags.append("prépare le grand choix")
         elif book.is_dull(leg):
             tags.append("l'application la trouve faible")
         legs.append({

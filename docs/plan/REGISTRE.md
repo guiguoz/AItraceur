@@ -115,6 +115,7 @@ ce plan.
 | E98 | Dans le jaune de Caen, la jambe 6 → 7 refusée par le traceur (« la route, non ») suit une route large sur 246 m de 518. | `courses/constraints.py` (`follows_road`), `test_features.py`, `test_constraints.py` | 2026-12-28 |
 | E99 | Dans le violet de Caen, deux des trois postes jugés trop faciles sont à 0 et 5 m d'un chemin net ; un poste jugé bon en est à 5 m aussi. La distance au chemin n'explique donc pas tout. | `legs/catalog.py` (`_on_path`), `test_catalog.py` | 2026-12-28 |
 | E100 | ISOM 2017-2, symbole 508 : un layon à fond jaune est de course aisée, à fond vert 30 % ralentie, à fond vert 60 % de marche ; il était lu partout comme de la forêt ordinaire. Sur Kûti, 124 objets concernés. Les numéros de variante suivent le jeu de symboles d'OCAD ; une carte numérotée autrement n'aurait que la vitesse fausse. | https://omapwiki.orienteering.sport/symbols/508-narrow-ride-or-linear-trace-through-the-terrain/ ; `test_symbol_semantics.py` | 2026-12-28 |
+| E101 | Les guides admettent un poste sans grand intérêt s'il prépare une très bonne jambe ; aucun ne dit combien de fois. | IOF, Guidelines for Forest Course Planning, juin 2020, §3.4.1 ; https://www.papo.org.nz/assets/Uploads/British-Orienteering-Federation-Course-Planning-Guide.pdf | 2026-12-28 |
 
 ## Réfuté
 

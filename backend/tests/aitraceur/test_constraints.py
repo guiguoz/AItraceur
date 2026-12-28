@@ -414,6 +414,27 @@ def test_town_and_forest_do_not_share_the_same_spirit():
     assert not town.is_dull(replace(one, exit_bearing_deg=200.0))            # il faut sortir dans l'autre sens
 
 
+def test_a_weak_short_leg_may_set_up_the_great_one():
+    """« Une sorte de pré-poste avant de créer le chef d'œuvre », mais « le mieux étant d'avoir le max d'interpostes top »
+    (traceur, 28 décembre 2026)."""
+    points = [(0, 0), (900, 900), (300, 0), (500, 100), (500, 1000), (700, 1100), (700, 200)]
+    weak = {k: {"easy": True} for k in ((2, 3), (4, 5))}
+    great = {(3, 4): {"choice": 0.8}, (5, 6): {"choice": 0.8}}
+    book = black(points, changes=weak | great)
+    pre, big = book.leg(2, 3), book.leg(3, 4)
+    assert book.is_dull(pre) and book.is_strategic(big) and book.sets_up(pre, big)
+    assert not book.sets_up(replace(pre, straight_m=0.6 * big.straight_m), big)          # une liaison reste courte
+    assert not book.sets_up(pre, replace(big, choice=0.1))                               # rien à préparer
+    first = book.leg(START, 2)
+    alone = black(points, changes=great)
+    assert book.n_flaws([first, pre, big]) == alone.n_flaws([first, pre, big])
+    twice = [first, pre, big, book.leg(4, 5), book.leg(5, 6)]
+    clean = [alone.leg(leg.a, leg.b) for leg in twice]
+    assert book.n_flaws(twice) == alone.n_flaws(clean) + 1                               # une seule fois en moyenne distance
+    assert "prépare le grand choix qui suit" in book.reasons_fr([START, 2, 3, 4, FINISH], 1)
+    assert "prépare le grand choix qui suit" not in alone.reasons_fr([START, 2, 3, 4, FINISH], 1)
+
+
 def test_a_half_long_leg_without_choice_is_dull():
     book = black([(0, 0), (900, 0), (0, 350), (450, 350)])
     assert book.is_dull(book.leg(2, 3)) and not book.is_dull(book.leg(START, 2))

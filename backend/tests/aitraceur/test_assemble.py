@@ -7,7 +7,13 @@ from itertools import pairwise, permutations
 import numpy as np
 import pytest
 
-from aitraceur.courses.assemble import DEFAULT_ASSEMBLE, assemble, propose, similarity
+from aitraceur.courses.assemble import (
+    DEFAULT_ASSEMBLE,
+    Assembler,
+    assemble,
+    propose,
+    similarity,
+)
 from aitraceur.courses.constraints import Rulebook
 from aitraceur.courses.model import CourseBrief
 from aitraceur.courses.polish import alternatives_at, best_legs_from, polish
@@ -253,3 +259,26 @@ def test_a_small_map_still_gives_a_course_and_says_why():
     cat = catalog(points, color=Color.NOIR, legs=legs)
     result = assemble(cat, CourseBrief(Color.NOIR, Format.MD, distance_km=(0.5, 1.0), n_proposals=1))
     assert result.courses and "très courtes" in result.reason_fr
+
+
+def test_a_weak_leg_is_forgiven_once_before_a_great_one():
+    """« Un pré-poste avant de créer le chef d'œuvre », une seule fois en moyenne distance (traceur, 28 décembre 2026)."""
+    rng = np.random.default_rng(3)
+    points = [(750.0, 0.0), (750.0, 60.0), *(tuple(rng.uniform(0, 1600, 2).tolist()) for _ in range(30))]
+    n = len(points)
+    changes = {
+        (a, b): {"interest": float(rng.uniform()), "easy": bool(rng.uniform() < 0.4), "choice": float(rng.uniform())}
+        for a in range(n) for b in range(1, n) if a not in (b, FINISH)
+    }
+    cat = catalog(points, color=Color.NOIR, changes=changes)
+    book = Rulebook(cat, CourseBrief(Color.NOIR, Format.MD, distance_km=(4.0, 6.0)))
+    seen = []
+
+    class Watched(Assembler):
+        def _keep(self, noted):
+            seen.extend(state for *_, state in noted)
+            return super()._keep(noted)
+
+    Watched(book).run(np.random.default_rng(0))
+    assert all(state.n_flaws == book.n_flaws(state.legs) for state in seen)        # le compte au fil de l'eau est le bon
+    assert {state.n_setups for state in seen} == {0, 1}

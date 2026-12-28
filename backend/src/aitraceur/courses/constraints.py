@@ -115,6 +115,11 @@ LONG_LEGS = {
     Format.MD: LongLegs(from_m=800.0, share=0.15, wanted=1, at_most=1),
     Format.LD: LongLegs(from_m=1500.0, share=0.12, wanted=2, at_most=None),
 }
+SETUP_SHARE = 0.5
+"""Un poste de peu d'intérêt est bienvenu s'il amène au bon endroit pour le grand choix qui suit (traceur, 28 décembre
+2026) : « a few very good legs joined by short links designed to enhance the legs rather than a larger number of even
+but lesser quality legs » (IOF, Guidelines for Forest Course Planning, juin 2020, §3.4.1 ; FFCO, Principes de traçage,
+§3.4.1). La liaison est courte : au plus la moitié du grand choix, source="implementation"."""
 MIN_CHOICE = 0.5
 AFTER_LONG_SHARE = 0.5
 """Moyenne distance : « suivant les possibilités […] un poste à poste plus long (800 à 1000 m) proposant des choix
@@ -298,6 +303,9 @@ class Rulebook:
         leg = self.leg(stops[place], stops[place + 1])
         if self._forest and leg.road_m > ALONG_ROAD_M:
             told = (f"suit une route sur {leg.road_m:.0f} m", *told)
+        after = self.leg(*stops[place + 1:place + 3]) if place + 2 < len(stops) else None
+        if after is not None and self.is_dull(leg) and self.sets_up(leg, after):
+            told = ("prépare le grand choix qui suit", *told)
         return told + leg.reasons_fr
 
     @cached_property
@@ -405,11 +413,23 @@ class Rulebook:
             return leg.easy or (plain and leg.choice < DULL_CHOICE)
         return leg.choice < DULL_CHOICE and angle(leg.exit_bearing_deg, self.bearing[leg.a, leg.b]) < DULL_EXIT_DEG
 
+    @property
+    def max_setups(self) -> int:
+        """Combien de jambes faibles un circuit peut avoir pour préparer un grand choix : une en moyenne distance, deux en longue."""
+        return self.long_legs.wanted if self.long_legs else 0
+
+    def sets_up(self, one: LegEntry, two: LegEntry) -> bool:
+        """La jambe `one`, courte, amène au départ du grand choix `two` : on ne lui reproche pas d'être faible."""
+        return self.is_strategic(two) and one.straight_m <= SETUP_SHARE * two.straight_m
+
     def n_flaws(self, legs: Sequence[LegEntry]) -> int:
-        """Traits qui se croisent, postes sans changement de direction, jambes sans intérêt pour le niveau."""
+        """Traits qui se croisent, postes sans changement de direction, jambes sans intérêt pour le niveau, sauf
+        celle qui prépare un grand choix."""
         crossed = sum(self.untidy(one, two) for k, one in enumerate(legs) for two in legs[k + 2:])
         straight = sum(self.goes_straight(one.a, one.b, two.b) for one, two in pairwise(legs))
-        return crossed + straight + sum(map(self.is_dull, legs))
+        excused = sum(self.is_dull(one) and self.sets_up(one, two) for one, two in pairwise(legs))
+        # Une ou deux fois par circuit, pas plus : « le mieux étant d'avoir le max d'interpostes top » (traceur, même jour).
+        return crossed + straight + sum(map(self.is_dull, legs)) - min(excused, self.max_setups)
 
     def crossings(self, one: LegEntry, two: LegEntry) -> int:
         """Combien de fois deux itinéraires passent d'un côté à l'autre l'un de l'autre."""

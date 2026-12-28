@@ -67,6 +67,7 @@ class _State:
     n_long: int                      # longues jambes à vrai choix
     has_group: bool                  # a déjà son petit amas de postes
     n_fine: int                      # postes dans la zone la plus riche en petit relief
+    n_setups: int                    # jambes faibles pardonnées parce qu'elles préparent un grand choix
     cells: frozenset[int]
 
 
@@ -126,7 +127,7 @@ class Assembler:
         n = len(self.catalog.sites)
         blocked = self.book.too_close[START].copy()
         blocked[[START, FINISH, *self.avoided]] = True
-        beam = [_State((START,), (), 0.0, blocked, np.zeros(n, int), 0, 0, 0, 0, 0, 0, False, 0, frozenset())]
+        beam = [_State((START,), (), 0.0, blocked, np.zeros(n, int), 0, 0, 0, 0, 0, 0, False, 0, 0, frozenset())]
         found: dict[frozenset[int], tuple[float, tuple[int, ...]]] = {}
         limit = self.book.brief.n_controls[1] if self.book.brief.n_controls else n
         while beam and len(beam[0].stops) <= limit:
@@ -236,8 +237,11 @@ class Assembler:
             if crossed > book.max_crossings:
                 return None
         flaws = state.n_flaws + book.is_dull(leg) + sum(book.untidy(old, leg) for old in state.legs[:-1])
+        setup = False
         if state.legs:
             flaws += book.goes_straight(*state.stops[-2:], b)
+            setup = state.n_setups < book.max_setups and book.is_dull(state.legs[-1]) and book.sets_up(state.legs[-1], leg)
+            flaws -= setup
         near = state.near + book.neighbours[b]
         blocked = state.blocked | book.too_close[b]
         blocked[b] = True
@@ -259,6 +263,7 @@ class Assembler:
             (*state.stops, b), (*state.legs, leg), state.cost + cost, blocked, near,
             state.n_required + (b == due), changes, crossed, flaws, state.n_short + book.is_short(leg),
             state.n_long + book.is_strategic(leg), state.has_group or grouped, state.n_fine + (b in book.catalog.fine),
+            state.n_setups + setup,
             state.cells | {int(book.cell[b])},
         )
 

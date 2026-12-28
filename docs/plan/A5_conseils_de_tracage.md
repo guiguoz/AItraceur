@@ -93,6 +93,11 @@ maximum plus bas que violet ; une carte de ville n'est pas mesurée.
 
 ### Les remarques du traceur, le 28 décembre 2026
 
+- **Le pré-poste.** Un poste de peu d'intérêt peut servir à bien placer le coureur avant le « chef-d'œuvre ». Les guides
+  disent de même : « a few very good legs joined by short links designed to enhance the legs » (IOF, Guidelines for Forest
+  Course Planning, juin 2020, §3.4.1 ; même phrase dans les Principes de traçage de la FFCO) ; un poste sert aussi à amener
+  le coureur « to a better starting point for a good leg » (guide britannique). À faire rarement : le mieux reste d'avoir
+  le plus possible d'interpostes de qualité.
 - **Pas de jambe qui suit la route.** « 6-7 la route, non. » La fédération internationale dit de même : un itinéraire rapide
   ne doit pas être seulement un itinéraire par la route (Guidelines for Forest Course Planning, juin 2020, p. 12).
 - **En violet et en noir, pas de poste sur un chemin**, et pas de jonction de chemins : trop facile. Le dernier poste fait

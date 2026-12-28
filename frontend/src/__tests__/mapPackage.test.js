@@ -49,6 +49,19 @@ describe("géoréférencement", () => {
   });
 });
 
+describe("sens d'un symbole ponctuel", () => {
+  it("un tiret de pente garde sa direction, comptée depuis le nord de la carte", () => {
+    const tick = (ang) => ({ ...makeFeature("Point", [0, 0], 101001, 1), properties: { sym: 101001, objectIndex: 1, ang } });
+    const pkg = buildMapPackage({
+      ocadFile: makeMockOcadFile({ symbols: [makeSym(101001, 1, "Tiret de pente")] }),
+      objectsGeoJson: makeGeoJson([tick(900), tick(-900), tick(undefined), makeFeature("LineString", [[0, 0], [1, 1]], 101001, 2)]),
+      fileName: "a.ocd", sha256: "x", parserVersion: "2.1.20",
+    });
+    // Grivation de 0,75 radian, soit 43°. OCAD tourne dans le sens inverse des aiguilles d'une montre.
+    expect(pkg.objects.map((o) => o.a)).toEqual([313, 133, 43, undefined]);
+  });
+});
+
 describe("buildMapPackage — surface à trou", () => {
   it("garde les deux anneaux d'une surface avec trou", () => {
     const ocadFile = makeMockOcadFile({

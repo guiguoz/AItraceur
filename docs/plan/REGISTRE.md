@@ -121,6 +121,7 @@ ce plan.
 | E104 | Au Dôme, le papier blanc autour du dessin faisait la moitié du terrain dit courable. Sans lui, la carte est coupée en deux par le canal : deux zones sans lien peuvent recevoir un circuit. | `_without_margin`, `Reachability.other_labels` | 2026-12-28 |
 | E105 | Port-en-Bessin : les postes « dans des champs » ont 0 à 3 % de bâtiments à 75 m à la ronde, presque tous ceux de Bayeux et du Dôme 7 à 32 %. | Quatre circuits critiqués | 2026-12-28 |
 | E106 | Sept grandes jambes de courses étrangères, mesurées à l'œil sur des captures : 599 à 1 113 m à vol d'oiseau ; trois sont coupées par un autre trait ; trois suivent une jambe de 100 à 170 m. Deux duels chiffrés : 5 et 6 % d'écart entre deux itinéraires nettement séparés. Sur la jambe de 1 106 m, un détour environ 1,5 fois plus long que le trait est parmi les plus rapides. | Captures du traceur, hors dépôt | 2026-12-28 |
+| E107 | Aucun emplacement de poste ne vient de la forme des courbes : rentrants et éperons sont absents des 8 549 emplacements de Sainte-Anne, Caen et Kûti. Lus par `relief/landforms.py` : 39 rentrants à Sainte-Anne. Le côté de l'aval donné par les tirets de pente et par l'altitude de l'IGN concorde pour 22 courbes sur 24 à Sainte-Anne et 38 sur 43 à Caen. Le rentrant montré par le traceur (Kûti) est reconnu. | `test_landforms.py` ; image jugée par le traceur, hors dépôt | 2026-12-28 |
 
 ## Réfuté
 

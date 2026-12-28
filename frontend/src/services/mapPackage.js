@@ -49,6 +49,15 @@ function topOrder(sym, colors) {
   return orders.length ? Math.min(...orders) : null;
 }
 
+/**
+ * Où pointe le haut d'un symbole ponctuel, en degrés depuis le nord de la carte projetée, sens des aiguilles d'une montre.
+ * OCAD compte l'angle en dixièmes de degré, dans l'autre sens, depuis le haut de la feuille.
+ */
+function pointBearing(angle, grivation) {
+  const deg = -(angle ?? 0) / 10 + ((grivation ?? 0) * 180) / Math.PI;
+  return round(((deg % 360) + 360) % 360, 1);
+}
+
 /** Arrondit récursivement toutes les coordonnées d'un tableau imbriqué. */
 function roundCoords(coords, n = 2) {
   if (typeof coords[0] === "number") {
@@ -144,7 +153,9 @@ export function buildMapPackage({ ocadFile, objectsGeoJson, fileName, sha256, pa
       unknownCount++;
     }
 
-    objects.push({ i: idx, oi, s: sym, k: kind, c: coords });
+    const object = { i: idx, oi, s: sym, k: kind, c: coords };
+    if (kind === "P") object.a = pointBearing(feature.properties?.ang, crs.grivation);
+    objects.push(object);
     idx++;
   }
 

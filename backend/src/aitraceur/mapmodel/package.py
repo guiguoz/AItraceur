@@ -41,6 +41,7 @@ class MapObject:
     sym_num: int | None
     kind: str           # "P" | "L" | "A"
     geom: shapely.Geometry  # coordonnées en mètres projetés
+    bearing_deg: float | None = None    # point : où pointe le haut du symbole ; None dans un ancien paquet
 
 
 @dataclass(frozen=True)
@@ -188,6 +189,7 @@ def _parse_objects(raw: list[dict]) -> tuple[list[MapObject], int]:
                 sym_num=obj.get("s"),
                 kind=kind,
                 geom=geom,
+                bearing_deg=obj.get("a"),
             )
         )
     return objects, n_repaired

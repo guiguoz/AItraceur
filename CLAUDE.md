@@ -255,13 +255,15 @@ GA génère circuit
 - Mesures : `python -m src.aitraceur.evalbench.run v2` ; comparaison à l'aveugle : `tools/blind_page.py` ;
   critique jambe par jambe : `tools/review_page.py`.
 
-### Mode compétition (phase 12, étape 1)
+### Mode compétition (phase 12)
 
 - Plan : `docs/plan/22_P12_competition.md`. Un circuit peut avoir plusieurs catégories (`categories`) ; `sex` et `category` sont la première.
 - `backend/src/aitraceur/events/` : `plan.py` (temps de chaque catégorie sur un même circuit), `check.py` (vérification d'ensemble : seulement ce
   qui se passe entre circuits, `courses/check.py` juge chacun). Circuits des championnats : `events` de `ffco_levels.json`.
 - API : `api/v2/events.py`. Interface : `EventTable.jsx`, `EventPanel.jsx`, `services/event.js` (`arranged` numérote départ, postes, arrivée).
 - En mode compétition, les circuits de même couleur et de même départ partagent la recherche des jambes (`alongside` de `CourseBody`).
+- `events/trace.py` : tracé de plusieurs circuits avec des postes communs (`taken`, `share_gain` de `Rulebook`). Essai de l'étape 3, moteur seulement :
+  ne pas l'ouvrir dans l'API ni l'interface avant le jugement à l'aveugle du traceur.
 - Un poste est commun s'il est sur le même emplacement ou à 1 m près ; l'export vers OCAD, lui, ne regarde que les coordonnées.
 
 ### Complétion de circuit + intercalation (App.jsx)

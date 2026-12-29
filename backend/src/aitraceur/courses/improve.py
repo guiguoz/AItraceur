@@ -43,7 +43,7 @@ def worth(book: Rulebook, stops: Sequence[int], config: AssembleConfig = DEFAULT
     others = book.n_assets(stops) - book.n_fine(stops[1:-1]) - ("bassin" in asked)
     return (
         book.total(book.parts(legs[:-1])) + config.asset_gain * others + config.basin_gain * ("bassin" in asked)
-        + config.fine_gain * n_fine - config.drawing_cost * book.n_flaws(legs)
+        + config.fine_gain * n_fine - config.drawing_cost * book.n_flaws(legs) + book.shared_gain(stops)
     )
 
 
@@ -78,6 +78,8 @@ class Improver:
             if b not in out and not book.follows_road(leg) and not book.follows_street(leg):
                 sought = book.is_strategic(leg) + len(book.questions(leg))
                 self.pull[a, b] = leg.interest + DEFAULT_ASSEMBLE.asset_pull / 2 * sought
+        if book.share_gain and book.taken:
+            self.pull[:, list(book.taken)] += DEFAULT_ASSEMBLE.asset_pull
         for a, leg in book.catalog.to_finish.items():
             if a in book.homes:
                 self.pull[a, FINISH] = leg.interest

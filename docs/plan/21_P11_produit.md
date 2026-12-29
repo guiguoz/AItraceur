@@ -15,7 +15,7 @@
 2. **Retirer** ce que le moteur v2 a remplacé : moteur v1, anciennes tables, services en ligne,
    code mort. Le dépôt doit redevenir lisible par quelqu'un qui le découvre.
 3. Fermer la boucle avec les logiciels du traceur : exporter les circuits vers OCAD, Purple Pen ou
-   OpenOrienteering Mapper, imprimer.
+   OpenOrienteering Mapper (l'impression se fait depuis OCAD).
 4. Protéger les données du traceur : elles sont sur son PC, elles s'exportent, elles survivent aux
    mises à jour.
 
@@ -24,8 +24,7 @@
 - Un installateur `AItraceur-x.y.z-setup.exe` ; au lancement, une fenêtre, sans terminal.
 - Dans « Réglages » : le dossier des données, l'état de l'assistant local (installé ou non), le
   dossier du MNT, « exporter toutes mes données », « importer une sauvegarde ».
-- Un export « Envoyer vers OCAD / Purple Pen » (IOF XML 3.0) et une impression du circuit sur la
-  carte.
+- Un export « Envoyer vers OCAD / Purple Pen » (IOF XML 3.0) ; le circuit s'imprime depuis OCAD.
 - Plus de commutateur « ancien / nouveau moteur ».
 
 ## Prérequis
@@ -84,16 +83,15 @@ AItraceur.exe (Tauri 2)
 
 Décision par la porte P1 ci-dessous. Si A échoue, B.
 
-### 3. Exports et impression — `aitraceur/io/export_iof.py`, `frontend/src/components/v2/PrintView.jsx`
+### 3. Exports — `aitraceur/io/iofxml.py`, `frontend/src/components/v2/ExportPanel.jsx`
 
 - **IOF XML 3.0** (`CourseData`) : postes avec position en coordonnées géographiques **et** en
   millimètres sur la carte (`MapPosition`), circuits, ordre des postes, longueur, dénivelé (si
   phase 10). Reprendre ce qui est sûr dans `iof_exporter.py`, sur les objets du moteur v2.
 - Essai obligatoire dans les logiciels du traceur : le fichier s'importe dans sa version d'OCAD et
   dans Purple Pen, et les postes tombent au bon endroit (registre, V17).
-- **Impression** : circuit en surimpression sur la carte, à l'échelle, au format A4 ou A3, depuis
-  la fenêtre d'impression du système (fichier PDF possible) ; légende des postes et fiche des
-  définitions en version simple (numéro, élément, libellé en français).
+- **Impression** : retirée du plan. « impression depuis ocad uniquement » (traceur, 29 décembre 2026) : l'export doit donner un
+  circuit que l'on finit et imprime depuis OCAD.
 - Écriture `.omap` des circuits : seulement si le traceur en a l'usage (OpenOrienteering Mapper
   gère des circuits par une extension) ; sinon hors périmètre.
 
@@ -161,7 +159,7 @@ Réécrire, en partant du code et non des anciens textes :
    installateur (NSIS ou MSI, celui que Tauri 2 produit sans outil payant).
 5. Données : `schema_version`, migrations, export et import de sauvegarde, reprise du
    `localStorage`.
-6. Exports IOF XML 3.0 et impression ; essais dans OCAD et Purple Pen.
+6. Exports IOF XML 3.0 ; essais dans OCAD et Purple Pen.
 7. Test « hors ligne » automatisé (ci-dessous) et essai réel câble débranché.
 8. Documentation et `CREDITS.md`.
 9. Essai grandeur nature (critère 6).

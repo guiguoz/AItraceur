@@ -52,7 +52,7 @@ def test_every_value_has_a_source():
     sources["ages"] = RAW["age_limits"]["source"]
     sources["climb"] = RAW["climb_limit"]["source"]
     rules = RAW["course_rules"]
-    sources |= {(d, name): e["source"] for d in ("forest", "sprint") for name, e in rules[d].items()}
+    sources |= {(d, name): e["source"] for d in ("forest", "sprint", "ld") for name, e in rules[d].items()}
     sources |= {f"motif {name}": key for name, key in rules["why"].items()}
     sources |= {f"temps {fmt}": table["source"] for fmt, table in RAW["winner_times"].items()}
     assert {k: s for k, s in sources.items()

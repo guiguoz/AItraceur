@@ -325,7 +325,7 @@ function App() {
   // Derived active circuit
   const activeCircuit = circuits.find(c => c.id === activeCircuitId) ?? null
   const newEngineReady = Boolean(mapIdV2 && mapReading?.detection.standard)
-  const engine = engineFor(newEngineReady, activeCircuit?.format, chosenEngine)
+  const engine = engineFor(newEngineReady, chosenEngine)
 
   // Helper: update only the active circuit
   const updateActiveCircuit = (updater) => {

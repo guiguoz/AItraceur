@@ -58,7 +58,7 @@ def legs_of(bench: Bench, points: list[tuple[float, float]]) -> list[dict]:
         if b == FINISH:
             tags.append("couloir d'arrivée")
         elif book.is_strategic(leg):
-            tags.append("le grand choix du circuit")
+            tags.append("un grand choix du circuit" if fmt is Format.LD else "le grand choix du circuit")
         elif {k - 1, k} <= group:
             tags.append("petit amas de postes")
         elif book.is_dull(leg) and k < len(checked.course.legs) and book.sets_up(leg, checked.course.legs[k]):

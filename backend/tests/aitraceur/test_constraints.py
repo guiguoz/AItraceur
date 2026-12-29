@@ -465,6 +465,50 @@ def test_a_long_distance_race_wants_two_long_legs():
     assert book.n_assets(stops) == 2 and book.misplaced_long([book.leg(a, b) for a, b in pairwise(stops)]) == 0
 
 
+def test_a_tenth_of_a_long_distance_race_is_already_a_long_leg():
+    """10 à 15 % du circuit (guide IOF forêt, p. 12) ; sur 10 km, une jambe de 1 000 m compte, une de 900 m non."""
+    cat = catalog([(0, 0), (0, 300), (100, 0), (1150, 0), (1150, 900)], color=Color.NOIR, fmt=Format.LD)
+    book = Rulebook(cat, CourseBrief(Color.NOIR, Format.LD, distance_km=(8, 10)))
+    assert book.is_long(book.leg(2, 3)) and not book.is_long(book.leg(3, 4))
+
+
+def _long_race(points, km, **changes):
+    choice = {(a, b): {"choice": 0.8} for a in range(len(points)) for b in range(2, len(points))}
+    cat = catalog(points, color=Color.NOIR, fmt=Format.LD, changes=choice | changes)
+    return Rulebook(cat, CourseBrief(Color.NOIR, Format.LD, distance_km=km))
+
+
+def test_one_very_long_leg_is_worth_two():
+    """« Plusieurs grands interpostes ou parfois un très grand interposte décisif » (traceur, 29 décembre 2026)."""
+    book = _long_race([(0, 0), (0, 300), (100, 0), (1300, 0), (1300, 2000)], (9, 10))
+    assert [book.long_weight(book.leg(a, b)) for a, b in ((START, 2), (2, 3), (3, 4))] == [0, 1, 2]
+    short = _long_race([(0, 0), (0, 300), (100, 0), (1300, 0), (1300, 2000)], (8, 9))
+    assert short.is_long(short.leg(3, 4)) and short.long_weight(short.leg(3, 4)) == 0      # plus de 20 % du circuit
+    middle = black(LONG, changes={(2, 3): {"choice": 0.8}})
+    assert middle.long_weight(middle.leg(2, 3)) == 1                        # une seule grande jambe en moyenne distance
+
+
+def test_a_long_race_looks_for_a_choice_near_the_end():
+    points = [(0, 0), (0, 300), (100, 0), (1300, 0), (1300, 500), (1300, -2500), (100, -2500)]
+    book = _long_race(points, (6.0, 7.0))
+    early, late = [START, 2, 3, FINISH], [START, 4, 5, 6, FINISH]
+    assert book.is_strategic(book.leg(2, 3)) and book.is_strategic(book.leg(5, 6))
+    assert not book.is_late_choice(book.leg(2, 3), 1300) and book.is_late_choice(book.leg(5, 6), 5600)
+    assert book.n_assets(early) == 2 and book.n_assets(late) >= 3
+    middle = Rulebook(replace(book.catalog, spec=level_spec(Color.NOIR, Format.MD)), CourseBrief(Color.NOIR, Format.MD, distance_km=(6.0, 7.0)))
+    assert not middle.is_late_choice(middle.leg(5, 6), 5600)
+
+
+def test_with_a_category_the_long_leg_is_a_share_of_the_likely_length():
+    """Violet, 50 min : au plus 14 km si l'on ne courait que sur la route, mais 5,5 km à 10 min/km."""
+    slow = {(a, b): {"time_s": 0.6 * d} for a, b, d in ((2, 3, 850.0), (3, 4, 400.0), (0, 2, 316.0))}
+    cat = catalog([(0, 0), (0, 300), (100, 0), (950, 0), (950, 400)], color=Color.VIOLET, fmt=Format.LD, changes=slow)
+    kept = {k: leg for k, leg in cat.legs.items() if k in slow}
+    book = Rulebook(replace(cat, legs=kept), CourseBrief(Color.VIOLET, Format.LD, category="H16"))
+    assert book.target.max_length_m > 12_000 and 4_000 < book.likely_length_m < 6_000
+    assert book.is_long(book.leg(2, 3)) and not book.is_long(book.leg(3, 4))
+
+
 def test_easy_levels_and_sprint_have_no_long_leg():
     green = Rulebook(catalog(LONG, color=Color.VERT), CourseBrief(Color.VERT, Format.MD))
     town = Rulebook(catalog(LONG, color=Color.ORANGE, fmt=Format.SPRINT), CourseBrief(Color.ORANGE, Format.SPRINT))

@@ -182,7 +182,7 @@ class Levels:
     winner_times: Mapping[Format, tuple[WinnerTime, ...]]
     climb_limit: ClimbLimit
     map_limit: MapLimit
-    course_rules: Mapping[str, CourseRules]      # par domaine, « forest » ou « sprint »
+    course_rules: Mapping[Format, CourseRules]
 
     def spec(self, color: Color, fmt: Format) -> LevelSpec:
         color, fmt = Color(color), Format(fmt)
@@ -267,13 +267,15 @@ def load_levels(path: Path | None = None, overrides: Mapping[str, Mapping] | Non
         },
         climb_limit=ClimbLimit(raw["climb_limit"]["max_share"], citations[raw["climb_limit"]["source"]]),
         map_limit=MapLimit(**raw["map_limit"] | {"color": Color(raw["map_limit"]["color"])}),
-        course_rules={domain: _course_rules(raw["course_rules"], domain, citations) for domain in ("forest", "sprint")},
+        course_rules={fmt: _course_rules(raw["course_rules"], fmt, citations) for fmt in Format},
     )
 
 
-def _course_rules(raw: Mapping, domain: str, citations: Mapping[str, Citation]) -> CourseRules:
+def _course_rules(raw: Mapping, fmt: Format, citations: Mapping[str, Citation]) -> CourseRules:
+    """Règles de la ville ou de la forêt, puis ce qu'un format change."""
+    changed = raw.get(fmt.value, {}) if fmt.value != fmt.domain else {}
     rules = {}
-    for name, entry in raw[domain].items():
+    for name, entry in {**raw[fmt.domain], **changed}.items():
         why = raw["why"].get(name)
         if entry["source"] in citations:
             source = citations[entry["source"]].ref_fr
@@ -294,7 +296,7 @@ def level_spec(color: Color, fmt: Format) -> LevelSpec:
 
 
 def course_rules(fmt: Format) -> CourseRules:
-    return _official().course_rules[Format(fmt).domain]
+    return _official().course_rules[Format(fmt)]
 
 
 def climb_limit() -> ClimbLimit:

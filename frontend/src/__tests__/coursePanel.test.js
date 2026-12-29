@@ -27,14 +27,14 @@ const course = {
 }
 
 describe('générateur ouvert', () => {
-  it('le nouveau en moyenne distance et en sprint, l’ancien en longue distance', () => {
-    expect(['sprint', 'md', 'ld'].map((format) => engineFor(true, format, null))).toEqual(['v2', 'v2', 'v1'])
+  it('le nouveau dès que la carte est lue, longue distance comprise', () => {
+    expect(engineFor(true, null)).toBe('v2')
   })
   it('un choix fait à la main l’emporte', () => {
-    expect([engineFor(true, 'md', 'v1'), engineFor(true, 'ld', 'v2')]).toEqual(['v1', 'v2'])
+    expect([engineFor(true, 'v1'), engineFor(true, 'v2')]).toEqual(['v1', 'v2'])
   })
   it('sans carte lue, l’ancien, même si le nouveau a été choisi', () => {
-    expect(engineFor(false, 'md', 'v2')).toBe('v1')
+    expect(engineFor(false, 'v2')).toBe('v1')
   })
 })
 

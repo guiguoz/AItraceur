@@ -12,10 +12,10 @@ Règles de travail : `docs/plan/03_REGLES_DE_TRAVAIL.md` — à lire avant toute
 
 ## Deux moteurs
 
-- Moteur v1 (ancien, encore par défaut en longue distance) : `backend/src/services/generation/`. Gelé : corrections listées dans le
+- Moteur v1 (ancien, accessible par le commutateur ; seul à travailler sans carte lue) : `backend/src/services/generation/`. Gelé : corrections listées dans le
   plan uniquement. La sélection est faite par `_default_scoring` ; `evaluate_fitness` n'est qu'une
   télémétrie.
-- Moteur v2 (par défaut en moyenne distance et en sprint) : `backend/src/aitraceur/`. Ne dépend ni de FastAPI ni de `src.services`.
+- Moteur v2 (par défaut en sprint, moyenne et longue distance) : `backend/src/aitraceur/`. Ne dépend ni de FastAPI ni de `src.services`.
 
 ---
 
@@ -234,9 +234,9 @@ GA génère circuit
   remplace un à trois postes à la fois. `course_store.widened` garde les jambes ajoutées sans changer le résultat d'une même demande.
 - En violet et noir, le relief et la roche prennent d'abord leur place dans le catalogue (`ground_share`), avant les buissons.
 - Interface : `CoursePanel.jsx`, `CourseOverlay.jsx`, `LegCard.jsx`, `services/courses.js`, derrière le commutateur
-  « Nouveau générateur » / « Ancien générateur ». Porte K7 franchie le 29 décembre 2026 (18 choix sur 19) : `defaultEngine` ouvre le
-  nouveau en moyenne distance et en sprint, l'ancien en longue distance, dont les règles restent à revoir (V44). Un choix fait à la
-  main est gardé.
+  « Nouveau générateur » / « Ancien générateur ». Porte K7 franchie le 29 décembre 2026 (18 choix sur 19), longue
+  distance jugée bonne le même jour : `engineFor` ouvre le nouveau dès que la carte est lue. Un choix fait à la main est gardé.
+- Longue distance : jusqu'à trois grands interpostes, ou un seul très grand (20 % du circuit au plus), et un vers la fin (`LONG_LEGS`).
 - Ce que l'application évite de proposer (`Rulebook.n_unwanted`) vient des critiques du traceur ; elle ne le reproche pas à un
   circuit dessiné par le traceur. Tableau des remarques : `docs/plan/comptes-rendus/P6.md`.
 - `Rulebook.questions` : ce qu'une jambe donne à trancher (`masse`, `relief`, `bassin`), atouts recherchés par l'assemblage. Le banc et la

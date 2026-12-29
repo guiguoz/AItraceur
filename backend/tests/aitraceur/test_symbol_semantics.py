@@ -297,6 +297,13 @@ class TestSurimpressionSymbols:
         assert _load_sem("issom2007.json")["708/P"]["passability"] == "ouvre"
 
 
+def test_the_colour_of_a_ride_gives_its_speed():
+    """« Yellow 100%: easy running […] Green 30%: slow running. Green 60%: walk » (ISOM 2017-2, 508)."""
+    table = _load_sem("isom2017_2.json")
+    speeds = {code: table[f"{code}/L"]["speed"] for code in ("508", "508.1", "508.2", "508.3", "508.6", "508.7", "508.8", "508.10")}
+    assert list(speeds.values()) == ["V2", "V1", "V3", "V4", "V1", "V3", "V4", "V1"]
+
+
 @pytest.mark.parametrize("name", ["isom2017_2", "issprom2019", "isom2000", "issom2007"])
 def test_files_are_what_the_tool_writes(name, tmp_path):
     """Relancer l'outil ne doit rien perdre : il oubliait les zones hors limites (708, 709, 714)."""

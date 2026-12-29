@@ -27,6 +27,13 @@ class MapSymbol:
     kinds: frozenset[str]
     line_width_mm: float | None
     n_objects: int
+    #: rang d'impression de l'aplat blanc (0 = par-dessus tout) ; None si ce n'en est pas un,
+    #: ou si le paquet date d'avant cette information
+    white_fill_order: int | None = None
+    #: rang d'impression de la couleur la plus haute du symbole
+    top_order: int | None = None
+    #: ligne à barbes : 1 si elles sont à gauche du sens de dessin, -1 à droite ; None sans barbe, ou dans un ancien paquet
+    tag_side: int | None = None
 
 
 @dataclass(frozen=True)
@@ -36,6 +43,7 @@ class MapObject:
     sym_num: int | None
     kind: str           # "P" | "L" | "A"
     geom: shapely.Geometry  # coordonnées en mètres projetés
+    bearing_deg: float | None = None    # point : où pointe le haut du symbole ; None dans un ancien paquet
 
 
 @dataclass(frozen=True)
@@ -161,6 +169,9 @@ def _parse_symbols(raw: list[dict]) -> Mapping[int, MapSymbol]:
             kinds=frozenset(s.get("kinds", [])),
             line_width_mm=s.get("line_width_mm"),
             n_objects=int(s.get("n_objects", 0)),
+            white_fill_order=s.get("white_fill_order"),
+            top_order=s.get("top_order"),
+            tag_side=s.get("tag_side"),
         )
     return result
 
@@ -181,6 +192,7 @@ def _parse_objects(raw: list[dict]) -> tuple[list[MapObject], int]:
                 sym_num=obj.get("s"),
                 kind=kind,
                 geom=geom,
+                bearing_deg=obj.get("a"),
             )
         )
     return objects, n_repaired

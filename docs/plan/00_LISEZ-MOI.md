@@ -38,6 +38,7 @@ conditions d'utilisation du site ; voies permises en phase 9 (§7) et registre E
 | `A2_referentiel_niveaux_ffco.md` | Les six couleurs FFCO, règles T1–T17, citations de page. | Claude Code (phase 4) |
 | `A3_registre_etabli_refute.md` | Registre initial : ce qui est établi, réfuté, à vérifier. | Tous |
 | `A4_sources.md` | Documents, licences, références. | Tous |
+| `A5_conseils_de_tracage.md` | Conseils des guides, des coureurs et des traceurs, et ce que l'application en fait. | 6 à 9 |
 | `mesures_2026-11/` | Scripts qui reproduisent les mesures citées en preuve dans le registre (étanchéité de la grille, durées, tables de symboles, citations). | Claude Code |
 
 ## Feuille de route en une page

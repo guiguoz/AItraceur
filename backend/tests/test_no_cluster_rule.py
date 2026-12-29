@@ -8,12 +8,10 @@ import subprocess
 
 
 def test_no_disorientation_cluster_in_src():
-    """La chaîne 'disorientation_cluster' n'apparaît plus dans backend/src (hors aitraceur_proto)."""
+    """La chaîne 'disorientation_cluster' n'apparaît plus dans backend/src."""
     src_root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
     found = []
-    for dirpath, dirnames, filenames in os.walk(src_root):
-        # exclure aitraceur_proto
-        dirnames[:] = [d for d in dirnames if d != "aitraceur_proto"]
+    for dirpath, _, filenames in os.walk(src_root):
         for fname in filenames:
             if not fname.endswith((".py", ".json")):
                 continue

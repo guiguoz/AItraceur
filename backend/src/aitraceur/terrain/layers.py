@@ -10,12 +10,19 @@ import numpy as np
 import shapely
 from scipy import ndimage
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
+from shapely.ops import nearest_points
 
 from aitraceur.mapmodel.package import MapObject, MapPackage
 from aitraceur.symbols.classify import MapReading, SymbolReading
 from aitraceur.symbols.roles import Passability, SymbolSemantics
-from aitraceur.terrain.config import CENTER, DEFAULT_CONFIG, PRUDENT, TerrainConfig, is_sprint
-from aitraceur.terrain.grid import BBox, Grid, GridChoice, choose_grid
+from aitraceur.terrain.config import (
+    CENTER,
+    DEFAULT_CONFIG,
+    PRUDENT,
+    TerrainConfig,
+    is_sprint,
+)
+from aitraceur.terrain.grid import Grid, GridChoice, choose_grid
 from aitraceur.terrain.rasterize import (
     block_areas,
     burn_points,
@@ -124,6 +131,42 @@ def mapped_area(
     return _as_multi(zone), int(n - keep.sum())
 
 
+def _without_margin(zone: MultiPolygon, surfaces: list, config: TerrainConfig) -> MultiPolygon:
+    """La zone sans le papier blanc qui entoure le dessin. En ville, tout le terrain est couvert d'une surface ;
+    un blanc entouré de dessin reste sur la carte : c'est un bois."""
+    seal = config.blank_seal_m
+    drawn = shapely.union_all([g.buffer(seal, quad_segs=2) for g in surfaces]) if surfaces else MultiPolygon()
+    whole = shapely.union_all([Polygon(p.exterior) for p in iter_polygons(drawn)]).buffer(-seal, quad_segs=2)
+    kept = _as_multi(zone.intersection(whole))
+    return kept if kept.area >= (1 - config.max_blank_share) * zone.area else zone
+
+
+def hidden_area(
+    pkg: MapPackage, semantics: Mapping[int, SymbolSemantics],
+) -> shapely.Geometry | None:
+    """Morceaux de carte cachés par un aplat blanc imprimé par-dessus tout le terrain.
+
+    Le dessin existe toujours dessous, mais le coureur ne le voit pas. Le blanc de la forêt,
+    lui, est imprimé sous les autres couleurs : il ne cache rien.
+    """
+    terrain_tops = [
+        s.top_order for num, s in pkg.symbols.items()
+        if s.n_objects and s.top_order is not None and s.white_fill_order is None
+        and num in semantics and semantics[num].family != "mise_en_page"
+    ]
+    if not terrain_tops:
+        return None
+    covers = {
+        num for num, s in pkg.symbols.items()
+        if s.white_fill_order is not None and s.white_fill_order < min(terrain_tops)
+    }
+    geoms = [
+        o.geom for o in pkg.objects
+        if o.sym_num in covers and o.kind == "A" and o.geom is not None and not o.geom.is_empty
+    ]
+    return shapely.union_all(geoms) if geoms else None
+
+
 def _cells_along(grid: Grid, geoms: list) -> np.ndarray:
     """Cellules traversées par les bords, les lignes et les points."""
     mask = np.zeros(grid.shape, dtype=bool)
@@ -214,6 +257,12 @@ def build_terrain(
         zone, n_dropped = mapped_area(pkg, (i.geom for i in items), radius, config)
         if n_dropped:
             warnings.append(f"{n_dropped} dessin(s) isolé(s) hors du terrain, non pris en compte.")
+        if is_sprint(standard):
+            zone = _without_margin(zone, [i.geom for i in items if i.kind == "A"], config)
+        hidden = hidden_area(pkg, semantics)
+        if hidden is not None and hidden.intersects(zone):
+            zone = _as_multi(zone.difference(hidden))
+            warnings.append("Une partie du dessin est cachée par un aplat blanc : elle est hors de la carte.")
     if zone.is_empty:
         raise ValueError("La carte ne contient aucun objet de terrain utilisable.")
 
@@ -244,6 +293,12 @@ def build_terrain(
     # 5 à 8 — obstacles, puis ouvertures
     opened = _openings(grid, items, config)
     walls = _line_and_point_mask(grid, pick("L", is_impassable), pick("P", is_impassable), config)
+    if is_sprint(standard):
+        trees = [i.geom for i in items if i.kind == "P" and i.sem.family == "vegetation"]
+        closing = pick("A", lambda s: is_impassable(s) or is_forbidden(s))
+        walls |= fill_polygons(grid, _unreadable_gaps(
+            pick("L", is_impassable), closing, trees, pkg.georef.scale, config,
+        ))
     ribbons = _line_and_point_mask(grid, pick("L", is_forbidden), pick("P", is_forbidden), config)
     solid = [i.geom for i in pick("A", is_impassable)]
     private = [i.geom for i in pick("A", is_forbidden)]
@@ -354,6 +409,45 @@ def _line_and_point_mask(
         mask |= fill_polygons(grid, thicken_lines(group, width))
     mask |= _joints(grid, by_width, seal)
     return mask
+
+
+def _unreadable_gaps(
+    lines: list[_Item], areas: list[_Item], trees: list, scale: int, config: TerrainConfig,
+) -> list:
+    """Bouts de haie à prolonger jusqu'à l'obstacle voisin.
+
+    Le cartographe interrompt souvent sa haie sous un arbre, ou s'arrête un peu avant le jardin d'à
+    côté. Sur le papier, on ne voit pas de passage : la norme en demande 0,40 mm au moins. Un trou dans un mur
+    ou une clôture reste ouvert : il est dessiné exprès, pour une porte.
+    """
+    others = [*lines, *areas]
+    if not lines:
+        return []
+    gap_m, tree_m = config.min_gap_mm * scale / 1000, config.tree_radius_mm * scale / 1000
+    tree_of, tree_at = shapely.STRtree(trees), shapely.STRtree([i.geom for i in others])
+    patches = []
+    for k, line in enumerate(lines):
+        if line.geom.is_ring or line.sem.family != "vegetation":
+            continue
+        ends = [Point(line.geom.coords[0]), Point(line.geom.coords[-1])]
+        for end, other_end in (ends, ends[::-1]):
+            hiding = [trees[t] for t in tree_of.query(end, predicate="dwithin", distance=tree_m)]
+            reach = (2 * tree_m if hiding else gap_m) + max(i.half_width_m for i in lines)
+            for j in tree_at.query(end, predicate="dwithin", distance=reach):
+                other = others[j]
+                target = other_end if j == k else nearest_points(end, other.geom)[1]
+                hole = end.distance(target) - (0.0 if _is_end(target, other) else other.half_width_m)
+                under_tree = any(target.distance(t) <= tree_m for t in hiding)
+                if 0 < hole < gap_m or (0 < hole and under_tree):
+                    patches.append(LineString([end, target]).buffer(max(line.half_width_m, gap_m / 4)))
+    return patches
+
+
+def _is_end(point: Point, item: _Item) -> bool:
+    if item.kind != "L":
+        return False
+    first, last = item.geom.coords[0], item.geom.coords[-1]
+    return min(point.distance(Point(first)), point.distance(Point(last))) < 1e-6
 
 
 def _joints(grid: Grid, by_width: Mapping[float, list], seal: float) -> np.ndarray:

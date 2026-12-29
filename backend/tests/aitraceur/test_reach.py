@@ -2,7 +2,11 @@
 
 import pytest
 
-from aitraceur.terrain.reach import compute_reachability, is_reachable
+from aitraceur.terrain.reach import (
+    compute_reachability,
+    inaccessible_geom,
+    is_reachable,
+)
 from tests.aitraceur.fixtures.maps import _make_package, _make_sym, _rect, village
 from tests.aitraceur.test_layers import terrain_of
 
@@ -100,3 +104,26 @@ def test_is_reachable():
     assert is_reachable(terrain, reach, (150, 91), 2.0)
     assert not is_reachable(terrain, reach, (150, 91), 0.5)
     assert not is_reachable(terrain, reach, (5000, 5000), 2.0)   # hors de la carte
+
+
+def test_both_banks_of_a_canal_can_hold_a_course():
+    """Dôme : un canal sans pont coupe la carte en deux ; les deux côtés servent tant que le départ n'est pas connu."""
+    def town(east):
+        return _make_package(
+            standard="ISSPROM2019", scale=4000,
+            symbols=[_make_sym(501000, "A", "Zone pavée"), _make_sym(301000, "A", "Eau infranchissable")],
+            objects=[
+                {"oi": 1, "s": 501000, "k": "A", "c": [_rect(0, 0, 220 + east, 200)]},
+                {"oi": 2, "s": 301000, "k": "A", "c": [_rect(200, 0, 220, 200)]},
+            ],
+        )
+
+    def both(east, start=None):
+        terrain = terrain_of(town(east), standard="ISSPROM2019")
+        reach = compute_reachability(terrain, start)
+        return [is_reachable(terrain, reach, xy, 2.0) for xy in ((100, 100), (220 + east / 2, 100))], inaccessible_geom(terrain, reach).area
+
+    assert both(150)[0] == [True, True] and both(150)[1] == 0
+    assert both(60)[0] == [True, False]                       # 1,2 ha : trop petit pour un circuit
+    shown, closed = both(150, start=(100, 100))
+    assert shown == [True, False] and closed == pytest.approx(150 * 200, rel=0.05)

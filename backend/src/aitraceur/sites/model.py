@@ -6,6 +6,9 @@ from dataclasses import dataclass
 
 XY = tuple[float, float]
 
+LANDFORM_LABELS = ("colline", "dépression")
+"""Petites courbes fermées de la carte."""
+
 REJECT_REASONS = (
     "symbole_a_confirmer", "terrain_absent", "terrain_inaccessible", "hors_zone",
     "bord_de_carte", "interdit", "multi_niveaux", "inaccessible",
@@ -17,7 +20,7 @@ class Site:
     id: str                       # stable : "<symbole>:<objet>:<rang>"
     xy: XY                        # l'élément (centre du cercle de poste)
     stand_xy: XY | None           # où se tient le coureur ; bout des itinéraires
-    kind: str                     # jonction | croisement | coude | extremite | coin | cote | ponctuel | petite_surface
+    kind: str                     # jonction | croisement | coude | extremite | coin | cote | pied | rentrant | ponctuel | petite_surface
     family: str
     label_fr: str
     obviousness: int              # 1 (évident) … 4 (difficile), après correction de contexte
@@ -28,6 +31,11 @@ class Site:
     object_index: int | None
     access_bearing_deg: float | None   # direction élément → coureur ; None s'il se tient dessus
     rejected: str | None          # None = site valable
+
+    @property
+    def is_landform(self) -> bool:
+        """Forme du terrain qu'il faut lire sur les courbes ou au pied d'une paroi, et non un petit symbole."""
+        return self.kind in ("rentrant", "pied") or self.label_fr in LANDFORM_LABELS
 
 
 @dataclass(frozen=True)
@@ -48,6 +56,7 @@ class SiteConfig:
     facade_min_m: float | None = None
     facade_max_m: float | None = None
     corner_min_turn_deg: float = 60.0
+    corner_min_area_m2: float = 0.0      # forêt : 1 mm × 1 mm au 1:15 000, la plus petite surface du symbole 403 (ISOM 2017-2)
     bend_min_turn_deg: float = 45.0
     bend_arm_m: float = 10.0
     snap_mm: float = 0.3            # bouts de chemin regroupés, en mm sur la carte
@@ -55,6 +64,13 @@ class SiteConfig:
     drawing_error_mm: float = 0.05  # implementation : débord de dessin toléré au bord d'un interdit
     near_forbidden_m: float = 0.5
     noding_grid_m: float = 0.01     # implementation
+    # Pied d'une falaise ou d'un talus (définitions de postes 2024, 12.11) ; les distances sont « implementation ».
+    foot_max_m: float = 30.0        # au pied d'une falaise plus longue, on ne sait pas où chercher la balise
+    foot_off_m: float = 2.0         # la balise est devant la falaise, du côté du bas
+    tag_max_mm: float = 2.0         # une barbe dessinée à part est plus courte que cela
+    # Rentrants, collines, dépressions et petites clairières : forêt seulement.
+    contour_sites: bool = False
+    clearing_min_m: float | None = None      # plus petite, une clairière ne se voit pas : mêmes 15 m que ses coins
 
 
 SPRINT = SiteConfig(
@@ -63,7 +79,7 @@ SPRINT = SiteConfig(
     similar_radius_m=30.0, merge_m=2.0, facade_min_m=8.0, facade_max_m=30.0,
 )
 FOREST = SiteConfig(
-    small_surface_max_m=30.0, corner_min_side_m=10.0, simplify_m=2.0,
+    small_surface_max_m=30.0, corner_min_side_m=10.0, corner_min_area_m2=225.0, simplify_m=2.0,
     stand_radius_m=4.0, stand_radius_cells=2.0, edge_margin_m=15.0,
-    similar_radius_m=60.0, merge_m=8.0,
+    similar_radius_m=60.0, merge_m=8.0, contour_sites=True, clearing_min_m=15.0,
 )

@@ -16,7 +16,9 @@
   "101/P": {
     "cross_penalty_s": 0.0,
     "family": "mise_en_page",
-    "flags": [],
+    "flags": [
+      "tiret_de_pente"
+    ],
     "label_fr": "tiret de pente (contour)",
     "line": null,
     "obviousness": null,
@@ -42,7 +44,9 @@
   "102/P": {
     "cross_penalty_s": 0.0,
     "family": "mise_en_page",
-    "flags": [],
+    "flags": [
+      "tiret_de_pente"
+    ],
     "label_fr": "tiret de pente (courbe maîtresse)",
     "line": null,
     "obviousness": null,
@@ -68,7 +72,9 @@
   "103/P": {
     "cross_penalty_s": 0.0,
     "family": "mise_en_page",
-    "flags": [],
+    "flags": [
+      "tiret_de_pente"
+    ],
     "label_fr": "tiret de pente (courbe de forme)",
     "line": null,
     "obviousness": null,

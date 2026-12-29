@@ -2,11 +2,20 @@
 
 from __future__ import annotations
 
+import copyreg
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 
 from aitraceur.terrain.config import is_sprint
+
+
+def _read_only(table: dict) -> Mapping:
+    return MappingProxyType(table)
+
+
+# Python ne sait pas envoyer une table en lecture seule à un autre processus (legs/catalog.py).
+copyreg.pickle(MappingProxyType, lambda table: (_read_only, (dict(table),)))
 
 
 @dataclass(frozen=True)
@@ -31,6 +40,11 @@ class RouteConfig:
     corridor_m: float               # à cette distance d'une ligne, le coureur la suit
     sep_m: float                    # deux itinéraires plus proches que cela n'en font qu'un
     choice_eps: float               # écart de temps sous lequel un itinéraire est un choix
+    basin_min_m2: float = 5000.0
+    """En ville, une eau infranchissable au moins aussi grande que cela est un bassin : on en fait le tour, ou l'on
+    passe par un pont ou par un autre. source="implementation" (le bassin sud de Port-en-Bessin fait 2,3 ha)."""
+    around_basin_m: float = 650.0
+    """Rayon où chercher les itinéraires d'une jambe qui traverse un bassin. source="implementation"""
     eps: float = 0.25               # écart de temps au-delà duquel un itinéraire n'est pas cherché
     same_share: float = 0.8
     max_routes: int = 4
@@ -79,6 +93,8 @@ class FeatureConfig:
     barrier_near_m: float = 3.0
     barrier_other_side_m: float = 6.0
     barrier_time_s: float = 20.0
+    obstacle_gap_m: float = 3.0         # deux murs plus proches que cela ne font qu'un obstacle
+    obstacle_aside_m: float = 2.0       # l'itinéraire passe au moins à cette distance : il contourne
     guided_eps: float = 0.6
     """Variantes conduites cherchées jusqu'à + 60 % : le vert en tolère une à partir de + 50 %."""
 

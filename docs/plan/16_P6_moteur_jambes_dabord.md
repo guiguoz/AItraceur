@@ -258,7 +258,7 @@ Contraintes **dures** (un circuit qui en viole une n'est jamais proposé) :
 | Distance entre postes, forêt | toute paire de postes : ≥ 30 m à vol d'oiseau ; ≥ 60 m si même `label_fr` | RTS p. 9/12 |
 | Distance entre postes, sprint | toute paire : ≥ 15 m à vol d'oiseau **et** ≥ 25 m en distance de course (longueur de l'itinéraire le plus rapide) | RTS p. 9/12 |
 | Pas de retour sur ses pas | au poste, le cap de sortie ne fait pas moins de 30° avec l'inverse du cap d'approche (caps des itinéraires, pas des segments) | TP §3.5.5, p. 10 |
-| Amas | au plus `max_cluster` postes dans un rayon de 60 m (sprint) ou 150 m (forêt) | K2 ; plan |
+| Amas | au plus `max_cluster` postes dans un rayon de 60 m (sprint) ou 150 m (forêt) ; en sprint, une fois, jusqu'à `max_group` (4) postes qui se suivent (24 décembre 2026) | K2 ; plan ; traceur |
 | Croisements | au plus `max_crossings` croisements entre itinéraires de jambes non consécutives | TP p. 17 ; valeur : plan |
 | Longueur | effort total dans `effort_km` | GC p. 4-5 |
 | Temps | temps estimé ≤ `max_time_min` quand le niveau en a un | RTS §3.2.1 |

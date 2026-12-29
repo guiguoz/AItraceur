@@ -124,6 +124,11 @@ def _gates(
     """Points de passage, le plus rapide d'abord."""
     total = ta + tb
     useful = total <= (1 + config.eps) * best
+    # Seule la partie utile de la fenêtre compte, avec une cellule de marge.
+    rows, cols = (np.flatnonzero(useful.any(axis=k)) for k in (1, 0))
+    r0, c0 = max(0, rows[0] - 1), max(0, cols[0] - 1)
+    box = slice(r0, rows[-1] + 2), slice(c0, cols[-1] + 2)
+    ta, tb, total, useful = ta[box], tb[box], total[box], useful[box]
     with np.errstate(invalid="ignore"):
         ahead = ta - tb
     reach = max(1, round(config.sep_m / res_m))
@@ -135,7 +140,7 @@ def _gates(
         before = useful & (ahead < band * best)
         line = beyond & ndimage.binary_dilation(before, structure=_EIGHT)
         dips += _dips(total, line, reach)
-    return [(r, c) for _, r, c in sorted(dips)]
+    return [(int(r + r0), int(c + c0)) for _, r, c in sorted(dips)]
 
 
 def _dips(total: np.ndarray, line: np.ndarray, reach: int) -> list[tuple[float, int, int]]:

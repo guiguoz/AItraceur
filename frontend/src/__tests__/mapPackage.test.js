@@ -49,6 +49,19 @@ describe("géoréférencement", () => {
   });
 });
 
+describe("sens d'un symbole ponctuel", () => {
+  it("un tiret de pente garde sa direction, comptée depuis le nord de la carte", () => {
+    const tick = (ang) => ({ ...makeFeature("Point", [0, 0], 101001, 1), properties: { sym: 101001, objectIndex: 1, ang } });
+    const pkg = buildMapPackage({
+      ocadFile: makeMockOcadFile({ symbols: [makeSym(101001, 1, "Tiret de pente")] }),
+      objectsGeoJson: makeGeoJson([tick(900), tick(-900), tick(undefined), makeFeature("LineString", [[0, 0], [1, 1]], 101001, 2)]),
+      fileName: "a.ocd", sha256: "x", parserVersion: "2.1.20",
+    });
+    // Grivation de 0,75 radian, soit 43°. OCAD tourne dans le sens inverse des aiguilles d'une montre.
+    expect(pkg.objects.map((o) => o.a)).toEqual([313, 133, 43, undefined]);
+  });
+});
+
 describe("buildMapPackage — surface à trou", () => {
   it("garde les deux anneaux d'une surface avec trou", () => {
     const ocadFile = makeMockOcadFile({
@@ -191,5 +204,59 @@ describe("buildMapPackage — largeur de ligne", () => {
 
   it("symbole qui n'est pas une ligne : null", () => {
     expect(widthOf(makeSym(521000, 3, "Bâtiment", null))).toBeNull();
+  });
+});
+
+// --- Aplat blanc posé sur le dessin ---
+describe("buildMapPackage — rang d'impression", () => {
+  const colors = [
+    { rgbArray: [255, 255, 255], renderOrder: 3 },
+    { rgbArray: [0, 0, 0], renderOrder: 8 },
+    { rgbArray: [255, 170, 0], renderOrder: 20 },
+  ];
+  const read = (sym) => buildMapPackage({
+    ocadFile: { ...makeMockOcadFile({ symbols: [sym] }), colors }, objectsGeoJson: makeGeoJson([]),
+    fileName: "t.ocd", sha256: "e".repeat(64), parserVersion: "2.1.20",
+  }).symbols[0];
+
+  it("aplat blanc : rang de sa couleur", () => {
+    const s = read({ ...makeSym(1005, 3), fillOn: true, fillColor: 0, nColors: 1, colors: [0, 0] });
+    expect([s.white_fill_order, s.top_order]).toEqual([3, 3]);
+  });
+
+  it("aplat de couleur, ou surface sans aplat : pas un blanc", () => {
+    expect(read({ ...makeSym(401000, 3), fillOn: true, fillColor: 2, nColors: 1, colors: [2] }).white_fill_order).toBeNull();
+    expect(read({ ...makeSym(113000, 3), fillOn: false, fillColor: 0, nColors: 1, colors: [0] }).white_fill_order).toBeNull();
+  });
+
+  it("symbole à plusieurs couleurs : la plus haute", () => {
+    expect(read({ ...makeSym(502000, 2), nColors: 2, colors: [2, 1, 0] }).top_order).toBe(8);
+  });
+
+  it("fichier sans table de couleurs : null", () => {
+    const s = buildMapPackage({
+      ocadFile: makeMockOcadFile({ symbols: [makeSym(405000, 3)] }), objectsGeoJson: makeGeoJson([]),
+      fileName: "t.ocd", sha256: "f".repeat(64), parserVersion: "2.1.20",
+    }).symbols[0];
+    expect([s.white_fill_order, s.top_order]).toEqual([null, null]);
+  });
+});
+
+// --- Barbes des talus et des falaises ---
+describe("buildMapPackage — côté des barbes", () => {
+  const sideOf = (primSymElements) => buildMapPackage({
+    ocadFile: makeMockOcadFile({ symbols: [{ ...makeSym(201001, 2, "Falaise", 52), primSymElements }] }),
+    objectsGeoJson: makeGeoJson([]), fileName: "t.ocd", sha256: "a".repeat(64), parserVersion: "2.1.20",
+  }).symbols[0].tag_side;
+
+  it("barbe d'une vraie carte, sous l'axe du trait : le bas est à droite", () => {
+    expect(sideOf([{ type: 1, coords: [[0, 0], [0, -87]] }])).toBe(-1);
+    expect(sideOf([{ type: 1, coords: [[0, 0], [0, 87]] }])).toBe(1);
+  });
+
+  it("pas de barbe, point rond, ou barbes des deux côtés : on ne sait pas", () => {
+    expect(sideOf(undefined)).toBeNull();
+    expect(sideOf([{ type: 4, coords: [[0, 0]] }])).toBeNull();
+    expect(sideOf([{ type: 1, coords: [[0, -40], [0, 40]] }])).toBeNull();
   });
 });

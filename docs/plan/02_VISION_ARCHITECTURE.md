@@ -133,6 +133,7 @@ Toutes les briques ci-dessous sont gratuites, sous licence libre, et tournent ho
 |--------|---------|------|-------|
 | **Registre de symboles** (données + code, 4 normes) | Indispensable — c'est la vraie « nouvelle technologie » du projet | Lire la carte juste | P2 |
 | numpy, scipy, scikit-image, shapely, pyproj | Indispensables ; déjà utilisés (shapely à déclarer) | Grille de terrain, zones atteignables (`scipy.ndimage.label`), champs de temps (`skimage.graph.MCP_Geometric`) | P3, P5 |
+| numba | Ajouté le 24 décembre 2026 | Compile le calcul des temps de course : même résultat, huit fois plus vite ; facultatif, l'application marche sans | P6 |
 | Recherche en faisceau (code maison, ~300 lignes) | Indispensable | Assembler les jambes en circuits | P6 |
 | OR-Tools CP-SAT | Optionnel, plus tard | Assemblage optimal si le faisceau plafonne | après P6 |
 | **Modèle de classement de jambes** (arbres boostés, apprentissage par paires) | Utile, sous condition de données | Apprendre ce qu'est un bon interposte à partir de circuits réels et des choix du traceur | P9 |

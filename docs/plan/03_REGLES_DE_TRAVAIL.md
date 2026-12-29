@@ -28,6 +28,9 @@ fichier gagne ; en cas de doute, s'arrêter et demander au traceur.
   compte rendu, section « Remarques », pas dans le code.
 - Si une étape se révèle impossible ou fausse : s'arrêter, expliquer, proposer une correction du
   plan. Ne pas contourner.
+- Autocritique permanente (demande du traceur, 24 décembre 2026) : avant toute proposition ou livraison, chercher ce qui
+  est faux, supposé, oublié ou contraire à une décision ; corriger ; dire en quelques lignes ce qui a été corrigé et ce
+  qui reste incertain. Sans attendre qu'on le demande.
 
 ## 3. Tests
 

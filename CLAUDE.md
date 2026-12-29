@@ -12,11 +12,10 @@ Règles de travail : `docs/plan/03_REGLES_DE_TRAVAIL.md` — à lire avant toute
 
 ## Deux moteurs
 
-- Moteur v1 (en service) : `backend/src/services/generation/`. Gelé : corrections listées dans le
+- Moteur v1 (ancien, encore par défaut en longue distance) : `backend/src/services/generation/`. Gelé : corrections listées dans le
   plan uniquement. La sélection est faite par `_default_scoring` ; `evaluate_fitness` n'est qu'une
   télémétrie.
-- Moteur v2 (en construction) : `backend/src/aitraceur/`. Ne dépend ni de FastAPI ni de `src.services`.
-- `backend/src/aitraceur_proto/` : prototype de mars 2026, gelé, supprimé en phase 6.
+- Moteur v2 (par défaut en moyenne distance et en sprint) : `backend/src/aitraceur/`. Ne dépend ni de FastAPI ni de `src.services`.
 
 ---
 
@@ -195,20 +194,62 @@ GA génère circuit
 - `GET /api/v2/levels` et `/api/v2/levels/{format}/{couleur}` ; `/api/v2/levels/documents/{clé}` ouvre le PDF ;
   `PUT /api/v2/levels/params` enregistre un réglage du traceur (jamais à la place d'un texte FFCO).
 - `GET /api/v2/maps/{id}/sites?format=&color=` ajoute `allowed` et le motif de refus à chaque emplacement.
-  La génération v1 n'applique pas encore ce tri : c'est la phase 6.
+  Le moteur v2 l'applique ; le moteur v1, non.
 - Interface : `LevelPicker.jsx`, `LevelSheet.jsx`, `services/levels.js`.
 
 ### Temps et itinéraires (phase 5)
 
 - `backend/src/aitraceur/routes/` : coût (`cost.py`), champ de temps (`timefield.py`), itinéraires différents
   (`alternatives.py`), mesures (`features.py`), `analyze_leg` (`leg.py`), données d'une carte (`context.py`).
-  Distances en mètres réels ; temps à l'allure de référence, multipliés par `pace_factor` à l'affichage seulement.
+  Distances en mètres réels ; temps à l'allure de référence, multipliés à l'affichage seulement par le
+  coefficient de la catégorie (`levels/pace.py`, `category_times.json` ; H21 = 1). La couleur ne donne pas d'allure.
 - `POST /api/v2/maps/{id}/prepare` (tâche de fond) puis `POST /api/v2/maps/{id}/leg` ; une seule carte en mémoire
   (`leg_store.py`), champs rangés dans `fields/` du dossier de la carte.
 - Interface : `LegInspector.jsx`, `LegOverlay.jsx`, `services/legs.js`. Des mesures, aucun avis sur la jambe.
-- Les temps servent à comparer deux itinéraires : ni relief, ni calage sur de vraies courses avant les phases 9 et 10.
+- `routes/fastfield.py` : champ de temps, tracé et temps en ligne droite compilés par numba, huit fois plus vite. Sans numba,
+  les versions de scikit-image et de numpy servent, avec les mêmes résultats : garder les deux d'accord (`test_fastfield.py`).
+- Les temps servent à comparer deux itinéraires : la vitesse de base n'est pas calée sur de vraies courses.
+- Relief : `relief/` (dalles, montées, contrôle de la place de la carte) et `api/v2/relief.py`, seul endroit qui
+  télécharge (IGN, à la demande du traceur, dans `{DATA_DIR}/dtm/`). Sans dalles, ou si les courbes de la carte ne
+  suivent pas le terrain, tout marche à plat et l'interface le dit. 100 m de montée comptent comme 1 km de plat.
 - Temps du vainqueur par catégorie : `winner_times` de `ffco_levels.json` (règlement des compétitions 2027). Il prime
   sur la longueur ; le moteur v1 n'en tient pas compte.
+
+### Moteur « jambes d'abord » (phase 6)
+
+- Ordre du calcul : emplacements du niveau → **catalogue** des jambes conformes et notées (`legs/catalog.py`,
+  `fit.py`, `interest.py`) → **assemblage** par faisceau (`courses/assemble.py`) → retouche (`courses/polish.py`).
+  Les règles d'un circuit entier sont dans `courses/constraints.py` (`Rulebook.violations` vérifie tout, sans croire
+  l'assembleur) ; « Vérifier mon circuit » est `courses/check.py`.
+- La demande est un `CourseBrief`. Avec une catégorie, le temps du vainqueur fixe la longueur ; sinon la distance du
+  guide. **Longueur annoncée** = sous le trait (`length_m`), **distance à courir** = par les itinéraires (`run_m`) :
+  ne jamais comparer la seconde à une distance publiée.
+- Les poids de l'intérêt et de la note sont gelés pendant la phase 6.
+- Ville et forêt n'ont pas les mêmes règles de tracé : lire `docs/plan/A5_conseils_de_tracage.md` avant d'en changer une.
+- Une carte de forêt pleine de chemins et sans relief ne permet pas plus que violet (`levels/map_limit.py`, seuils dans
+  `ffco_levels.json`). Les demandes sont ramenées à cette couleur dans `api/v2/courses.py` ; `PUT …/max-color` : choix du traceur.
+- API : `api/v2/courses.py` et `course_store.py` ; quatre catalogues au plus, en mémoire, perdus au redémarrage. Un
+  catalogue prend une à deux minutes et occupe tous les cœurs sauf un ; l'assemblage, quelques secondes ; la seconde recherche
+  (`courses/improve.py`), moins d'une minute : `widen` ajoute au catalogue les jambes autour des circuits proposés, puis `Improver`
+  remplace un à trois postes à la fois. `course_store.widened` garde les jambes ajoutées sans changer le résultat d'une même demande.
+- En violet et noir, le relief et la roche prennent d'abord leur place dans le catalogue (`ground_share`), avant les buissons.
+- Interface : `CoursePanel.jsx`, `CourseOverlay.jsx`, `LegCard.jsx`, `services/courses.js`, derrière le commutateur
+  « Nouveau générateur » / « Ancien générateur ». Porte K7 franchie le 29 décembre 2026 (18 choix sur 19) : `defaultEngine` ouvre le
+  nouveau en moyenne distance et en sprint, l'ancien en longue distance, dont les règles restent à revoir (V44). Un choix fait à la
+  main est gardé.
+- Ce que l'application évite de proposer (`Rulebook.n_unwanted`) vient des critiques du traceur ; elle ne le reproche pas à un
+  circuit dessiné par le traceur. Tableau des remarques : `docs/plan/comptes-rendus/P6.md`.
+- `Rulebook.questions` : ce qu'une jambe donne à trancher (`masse`, `relief`, `bassin`), atouts recherchés par l'assemblage. Le banc et la
+  page de critique ont besoin des dalles (`dtm_dir`, `--dtm`) ; sans elles, tout est à plat.
+- En ville : trous de haie illisibles fermés, papier blanc du bord retiré, deux postes au plus loin des maisons ; sans départ connu,
+  deux grandes zones sans lien sont admises (`Reachability.usable`).
+- En ville seulement, une jambe choisie montre ses itinéraires avec leur distance (`townWays`) ; pas de temps, rien en forêt.
+- Postes lus sur le relief (`relief/landforms.py`, `sites/extract.py`) : rentrants dont la pointe porte un tiret de pente (violet et noir
+  seulement, `site_reentrants`), petites courbes fermées, pied des falaises et talus courts. Le paquet de carte doit porter l'angle des points
+  (`a`) et le côté des barbes (`tag_side`) : une carte ouverte avant le 28 décembre 2026 est à rouvrir.
+- Choix du traceur : `{DATA_DIR}/prefs/events.jsonl` (`learn/prefs.py`), ajout seul, sur ce poste.
+- Mesures : `python -m src.aitraceur.evalbench.run v2` ; comparaison à l'aveugle : `tools/blind_page.py` ;
+  critique jambe par jambe : `tools/review_page.py`.
 
 ### Complétion de circuit + intercalation (App.jsx)
 

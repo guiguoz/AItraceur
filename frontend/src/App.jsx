@@ -18,10 +18,13 @@ import { buildGenerationParams, loadMapInputs, mapFields } from './services/gene
 import { buildMapPackage } from './services/mapPackage'
 import { documentUrl, uploadMapPackage, getLevels, getMapReading, getV1Inputs } from './services/apiV2'
 import MapReadingPanel from './components/v2/MapReadingPanel'
+import { engineFor } from './services/courses.js'
+import CoursePanel from './components/v2/CoursePanel'
 import LegInspector from './components/v2/LegInspector'
+import ReliefPanel from './components/v2/ReliefPanel'
 import TerrainLayersPanel from './components/v2/TerrainLayersPanel'
 import LevelSheet from './components/v2/LevelSheet'
-import { ageWarning, circuitParams as levelParams, defaultLevel, findLevel, upgradeCircuit, winnerTimeText } from './services/levels'
+import { ageWarning, circuitName, circuitParams as levelParams, defaultFormat, findLevel, upgradeCircuit, winnerTimeText } from './services/levels'
 
 function haversineDistance(p, q) {
   const R = 6371000
@@ -172,6 +175,7 @@ const tools = [
 ]
 
 const NO_INSPECTION = []
+const NO_PACES = []
 
 const STEPS = ['Carte', 'Circuit', 'Traçage', 'Export']
 
@@ -287,6 +291,9 @@ function App() {
   const [mapReading, setMapReading] = useState(null) // norme détectée et sens de chaque symbole
   const [terrainRevision, setTerrainRevision] = useState(0) // lecture ou observations changées
   const [terrainDisplay, setTerrainDisplay] = useState({ layers: [], sites: null })
+  const [mapLevel, setMapLevel] = useState(null)            // couleur la plus difficile que la carte permet
+  const [chosenEngine, setChosenEngine] = useState(null)    // générateur choisi à la main : 'v1' (ancien) ou 'v2' (nouveau)
+  const [shownCourse, setShownCourse] = useState(null)      // circuit du nouveau générateur à dessiner
   const [inspectPoints, setInspectPoints] = useState([])    // jambe inspectée : points [lng, lat]
   const [inspectedLeg, setInspectedLeg] = useState(null)    // jambe inspectée : itinéraires
   const [ocadBounds, setOcadBounds] = useState(null) // { southWest:[lat,lng], northEast:[lat,lng] }
@@ -311,10 +318,14 @@ function App() {
   const [levelsError, setLevelsError] = useState(null)
   const [categories, setCategories] = useState(null) // distances par catégorie d'âge, à titre indicatif
   const [winnerTimes, setWinnerTimes] = useState(null) // temps du vainqueur par catégorie (règlement FFCO)
+  const [reliefRevision, setReliefRevision] = useState(0)   // change quand le relief d'une carte arrive
+  const [categoryPaces, setCategoryPaces] = useState(null) // allure des catégories, par format
   const getCircuitParams = (circuit) => levelParams(circuit, levels, categories, winnerTimes)
 
   // Derived active circuit
   const activeCircuit = circuits.find(c => c.id === activeCircuitId) ?? null
+  const newEngineReady = Boolean(mapIdV2 && mapReading?.detection.standard)
+  const engine = engineFor(newEngineReady, activeCircuit?.format, chosenEngine)
 
   // Helper: update only the active circuit
   const updateActiveCircuit = (updater) => {
@@ -431,7 +442,7 @@ function App() {
   const loadLevels = () => {
     setLevelsError(null)
     return getLevels()
-      .then(data => { setLevels(data.levels); setAgeLimits(data.age_limits); setWinnerTimes(data.winner_times) })
+      .then(data => { setLevels(data.levels); setAgeLimits(data.age_limits); setWinnerTimes(data.winner_times); setCategoryPaces(data.category_paces) })
       .catch(err => setLevelsError(err.message))
   }
 
@@ -587,6 +598,7 @@ function App() {
       ]
       return { controls }
     })
+    setShownCourse(null)      // la carte montre de nouveau le circuit que l'on modifie
     if (activeTool === 'start') setActiveTool('control')
   }
 
@@ -615,6 +627,20 @@ function App() {
       const filtered = c.controls.filter(ctrl => ctrl.id !== controlId)
       return { controls: filtered.map((ctrl, i) => ({ ...ctrl, order: i + 1 })) }
     })
+  }
+
+  /** Le circuit du nouveau générateur devient celui de l'éditeur. */
+  const handleAdoptCourse = (adopted, color) => {
+    setLegRoutesMap({})
+    setNavigationQuality([])
+    setNavSummary(null)
+    setShownCourse(null)
+    updateActiveCircuit((c) => ({
+      controls: adopted, status: 'setup', aiSuggestions: [], suggestionIdx: 0,
+      // Carte trop facile pour la couleur demandée : le circuit change de couleur et de nom.
+      ...(color !== c.color && { color, name: circuitName({ ...c, color }) }),
+    }))
+    setActiveTool('view')
   }
 
   // ── Forbidden zones ──────────────────────────────────────────────────────────
@@ -1266,6 +1292,7 @@ function App() {
                     level={activeLevel}
                     revision={terrainRevision}
                     onDisplay={setTerrainDisplay}
+                    onMapLevel={setMapLevel}
                     onCenter={([lng, lat]) => mapRef.current?.setView([lat, lng], 19)}
                   />
                 </div>
@@ -1275,10 +1302,13 @@ function App() {
               {mapIdV2 && mapReading?.detection.standard && (
                 <div className="bg-gray-700/50 p-4 rounded-xl border border-gray-700">
                   <h2 className="text-sm font-semibold text-gray-200 mb-3">Itinéraires entre deux postes</h2>
+                  <ReliefPanel mapId={mapIdV2} revision={terrainRevision} onArrived={() => setReliefRevision((n) => n + 1)} />
                   <LegInspector
                     mapId={mapIdV2}
-                    revision={terrainRevision}
-                    level={activeLevel ?? defaultLevel(mapReading.detection.standard)}
+                    revision={`${terrainRevision}-${reliefRevision}`}
+                    format={activeCircuit?.format ?? defaultFormat(mapReading.detection.standard)}
+                    circuit={activeCircuit}
+                    paces={categoryPaces?.[activeCircuit?.format ?? defaultFormat(mapReading.detection.standard)] ?? []}
                     active={activeTool === 'inspect'}
                     points={inspectPoints}
                     onActiveChange={handleInspectActive}
@@ -1538,7 +1568,31 @@ function App() {
                       <span className="text-purple-400">✨</span> Actions IA
                     </h2>
 
-                    <button
+                    {newEngineReady && (
+                      <div className="grid grid-cols-2 gap-1 mb-3 text-xs" role="tablist" aria-label="Générateur de circuits">
+                        {[['v2', 'Nouveau générateur'], ['v1', 'Ancien générateur']].map(([id, label]) => (
+                          <button key={id} role="tab" aria-selected={engine === id} onClick={() => setChosenEngine(id)}
+                            className={`py-1.5 rounded border ${engine === id ? 'bg-purple-600 border-purple-400 text-white' : 'border-gray-600 text-gray-300 hover:bg-gray-600'}`}>
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {engine === 'v2' && (
+                      <div className="mb-3">
+                        <CoursePanel
+                          mapId={mapIdV2}
+                          revision={`${terrainRevision}-${reliefRevision}`}
+                          circuit={activeCircuit}
+                          paces={categoryPaces?.[activeCircuit.format] ?? NO_PACES}
+                          mapLevel={mapLevel}
+                          onAdopt={handleAdoptCourse}
+                          onDisplay={setShownCourse}
+                        />
+                      </div>
+                    )}
+
+                    {engine === 'v1' && <button
                       onClick={handleAiGenerate}
                       disabled={isGenerating || activeCircuit.status === 'ai_suggesting'}
                       className="w-full mb-2 py-2.5 px-4 bg-purple-600 hover:bg-purple-500 text-white text-sm font-medium rounded-lg transition-colors flex items-center justify-center gap-2 shadow-lg shadow-purple-500/20 disabled:opacity-50 disabled:cursor-not-allowed"
@@ -1556,7 +1610,7 @@ function App() {
                           Générer avec l'IA
                         </>
                       )}
-                    </button>
+                    </button>}
 
                     {generationError && (
                       <p className="text-xs text-red-400 mt-1 mb-2">{generationError}</p>
@@ -1674,6 +1728,7 @@ function App() {
           inspectPoints={activeTool === 'inspect' ? inspectPoints : NO_INSPECTION}
           inspectedLeg={activeTool === 'inspect' ? inspectedLeg : null}
           onInspectClick={handleInspectClick}
+          shownCourse={shownCourse}
         />
       </main>
 
@@ -1682,6 +1737,7 @@ function App() {
         levels={levels}
         ageLimits={ageLimits}
         levelsError={levelsError}
+        mapLevel={mapLevel}
         onClose={() => setShowCreationForm(false)}
         onCreateCircuit={handleCreateCircuit}
         competitionMode={competitionMode}

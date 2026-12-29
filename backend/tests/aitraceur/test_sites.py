@@ -299,3 +299,112 @@ def test_sites_do_not_depend_on_object_order():
     mirrored = {**package, "objects": package["objects"][::-1]}
     assert {(s.xy, s.kind, s.rejected) for s in sites_of(package)} == {
         (s.xy, s.kind, s.rejected) for s in sites_of(mirrored)}
+
+
+def test_the_corner_of_a_tiny_clearing_is_not_a_control():
+    """Sous 15 m × 15 m, un coin ne se lit plus sur la carte."""
+    pkg = bois()
+    add_object(pkg, 401000, "A", "Terrain découvert", [[[300, 20], [312, 20], [312, 32], [300, 32], [300, 20]]])
+    add_object(pkg, 401000, "A", "Terrain découvert", [[[340, 20], [380, 20], [380, 60], [340, 60], [340, 20]]])
+    sites = sites_of(pkg)
+    assert not [s for s in near(sites, 306, 26, 12) if s.kind == "coin"]
+    assert len([s for s in near(sites, 360, 40, 30) if s.kind == "coin"]) == 4
+
+
+# --- Postes que le traceur a trouvés oubliés, 28 décembre 2026 ---
+
+def _labels(pkg, x, y, dist=1.0):
+    return sorted((s.kind, s.label_fr) for s in near(sites_of(pkg), x, y, dist))
+
+
+def _with_ticks(pkg, xy, bearing):
+    add_object(pkg, 101001, "P", "Tiret de pente", list(xy))["objects"][-1]["a"] = bearing
+    return pkg
+
+
+def test_reentrant_with_its_tick():
+    pkg = add_object(bois(), 101000, "L", "Courbe de niveau", [[310, 310], [350, 370], [390, 310]])
+    assert not [s for s in sites_of(pkg) if s.kind == "rentrant"]
+    [site] = [s for s in sites_of(_with_ticks(pkg, (350, 368), 180.0)) if s.kind == "rentrant"]
+    assert math.dist(site.xy, (350, 370)) < 3
+    assert (site.family, site.label_fr, site.obviousness, site.rejected) == ("relief", "rentrant", 4, None)
+    assert site.id.startswith("101001:") and site.is_landform
+
+
+def test_a_package_without_tick_directions_gives_no_reentrant():
+    pkg = add_object(bois(), 101000, "L", "Courbe de niveau", [[310, 310], [350, 370], [390, 310]])
+    add_object(pkg, 101001, "P", "Tiret de pente", [350, 368])
+    assert not [s for s in sites_of(pkg) if s.kind == "rentrant"]
+
+
+def test_hill_and_depression_drawn_by_a_contour():
+    def square(x):
+        return [[x, 330], [x + 30, 330], [x + 30, 360], [x, 360], [x, 330]]
+
+    pkg = add_object(bois(), 101000, "L", "Courbe de niveau", square(320))
+    add_object(pkg, 101000, "L", "Courbe de niveau", square(530))
+    _with_ticks(pkg, (531, 345), 90.0)
+    assert _labels(pkg, 335, 345) == [("ponctuel", "colline")]
+    assert _labels(pkg, 545, 345) == [("ponctuel", "dépression")]
+
+
+def test_the_smallest_hill_is_not_a_slope_tick():
+    pkg = add_object(bois(), 101002, "P", "Contour, hill minimum", [350, 350])
+    add_object(pkg, 103003, "P", "Form line, depression minimum", [540, 220])
+    assert _labels(pkg, 350, 350) == [("ponctuel", "petite colline")]
+    assert _labels(pkg, 540, 220) == [("ponctuel", "petite dépression")]
+
+
+@pytest.mark.parametrize("sym_num, label", [
+    (108000, "coude de petite ravine"), (104000, "coude de talus"), (202000, "coude de falaise franchissable"),
+    (410002, "coude de bande de végétation dense, largeur minimale"),
+])
+def test_bends_of_ditches_banks_cliffs_and_hedges(sym_num, label):
+    pkg = add_object(bois(), sym_num, "L", "", [[320, 330], [360, 330], [360, 370]])
+    assert _labels(pkg, 360, 330) == [("coude", label)]
+    assert [kind for kind, _ in _labels(pkg, 320, 330)] == ["extremite"] == [kind for kind, _ in _labels(pkg, 360, 370)]
+
+
+def _cliff(length, side, sym_num=201001):
+    pkg = add_object(bois(), sym_num, "L", "Falaise", [[330, 350], [330 + length, 350]], width_mm=0.5)
+    pkg["symbols"][-1]["tag_side"] = side
+    return pkg
+
+
+@pytest.mark.parametrize("side, y", [(1, 354.5), (-1, 345.5)])
+def test_foot_of_a_short_cliff_is_on_the_low_side(side, y):
+    """« Pied de falaise ? » : 2,5 m de demi-trait, puis 2 m vers le bas ; le coureur ne se tient jamais au-dessus."""
+    site = only(sites_of(_cliff(20, side)), 340, y)
+    assert (site.kind, site.label_fr, site.rejected) == ("pied", "pied de falaise infranchissable", None)
+    assert (site.stand_xy[1] - 350) * side > 0
+
+
+def test_no_foot_when_the_cliff_is_long_or_its_low_side_unknown():
+    for pkg in (_cliff(40, 1), _cliff(20, None)):
+        kinds = [s.kind for s in near(sites_of(pkg), 350, 350, 30)]
+        assert "pied" not in kinds and kinds.count("extremite") == 2
+
+
+def test_a_very_short_cliff_is_one_control():
+    assert [s.kind for s in near(sites_of(_cliff(10, 1)), 335, 350, 12)] == ["pied"]
+
+
+def test_tags_drawn_one_by_one_are_not_banks_and_tell_the_low_side():
+    pkg = add_object(bois(), 104001, "L", "Talus, ligne", [[330, 350], [350, 350]])
+    for x in (335, 345):
+        add_object(pkg, 104004, "L", "Talus, barbe", [[x, 350], [x, 344]])
+    assert _labels(pkg, 340, 350, 14) == [
+        ("extremite", "extrémité de talus"), ("extremite", "extrémité de talus"), ("pied", "pied de talus")]
+    assert only([s for s in sites_of(pkg) if s.kind == "pied"], 340, 348).stand_xy[1] < 350
+
+
+def test_small_clearing_is_a_control_of_its_own():
+    def square(x, side):
+        return [[[x, 20], [x + side, 20], [x + side, 20 + side], [x, 20 + side], [x, 20]]]
+
+    pkg = add_object(bois(), 403000, "A", "Découvert encombré", square(340, 18))
+    assert ("petite_surface", "petite clairière") in _labels(pkg, 349, 29, 5)
+    assert not [s for s in near(sites_of(add_object(bois(), 403000, "A", "Découvert", square(340, 10))), 345, 25, 9)]
+    # Deux morceaux qui se touchent font une grande clairière.
+    add_object(pkg, 401000, "A", "Terrain découvert", square(358, 40))
+    assert not [s for s in sites_of(pkg) if s.label_fr == "petite clairière"]

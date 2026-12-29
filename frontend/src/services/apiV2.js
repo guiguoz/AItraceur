@@ -101,6 +101,9 @@ export const documentUrl = (url) => (url.startsWith("/") ? `${BASE}${url}` : url
 /** Tranche un cas (« voie_ferree », « circulation », « saisonnier ») : "libre", "interdit" ou null. */
 export const decideFlag = (mapId, flag, decision) => _put(`/api/v2/maps/${mapId}/flags/${flag}`, { decision });
 
+/** Couleur la plus difficile que la carte permet, choisie par le traceur ; null pour revenir à la mesure. */
+export const chooseMaxColor = (mapId, color) => _put(`/api/v2/maps/${mapId}/max-color`, { color });
+
 /** Remplace les observations de terrain de la carte. `exported` vient d'exportToJson(). */
 export const putObservations = (mapId, exported) => _put(`/api/v2/maps/${mapId}/observations`, exported);
 
@@ -122,6 +125,58 @@ export async function prepareLegs(mapId, isCurrent = () => true, waitMs = 500) {
   if (task.status === "error") throw new Error(task.error);
 }
 
-/** Itinéraires entre deux points [lng, lat], à l'allure d'un niveau ({ format, color }). */
-export const inspectLeg = (mapId, [a, b], { format, color }) =>
-  _post(`/api/v2/maps/${mapId}/leg`, { a: { lnglat: a }, b: { lnglat: b }, format, color });
+/** Relief de la carte : { status, tiles_total, tiles_present, size_mb, coverage, source_fr, error }. */
+export const getRelief = (mapId) => _fetch(`/api/v2/maps/${mapId}/relief`);
+
+/** Fait télécharger les altitudes de l'IGN qui manquent ; suivre avec getRelief. */
+export const downloadRelief = (mapId) => _post(`/api/v2/maps/${mapId}/relief/download`);
+
+/** Itinéraires entre deux points [lng, lat], à l'allure d'une catégorie ({ format, category }). */
+export const inspectLeg = (mapId, [a, b], { format, category }) =>
+  _post(`/api/v2/maps/${mapId}/leg`, { a: { lnglat: a }, b: { lnglat: b }, format, category });
+
+/** Itinéraires entre deux postes d'un circuit. L'emplacement prime sur les coordonnées : il dit de quel côté du mur on est. */
+export const legWays = (mapId, a, b, format) => {
+  const end = ({ site_id, lnglat }) => (/^(depart|arrivee|point-\d+)$/.test(site_id) ? { lnglat } : { site_id });
+  return _post(`/api/v2/maps/${mapId}/leg`, { a: end(a), b: end(b), format });
+};
+
+// ---------------------------------------------------------------------------
+// Nouveau générateur de circuits (étape 6.8)
+// ---------------------------------------------------------------------------
+
+/** Suit un calcul de circuit jusqu'au bout ; null si l'écran n'en a plus besoin. */
+async function _runCourseTask(mapId, path, body, { onProgress, isCurrent = () => true, waitMs = 700 } = {}) {
+  let task = await _post(`/api/v2/maps/${mapId}/${path}`, body);
+  while (task.status === "processing") {
+    if (!isCurrent()) return null;
+    onProgress?.(task);
+    await new Promise((resolve) => setTimeout(resolve, waitMs));
+    task = await _fetch(`/api/v2/maps/${mapId}/course-tasks/${task.task_id}`);
+  }
+  if (task.status === "error") throw new Error(task.error);
+  return isCurrent() ? task.result : null;
+}
+
+/** Propose des circuits : { catalog, target, courses, reason_fr }. */
+export const proposeCourses = (mapId, brief, options) => _runCourseTask(mapId, "courses", brief, options);
+
+/** Cherche les bonnes jambes seulement, pour le mode pas à pas : { catalog_id, … }. */
+export const buildCatalog = (mapId, brief, options) => _runCourseTask(mapId, "catalog", brief, options);
+
+/** Juge un circuit dessiné : { ok, controls, legs, violations, totals }. */
+export const checkCourse = (mapId, brief, controls, options) =>
+  _runCourseTask(mapId, "courses/check", { brief, controls }, options);
+
+/** Meilleures jambes au départ du dernier poste posé : { legs, to_finish }. */
+export const nextLegs = (mapId, catalogId, brief, placed) =>
+  _post(`/api/v2/maps/${mapId}/catalogs/${catalogId}/next-legs`, { brief, placed });
+
+/** « Un autre poste ici » : { courses }, où seul le poste `place` change. */
+export const alternativesAt = (mapId, catalogId, brief, siteIds, place) =>
+  _post(`/api/v2/maps/${mapId}/catalogs/${catalogId}/alternatives`, { brief, site_ids: siteIds, place });
+
+/** Garde la trace d'un choix du traceur ({ kind, siteIds, offered, place, ok }). Ne gêne jamais l'écran. */
+export const noteChoice = (mapId, { format, color, category }, { kind, siteIds, ...rest }) =>
+  _post(`/api/v2/maps/${mapId}/choices`, { kind, format, color, category, site_ids: siteIds, ...rest })
+    .catch((e) => console.warn("Choix non enregistré :", e.message));

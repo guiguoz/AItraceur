@@ -12,8 +12,11 @@ import uuid
 from collections import OrderedDict
 from dataclasses import dataclass, field
 
+from aitraceur.relief.placement import contours, usable_dtm
 from aitraceur.routes.context import LegContext, build_context
 from aitraceur.terrain.layers import Terrain
+from pyproj import Transformer
+
 from api.v2 import storage, terrain_store
 from api.v2.reading import read_stored_map
 from api.v2.terrain_store import MapNotReady, TerrainData
@@ -29,6 +32,10 @@ class PreparedMap:
     terrain: Terrain
     ctx: LegContext
     lock: threading.Lock = field(default_factory=threading.Lock)   # les champs gardés ne se partagent pas
+
+    def to_map(self, lnglat) -> tuple[float, float]:
+        """Longitude et latitude → mètres sur la carte."""
+        return Transformer.from_crs("EPSG:4326", f"EPSG:{self.data.epsg}", always_xy=True).transform(*lnglat)
 
 
 _current: PreparedMap | None = None
@@ -51,10 +58,20 @@ def prepared_map(map_id: str) -> PreparedMap:
         pkg, reading, _ = read_stored_map(map_id)
         terrain = terrain_store.usable_terrain(pkg, reading, **terrain_store.choices(map_id))
         folder = storage.map_dir(map_id) / FIELDS
-        ctx = build_context(pkg, reading, terrain, data.sites, cache_dir=folder, cache_key=key[1])
+        dtm, _ = usable_dtm(storage.dtm_dir(), data.geoms["mapped"], data.epsg, contours(pkg, reading))
+        ctx = build_context(pkg, reading, terrain, data.sites, dtm=dtm,
+                            cache_dir=folder, cache_key=key[1])
         _drop_old_fields(folder, ctx)
         _current = PreparedMap(key, data, terrain, ctx)
         return _current
+
+
+def forget(map_id: str) -> None:
+    """La carte sera préparée de nouveau : son relief vient d'arriver."""
+    global _current
+    with _lock:
+        if _current is not None and _current.key[0] == map_id:
+            _current = None
 
 
 def _drop_old_fields(folder, ctx: LegContext) -> None:

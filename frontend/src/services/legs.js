@@ -25,9 +25,10 @@ export function timeText(seconds) {
 }
 
 /** Mesures d'un itinéraire, dans l'ordre où le traceur les lit. */
-export function routeFacts({ length_m, line_share, max_offline_m, n_turns }) {
+export function routeFacts({ length_m, climb_m, line_share, max_offline_m, n_turns }) {
   return [
     metres(length_m),
+    climb_m != null && `${metres(climb_m)} de montée`,
     `le long d’une ligne ${percent(line_share)}`,
     max_offline_m >= 1 && `plus long passage sans rien suivre ${metres(max_offline_m)}`,
     `${n_turns} changement${n_turns > 1 ? 's' : ''} de direction`,
@@ -69,4 +70,26 @@ export function pointAlong(coords, share) {
     left -= lengths[i]
   }
   return coords[coords.length - 1]
+}
+
+const WAYS = ['#0a6cf0', '#e8590c', '#0b8f4d']             // du plus court au plus long
+const SHARES = Array.from({ length: 41 }, (_, i) => 0.1 + 0.02 * i)
+
+/**
+ * Itinéraires d'une jambe en ville, du plus court au plus long : trois au plus, chacun avec sa distance.
+ * Le traceur veut « des distances pas des temps sur ces traits » (28 décembre 2026).
+ * Un détour que personne ne prendrait n'est pas montré : « aucun coureur ne fera ça » (traceur, même jour).
+ * `at` : place de l'étiquette, là où l'itinéraire est le plus loin des autres.
+ */
+export function townWays({ routes }) {
+  const ways = routes.filter((r) => r.natural !== false).sort((a, b) => a.length_m - b.length_m).slice(0, WAYS.length)
+    .map(({ length_m, segments }) => ({ text: metres(length_m), coords: segments.flatMap((s) => s.coords) }))
+    .filter(({ coords }) => coords.length > 1)
+  const sampled = ways.map(({ coords }) => SHARES.map((share) => pointAlong(coords, share)))
+  return ways.map((way, i) => {
+    const others = sampled.filter((_, k) => k !== i).flat()
+    const alone = ([x, y]) => Math.min(...others.map(([u, v]) => Math.hypot((x - u) * Math.cos((y * Math.PI) / 180), y - v)))
+    const at = others.length ? sampled[i].reduce((best, p) => (alone(p) > alone(best) ? p : best)) : pointAlong(way.coords, 0.5)
+    return { ...way, color: WAYS[i], at }
+  })
 }

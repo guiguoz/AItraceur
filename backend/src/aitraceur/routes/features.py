@@ -12,7 +12,9 @@ import numpy as np
 import shapely
 from shapely.geometry import LineString
 
-from aitraceur.routes.config import FeatureConfig
+from aitraceur.relief.dtm import Dtm
+from aitraceur.relief.slope import climb_m, climb_time_s
+from aitraceur.routes.config import DEFAULT_COST, CostConfig, FeatureConfig
 from aitraceur.routes.segments import LineSegments, undirected_angle
 from aitraceur.routes.timefield import Route, resample
 
@@ -38,13 +40,16 @@ class Support:
 @dataclass(frozen=True)
 class RouteFacts:
     xy: np.ndarray                  # l'itinéraire tendu, (n, 2)
-    time_s: float                   # à l'allure de référence
+    flat_time_s: float              # à l'allure de référence, sans les montées
+    climb_m: float | None           # somme des montées ; None si le relief n'est pas connu
+    climb_time_s: float
     length_m: float
     sample_xy: np.ndarray           # points à distance égale
     s_m: np.ndarray                 # leur abscisse
     line_class: np.ndarray          # uint8 : 0 aucune, 1 à 3 = L1 à L3 suivie
     line_id: np.ndarray             # int32 : identité de la ligne suivie, −1 si aucune
     line_family: tuple[str, ...]    # famille de la ligne suivie, "" si aucune
+    on_road: np.ndarray             # bool : le long d'une route large
     in_open: np.ndarray             # bool
     speed_class: np.ndarray         # uint8
     n_turns: int
@@ -54,6 +59,11 @@ class RouteFacts:
     approach_bearing_deg: float
     follow_angle_deg: float
     line_gap_m: float
+
+    @property
+    def time_s(self) -> float:
+        """À l'allure de référence, montées comprises."""
+        return self.flat_time_s + self.climb_time_s
 
     @property
     def _share_m(self) -> np.ndarray:
@@ -68,6 +78,37 @@ class RouteFacts:
     def on_line_m(self, classes: Collection[str]) -> float:
         """Longueur parcourue le long d'une ligne de ces classes."""
         return float(self._share_m[np.isin(self.line_class, _ranks(classes))].sum())
+
+    def left_line_m(self, classes: Collection[str]) -> float:
+        """Distance courue après avoir quitté la dernière ligne de ces classes ; tout l'itinéraire s'il n'en suit pas."""
+        followed = np.flatnonzero(np.isin(self.line_class, _ranks(classes)))
+        return self.length_m - float(self.s_m[followed[-1]]) if len(followed) else self.length_m
+
+    @property
+    def road_m(self) -> float:
+        """Longueur parcourue le long d'une route large."""
+        return float(self._share_m[self.on_road].sum())
+
+    def in_speed_m(self, classes: Collection[str]) -> float:
+        """Longueur parcourue sur un terrain de ces classes de vitesse (« V1 » à « V5 »)."""
+        return float(self._share_m[np.isin(self.speed_class, _ranks(classes))].sum())
+
+    def longest_same_line_m(self, classes: Collection[str]) -> float:
+        """Plus long passage d'une traite le long d'une même ligne de ces classes."""
+        on = np.isin(self.line_class, _ranks(classes))
+        share = self._share_m
+        return max((
+            float(share[first:stop].sum()) for first, stop in _runs_of(np.where(on, self.line_id, -1)) if on[first]
+        ), default=0.0)
+
+    def n_ground_kinds(self, min_share: float) -> int:
+        """Familles de lignes suivies et classes de vitesse qui tiennent au moins cette part de l'itinéraire."""
+        if self.length_m <= 0:
+            return 0
+        share, family = self._share_m / self.length_m, np.array(self.line_family)
+        lines = sum(share[family == f].sum() >= min_share for f in set(self.line_family) - {""})
+        speeds = sum(share[self.speed_class == v].sum() >= min_share for v in np.unique(self.speed_class))
+        return int(lines + speeds)
 
     def offline_runs(self, classes: Collection[str], open_counts: bool) -> list[OfflineRun]:
         """Passages sans ligne de ces classes ni, si `open_counts`, terrain ouvert."""
@@ -124,6 +165,8 @@ class RouteContext:
     site_label: tuple[str, ...]
     corridor_m: float
     config: FeatureConfig
+    dtm: Dtm | None = None
+    cost: CostConfig = DEFAULT_COST
 
 
 def route_facts(route: Route, ctx: RouteContext) -> RouteFacts:
@@ -139,14 +182,17 @@ def route_facts(route: Route, ctx: RouteContext) -> RouteFacts:
     else:
         followed = np.full(len(xy), -1)
         n_turns, crossings, collecting, exit_deg, approach_deg = 0, {}, 0, 0.0, 0.0
+    climb = climb_m(route.xy, ctx.dtm) if ctx.dtm is not None else None
     on = followed >= 0
     r = np.clip(((ctx.grid.y0 - xy[:, 1]) / ctx.grid.res_m).astype(int), 0, ctx.grid.n_rows - 1)
     c = np.clip(((xy[:, 0] - ctx.grid.x0) / ctx.grid.res_m).astype(int), 0, ctx.grid.n_cols - 1)
     return RouteFacts(
-        xy=route.xy, time_s=route.time_s, length_m=route.length_m, sample_xy=xy, s_m=s_m,
+        xy=route.xy, flat_time_s=route.time_s, climb_m=climb, climb_time_s=climb_time_s(climb or 0.0, ctx.cost),
+        length_m=route.length_m, sample_xy=xy, s_m=s_m,
         line_class=_pick(segments.line_class, followed, on, 0).astype(np.uint8),
         line_id=_pick(segments.line_id, followed, on, -1).astype(np.int32),
         line_family=tuple(segments.lines[k].family if k >= 0 else "" for k in followed.tolist()),
+        on_road=_pick(segments.is_road, followed, on, 0).astype(bool),
         in_open=ctx.in_open[r, c], speed_class=ctx.speed_class[r, c],
         n_turns=n_turns, crossings=crossings, n_collecting=collecting,
         exit_bearing_deg=exit_deg, approach_bearing_deg=approach_deg,

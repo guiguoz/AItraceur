@@ -140,6 +140,7 @@ celles de la phase 5.
 | `site_max_obviousness` | 2 | 3 | 4 | 4 | 4 | 4 | MF p. 4-6 ; TP §3.5.1 p. 9 |
 | `site_on_line` : le poste est sur une ligne | L1 obligatoire | — | — | — | — | — | MF T1 |
 | `site_max_dist_to_line_m` | 0 | 30 | — | — | — | — | MF T4 « à proximité des lignes » ; valeur : plan |
+| `site_reentrants` : poste dans un rentrant marqué d'un tiret de pente | écartés | écartés | écartés | écartés | admis | admis | plan (28 décembre 2026) |
 | `handrail_classes` : lignes utilisables | L1 + `ouvert` | L1, L2, L3 + `ouvert` | toutes | toutes | toutes | toutes | TAP p. 7-8 et p. 10 |
 | `max_offline_m` : plus long tronçon hors ligne | 0 | 100 ; 200 si tout le tronçon est en terrain `ouvert` et qu'une ligne d'arrêt le ferme | sans limite | sans limite | sans limite | sans limite | TAP p. 9 (100 m) ; MF T6-T7 (200 m) |
 | `attack_max_m` : point d'attaque au plus à | 0 (confondu) | 50 | 150 | 200 | — | — | MF T1 ; MF T4 « parfaitement visibles de celui-ci » (valeur : plan) ; MF p. 6 (valeur : plan) ; MF p. 7 (200 m) |
@@ -151,7 +152,6 @@ celles de la phase 5.
 | `handrail_fastest_forbidden` : la main courante évidente ne doit pas être le plus rapide | non | non | non | non | oui | oui | TP §2.3.3 p. 4-5 |
 | `speed_classes_allowed` | V1, V2 | V1, V2 | V1–V3 | V1–V3 | V1–V4 | toutes | MF p. 6 « pénétrabilité bonne », p. 7 « très pénétrables », p. 8 ; découpage : plan |
 | `max_time_min` | 30 | 40 | 60 | 80 | — | — | RTS §3.2.1 |
-| `pace_factor` : allure relative au niveau noir | 2,5 | 2,2 | 1,9 | 1,5 | 1,25 | 1,0 | plan (calé en phase 9) |
 
 Lecture de `route_choice` :
 
@@ -187,7 +187,6 @@ comportant des angles, les obstacles ou tout autre élément pouvant provoquer u
 | `site_max_similar_nearby` : autres éléments de même nature à moins de 30 m | 2 | 2 | sans limite | MF « La découverte des postes ne doit pas être difficile » ; seuil : plan |
 | `route_choice` | simple | libre | libre | MF |
 | `multi_level` : passages souterrains, structures à étages | interdit | interdit | exclu tant que non modélisé | MF p. 13 ; A1 §3.3 |
-| `pace_factor` | 2,0 | 1,5 | 1,2 | plan |
 
 Distances minimales entre postes, tous niveaux de sprint : « pour des échelles 1:4000 et 1:3000 :
 la distance minimum entre 2 postes est de 25m en distance de course et de 15m à vol d'oiseau »
@@ -220,8 +219,8 @@ Dénivelé : « La dénivelée positive ne doit pas excéder 4 % de la longueur 
 l'itinéraire le plus logique » (TP §3.11.6, p. 17 ; le RTS, p. 8/12, en fait une recommandation).
 
 Conséquence pour le moteur : en forêt, la longueur d'un circuit se mesure sur les **itinéraires**
-(et non à vol d'oiseau) et s'exprime en « kilomètres-effort » ; tant que le relief n'est pas connu
-(avant la phase 10), le dénivelé vaut zéro et l'interface l'affiche (« dénivelé non pris en
+(et non à vol d'oiseau) et s'exprime en « kilomètres-effort » ; tant que le relief n'est pas connu,
+le dénivelé vaut zéro et l'interface l'affiche (« dénivelé non pris en
 compte »).
 
 ## 7. Paramètres à valider avec le traceur (revue de calage, phase 4)
@@ -240,7 +239,7 @@ réponse est consignée dans `levels/ffco_levels.json` avec `source: "traceur, <
 | 5 | Seuil de « un seul itinéraire » (vert) | variante ≥ +50 % | À partir de quel écart une variante n'en est-elle plus une pour un enfant ? |
 | 6 | `turn_angle_deg` (sprint) | 45° | Quel angle compte comme un changement de direction ? |
 | 7 | `speed_classes_allowed` | voir §4 | Accepte-t-on du vert 2 (marche) sur un circuit orange ? |
-| 8 | `pace_factor` | voir §4 et §5 | Allures de référence par couleur sur ses terrains. |
+| 8 | allure par couleur | retirée | Remplacé le 23 décembre 2026, avec l'accord du traceur, par un coefficient par catégorie : `mesures/P6_temps_par_categorie.md`. |
 | 9 | Classement des lignes à astérisque (A1 §3.1) | L2\* ou L3\* | Une falaise, une ravine sont-elles des lignes pour un niveau bleu ? |
 | 10 | Part des postes violets sans ligne d'arrêt | un tiers | Proportion attendue. |
 | 11 | `site_beside_line_m` (vert, bleu), ajouté en phase 4 | non | Un petit objet collé au chemin convient-il ? TAP p. 8 l'admet en vert ; MF p. 5 cite rochers et clôtures en bleu. |

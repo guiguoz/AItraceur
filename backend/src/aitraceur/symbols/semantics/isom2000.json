@@ -44,7 +44,9 @@
   "104/P": {
     "cross_penalty_s": 0.0,
     "family": "mise_en_page",
-    "flags": [],
+    "flags": [
+      "tiret_de_pente"
+    ],
     "label_fr": "tiret de pente (contour)",
     "line": null,
     "obviousness": null,
@@ -703,9 +705,9 @@
     "flags": [],
     "label_fr": "bande de végétation dense, largeur minimale",
     "line": "L2",
-    "obviousness": null,
+    "obviousness": 3,
     "passability": "lent",
-    "site": null,
+    "site": "extremite",
     "source": "ISOM 2017-2",
     "speed": null
   },
@@ -855,7 +857,9 @@
   "502/L": {
     "cross_penalty_s": 0.0,
     "family": "chemin",
-    "flags": [],
+    "flags": [
+      "route"
+    ],
     "label_fr": "route large",
     "line": "L1",
     "obviousness": 2,
@@ -867,7 +871,9 @@
   "503/L": {
     "cross_penalty_s": 0.0,
     "family": "chemin",
-    "flags": [],
+    "flags": [
+      "route"
+    ],
     "label_fr": "route large",
     "line": "L1",
     "obviousness": 2,

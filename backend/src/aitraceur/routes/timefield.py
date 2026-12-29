@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 from dataclasses import dataclass
 
@@ -10,9 +11,16 @@ from skimage.graph import MCP_Geometric
 
 from aitraceur.terrain.grid import Grid
 
+try:
+    from aitraceur.routes import fastfield as fast
+except ImportError:      # numba pas encore installé : mêmes résultats, huit fois plus lentement
+    logging.getLogger(__name__).warning("numba absent : calcul des itinéraires lent. Relancer `pip install -r requirements.txt`.")
+    fast = None
+
 XY = tuple[float, float]
 Window = tuple[int, int, int, int]      # r0, r1, c0, c1 dans la grille
 
+_INCOHERENT = "Champ de temps incohérent : aucun voisin plus proche de l'origine."
 _STEPS = [(dr, dc, math.hypot(dr, dc)) for dr in (-1, 0, 1) for dc in (-1, 0, 1) if (dr, dc) != (0, 0)]
 
 
@@ -47,8 +55,10 @@ def time_field(cost: np.ndarray, grid: Grid, origin_xy: XY, *, radius_m: float |
         raise ValueError(f"Point de départ non franchissable : {origin_xy}")
     window = window_around(grid, cell, radius_m)
     r0, r1, c0, c1 = window
-    solver = MCP_Geometric(cost[r0:r1, c0:c1], fully_connected=True, sampling=(grid.res_m, grid.res_m))
-    t_s, _ = solver.find_costs([(cell[0] - r0, cell[1] - c0)])
+    inside, start = cost[r0:r1, c0:c1], (cell[0] - r0, cell[1] - c0)
+    t_s = None if fast is None else fast.fast_costs(inside, start, grid.res_m)
+    if t_s is None:
+        t_s, _ = MCP_Geometric(inside, fully_connected=True, sampling=(grid.res_m, grid.res_m)).find_costs([start])
     return TimeField(grid, origin_xy, window, t_s.astype(np.float32))
 
 
@@ -88,6 +98,11 @@ def trace_cells(
     """Cellules de `cell` jusqu'à l'origine du champ. Rangs dans la grille entière."""
     r0, r1, c0, c1 = window
     row, col = cell
+    if fast is not None:
+        found = fast.fast_trace(np.asarray(t_s), np.asarray(cost[r0:r1, c0:c1]), row - r0, col - c0, grid.res_m)
+        if found[-1, 0] < 0:
+            raise ValueError(_INCOHERENT)
+        return [(r + r0, c + c0) for r, c in found.tolist()]
     here = float(t_s[row - r0, col - c0])
     cells = [cell]
     while here > 0:
@@ -102,7 +117,7 @@ def trace_cells(
                     if total < best_total:
                         best, best_total = (r, c), total
         if best is None:
-            raise ValueError("Champ de temps incohérent : aucun voisin plus proche de l'origine.")
+            raise ValueError(_INCOHERENT)
         row, col = best
         here = float(t_s[row - r0, col - c0])
         cells.append(best)

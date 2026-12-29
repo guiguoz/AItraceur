@@ -60,7 +60,8 @@
 - **Contrôleur IOF/FFCO** : validation automatique des règles (dog-legs, jambes C01–C16)
 - **Boucle traceur ↔ contrôleur** : dialogue IA avec corrections automatiques (jusqu'à 5 itérations)
 - **Niveaux FFCO** : couleur du circuit (vert à noir en forêt, bleu à orange en sprint), fiche des règles avec la page du texte, emplacements admis à cette couleur sur la carte
-- **Inspecter une jambe** : deux clics donnent les itinéraires possibles, leur temps à l'allure du niveau, les lignes suivies, le point d'attaque et la ligne d'arrêt (sans le relief)
+- **Inspecter une jambe** : deux clics donnent les itinéraires possibles, leur temps pour un vainqueur de la catégorie choisie, les lignes suivies, le point d'attaque et la ligne d'arrêt ; après téléchargement du relief de l'IGN, les montées sont comptées
+- **Nouveau générateur, à l'essai** : trois circuits construits jambe par jambe selon les règles FFCO de la couleur et le temps du vainqueur de la catégorie ; construction pas à pas ; « Vérifier mon circuit » ; chaque jambe donne sa longueur sous le trait, sa distance à courir et ce qui fait son intérêt
 - **Temps du vainqueur** : temps officiel de la catégorie choisie, avec la page du règlement des compétitions FFCO 2027
 - **FFCORulesEngine** : seuils du moteur v1 — distances (source non vérifiée), niveau interne, temps gagnants par catégorie exposés via `GET /api/v1/categories` ; seuils injectés dans le GA (remplace les constantes hardcodées)
 - **Détection circuit impossible** : score GA < -5000 → erreur explicite ; distance < 70 % cible → `warning` dans la réponse
@@ -254,58 +255,10 @@ cd backend && python scripts/train_control_scorer.py --phase xgboost
 
 ---
 
-## Prototype gelé `aitraceur_proto/` (mars 2026)
+## Prototype de mars 2026
 
-Le répertoire `backend/src/aitraceur_proto/` est un prototype Python autonome (~7 500 lignes),
-non branché sur FastAPI. Gelé — supprimé en phase 6 du plan de refondation.
-Voir `docs/plan/01_ETAT_DES_LIEUX.md` §C1.
-
-### Modules
-
-| Package | Rôle |
-|---------|------|
-| `controls/` | `ControlCandidate`, enrichissement, parseur OCAD, carte symboles |
-| `matrix/` | `CostMatrix` (Tobler A* parallèle), `LegCache` (thread-safe), `SpatialFilter` |
-| `model/` | `Leg`, `Course` — objets métier immuables |
-| `navigation/` | `TerrainMovementCost`, `ElevationProvider`, modèle Tobler, graph OSM |
-| `generation/` | `GeneticAlgorithm`, SA (recuit simulé), constructif (greedy NN), local_opt |
-| `scoring/` | `score_course()`, `CourseScoreBreakdown`, anti-patterns, flow, variety |
-| `calibration/` | `CalibrationEngine` L-BFGS-B (11 paramètres, régularisation L2) |
-| `profiles.py` | `ScoringWeights`, 4 profils (forêt Blanc→Noir, sprint urbain) |
-
-### Scripts standalone (sans API)
-
-```bash
-cd backend
-
-# Générer des candidats de test
-python scripts/generate_test_candidates.py --num 20 --output data/candidates.json
-
-# Pipeline SA complet (recuit simulé + export GeoJSON)
-python scripts/run_generator.py --candidates data/candidates.json --output output/course.geojson
-
-# Tests visuels terrain 3D (Tobler — génère 3 PNG)
-python scripts/run_visual_tests.py
-
-# Visualiser un chemin A* (PNG headless)
-python scripts/visualize_leg.py --map path/to/elev.tif --from 50,50 --to 450,450
-
-# Indexer le dataset Vikazimut (3486 parcours XML/KML + GPX)
-python scripts/index_vikazimut.py
-python scripts/index_vikazimut.py --check-speed   # flag traces VTT suspectes (~5 min)
-```
-
-**Résultats typiques `run_generator.py` (20 candidats synthétiques plats) :**
-- Score : 81/100 (Grade B), early stop iter 127/2 000
-- Export : 29 features GeoJSON (15 postes + 14 jambes avec métriques 3D)
-
-**Résultats `run_visual_tests.py` (GeoTIFF synthétiques) :**
-
-| Scénario | Détour A* | Dénivelé |
-|----------|-----------|----------|
-| Colline gaussienne | +21.7 % | 10.3 m |
-| Mur végétation (passage) | +28.5 % | — |
-| Falaise 133 % pente | +146.9 % | — |
+Retiré en décembre 2026 ; il reste dans l'historique git (commit `ead8969`, dossier `backend/src/aitraceur_proto/`).
+Ses scripts `run_generator.py` et `visualize_leg.py` ne fonctionnent plus depuis novembre 2026.
 
 ---
 

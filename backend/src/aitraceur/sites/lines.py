@@ -26,6 +26,7 @@ class LineRef:
     label_fr: str
     sym_num: int
     from_area_edge: bool
+    is_road: bool = False         # route large : on ne fait pas courir le long en forêt
 
 
 class LineIndex:
@@ -36,6 +37,7 @@ class LineIndex:
     """
 
     def __init__(self, pkg: MapPackage, reading: MapReading, mapped: shapely.Geometry) -> None:
+        self.mapped = mapped
         semantics, _ = usable_semantics(reading, allow_unresolved=True)
         self.lines: tuple[LineRef, ...] = (*_line_objects(pkg, semantics), *_area_edges(pkg, semantics, mapped))
         self._by_class: dict[str, tuple[np.ndarray, shapely.STRtree]] = {}
@@ -75,7 +77,7 @@ def _line_objects(pkg: MapPackage, semantics: dict[int, SymbolSemantics]) -> Ite
             continue
         for part in shapely.get_parts(obj.geom):
             if part.length > 0:
-                yield LineRef(part, sem.line.value, sem.family, sem.label_fr, obj.sym_num, False)
+                yield LineRef(part, sem.line.value, sem.family, sem.label_fr, obj.sym_num, False, "route" in sem.flags)
 
 
 def _area_edges(

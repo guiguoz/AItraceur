@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from itertools import accumulate, pairwise
 from typing import Sequence
 
 try:
@@ -317,6 +318,24 @@ def course_metrics(
         forbidden_hits=forbidden_hits,
         building_hits=building_hits,
     )
+
+
+def end_ratio(points_m: Sequence[tuple[float, float]]) -> float | None:
+    """Fin de circuit tassée : écart moyen au poste le plus proche dans le dernier quart du trajet, divisé
+    par le même écart sur tout le circuit. 1 : pareil partout ; bien en dessous de 1 : la fin est tassée.
+
+    Départ et arrivée compris dans `points_m`, mais seuls les postes sont comptés. Le dernier quart est pris
+    sur la longueur. Mesure reprise de Ratamestari (`docs/section-planning-spec.md`, §3 c), qui le prend sur
+    le temps. `None` s'il y a moins de quatre postes, ou aucun dans le dernier quart."""
+    controls = points_m[1:-1]
+    if len(controls) < 4:
+        return None
+    along = list(accumulate((_dist(a, b) for a, b in pairwise(points_m)), initial=0.0))
+    gaps = [min(_dist(p, q) for j, q in enumerate(controls) if j != i) for i, p in enumerate(controls)]
+    last = [gap for gap, s in zip(gaps, along[1:-1]) if s >= 0.75 * along[-1]]
+    if not last or not sum(gaps):
+        return None
+    return (sum(last) / len(last)) / (sum(gaps) / len(gaps))
 
 
 def lnglat_to_local_m(

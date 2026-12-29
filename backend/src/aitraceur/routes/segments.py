@@ -23,6 +23,7 @@ class LineSegments:
         self.lines = tuple(lines)
         self.line_id = _identities(self.lines)
         self.line_class = np.array([int(ref.line_class[1:]) for ref in self.lines], dtype=np.uint8)
+        self.is_road = np.array([ref.is_road for ref in self.lines], dtype=bool)
         geoms = np.array([ref.geom for ref in self.lines], dtype=object)
         xy, owner = shapely.get_coordinates(geoms, return_index=True)
         inside = owner[1:] == owner[:-1]

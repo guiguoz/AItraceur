@@ -227,3 +227,86 @@ def test_path_drawn_across_a_private_area_is_reported_and_stays_closed():
     terrain = terrain_of(pkg)
     assert any(w.startswith("1 chemin(s)") for w in terrain.warnings)
     assert not at(terrain, "passable", 70, 120)
+
+
+# --- Aplat blanc posé sur le dessin (carte de Kûti) --------------------------------------
+
+def _covered(order, *, terrain_top=6):
+    """Le bois de test, dont l'angle bas gauche (60 m) est couvert d'un aplat blanc."""
+    pkg = bois()
+    for s in pkg["symbols"]:
+        s["top_order"] = terrain_top
+    add_object(pkg, 1005, "A", "", [_rect(-10, -10, 60, 60)])
+    pkg["symbols"][-1]["white_fill_order"] = pkg["symbols"][-1]["top_order"] = order
+    return pkg
+
+
+def test_ground_under_a_white_cover_is_off_the_map(forest):
+    assert at(forest, "mapped", 30, 30)
+    terrain = terrain_of(_covered(1))
+    assert not at(terrain, "mapped", 30, 30)
+    assert not at(terrain, "passable", 30, 30)
+    assert at(terrain, "mapped", 90, 90)
+    assert any("aplat blanc" in w for w in terrain.warnings)
+
+
+@pytest.mark.parametrize("order", [30, None])
+def test_white_printed_below_the_drawing_hides_nothing(order):
+    """Le blanc de la forêt, ou un paquet d'avant cette information."""
+    assert at(terrain_of(_covered(order)), "mapped", 30, 30)
+
+
+HEDGE, BIG_TREE = (410001, "L", "Végétation infranchissable, haie"), (417000, "P", "Gros arbre remarquable")
+
+
+def _park(*objects):
+    package = _make_package(
+        standard="ISSPROM2019", scale=4000, symbols=[_make_sym(401000, "A", "Terrain découvert", 1)],
+        objects=[{"oi": 1, "s": 401000, "k": "A", "c": [_rect(0, 0, 100, 60)]}],
+    )
+    for symbol, coords, width_mm in objects:
+        add_object(package, *symbol, coords, width_mm=width_mm)
+    return terrain_of(package, standard="ISSPROM2019")
+
+
+@pytest.mark.parametrize(("hole", "tree", "is_open"), [
+    (1.4, False, False),       # moins de 0,40 mm sur la carte : personne n'y voit un passage
+    (2.4, False, True),
+    (4.4, True, False),        # le trou est caché sous l'arbre
+    (7.0, True, True),
+])
+def test_a_hole_that_cannot_be_read_in_a_hedge_is_closed(hole, tree, is_open):
+    """Bayeux, 14 → 15 : la haie dessinée en deux bouts laissait passer l'itinéraire (traceur, 28 décembre 2026)."""
+    ends = [[0, 30], [50 - hole / 2, 30]], [[50 + hole / 2, 30], [100, 30]]
+    found = _park(*((HEDGE, coords, 0.5) for coords in ends), *([(BIG_TREE, [50, 30], None)] if tree else []))
+    column = [at(found, "passable", 50, 25 + 0.25 * k) for k in range(41)]
+    assert all(column) == is_open
+
+
+def test_a_hedge_that_stops_just_before_a_garden_is_closed():
+    garden = (520001, "A", "Zone interdite d'accès"), [_rect(50, 20, 60, 40)], None
+    found = _park((HEDGE, [[0, 30], [48.8, 30]], 0.5), garden)
+    assert not any(at(found, "passable", x, 30) for x in (48.5, 49, 49.5)) and at(found, "passable", 48, 34)
+
+
+def test_the_white_paper_around_a_town_is_not_on_the_map():
+    """Dôme, 7 → 8 : l'itinéraire passait dans le papier blanc, entre le dessin et le bord (traceur, 28 décembre 2026)."""
+    package = _make_package(
+        standard="ISSPROM2019", scale=4000, symbols=[_make_sym(401000, "A", "Terrain découvert", 1)],
+        # Un cadre ouvert à l'est, et un carré fermé dont l'intérieur est resté blanc.
+        objects=[{"oi": k, "s": 401000, "k": "A", "c": [_rect(*r)]} for k, r in enumerate([
+            (0, 0, 60, 10), (0, 0, 10, 60), (0, 50, 60, 60), (0, 60, 10, 100), (0, 90, 40, 100), (30, 60, 40, 100),
+        ], start=1)],
+    )
+    found = terrain_of(package, standard="ISSPROM2019")
+    assert at(found, "passable", 5, 30) and not at(found, "mapped", 35, 30)      # le creux ouvert sur l'extérieur
+    assert at(found, "mapped", 20, 75)                                           # le blanc entouré de dessin est un bois
+
+
+def test_a_town_map_mostly_left_white_keeps_its_woods():
+    """Si presque tout est blanc, ce blanc est la forêt : on n'en retire rien."""
+    package = _make_package(
+        standard="ISSPROM2019", scale=4000, symbols=[_make_sym(401000, "A", "Terrain découvert", 1)],
+        objects=[{"oi": 1, "s": 401000, "k": "A", "c": [_rect(0, 0, 40, 4)]}, {"oi": 2, "s": 401000, "k": "A", "c": [_rect(0, 34, 40, 38)]}],
+    )
+    assert at(terrain_of(package, standard="ISSPROM2019"), "mapped", 20, 20)

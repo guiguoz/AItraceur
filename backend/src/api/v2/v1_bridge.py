@@ -92,6 +92,9 @@ _LINE_CODE_BY_LABEL: dict[tuple[str, str], int] = {
     ("chemin", "sentier peu visible"): 507,
     ("chemin", "chemin peu visible"): 507,
     ("chemin", "layon"): 504,
+    ("chemin", "layon, course aisée"): 504,
+    ("chemin", "layon, course ralentie"): 504,
+    ("chemin", "layon, marche"): 504,
     ("relief", "contour"): 101,
     ("relief", "courbe de niveau"): 101,
     ("relief", "courbe maîtresse"): 102,
@@ -136,7 +139,8 @@ def build_v1_inputs(pkg: MapPackage, reading: MapReading, data: TerrainData) -> 
     # toujours dehors, plutôt que le coin de mur lui-même.
     places: dict[tuple[float, float], Site] = {}
     for site in data.sites:
-        if site.rejected is None:
+        # Le moteur v1 ne trie pas par niveau : un rentrant irait sur un circuit de débutant.
+        if site.rejected is None and site.kind != "rentrant":
             places.setdefault(site.stand_xy, site)
     points = to_lnglat(places)
 

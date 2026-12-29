@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import LevelPicker from './v2/LevelPicker'
-import { ageWarning, circuitName, distanceText, findLevel, FORMATS } from '../services/levels'
+import { ageWarning, circuitName, distanceText, findLevel, FORMATS, mapLimit } from '../services/levels'
 
 const CATEGORIES = [
   '10', '12', '14', '16', '18', '20', '21', '21E',
@@ -9,16 +9,18 @@ const CATEGORIES = [
 
 /** Fenêtre « Nouveau circuit ». À monter à chaque ouverture : elle repart alors des valeurs de départ. */
 export default function CircuitCreationModal({
-  levels, ageLimits, levelsError, onClose, onCreateCircuit, competitionMode = false, existingCircuitCount = 0,
+  levels, ageLimits, levelsError, mapLevel = null, onClose, onCreateCircuit, competitionMode = false, existingCircuitCount = 0,
 }) {
   const [{ format, color }, setChoice] = useState({ format: 'md', color: 'bleu' })
   const [sex, setSex] = useState('H')
   const [category, setCategory] = useState('')
 
-  const circuit = { format, color, sex: category ? sex : null, category: category || null }
+  const limit = mapLimit(mapLevel, { format, color })
+  const allowedColor = limit?.color ?? color        // la couleur du circuit, celle que la carte permet
+  const circuit = { format, color: allowedColor, sex: category ? sex : null, category: category || null }
   const name = circuitName(circuit)
-  const level = levels && findLevel(levels, format, color)
-  const warning = ageWarning(ageLimits, category, color)
+  const level = levels && findLevel(levels, format, allowedColor)
+  const warning = ageWarning(ageLimits, category, allowedColor)
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
@@ -90,11 +92,11 @@ export default function CircuitCreationModal({
                 </div>
               </div>
 
-              {warning && (
-                <div role="alert" className="rounded-lg border border-amber-600/60 bg-amber-900/30 px-3 py-2 text-xs text-amber-200">
-                  {warning}
+              {[limit?.text, warning].filter(Boolean).map((text) => (
+                <div key={text} role="alert" className="rounded-lg border border-amber-600/60 bg-amber-900/30 px-3 py-2 text-xs text-amber-200">
+                  {text}
                 </div>
-              )}
+              ))}
 
               {/* Résumé */}
               <div className="bg-blue-900/20 border border-blue-700/30 rounded-xl p-3 text-center">

@@ -15,8 +15,13 @@ from dataclasses import asdict, dataclass
 from functools import lru_cache
 from pathlib import Path
 
-import aitraceur
 import shapely
+from pyproj import Transformer
+from shapely.geometry import MultiPolygon, Polygon
+
+import aitraceur
+from aitraceur.levels.ffco import Color, map_limit
+from aitraceur.levels.map_limit import MapMeasures, max_color, measure_map, reason_fr
 from aitraceur.mapmodel.package import MapPackage
 from aitraceur.sites.extract import extract_sites
 from aitraceur.sites.lines import LineIndex
@@ -24,15 +29,13 @@ from aitraceur.sites.model import Site
 from aitraceur.symbols.classify import MapReading
 from aitraceur.terrain.layers import Terrain, build_terrain
 from aitraceur.terrain.reach import compute_reachability, inaccessible_geom
-from pyproj import Transformer
-from shapely.geometry import MultiPolygon, Polygon
-
 from api.v2 import storage
 from api.v2.reading import read_stored_map
 
 OBSERVATIONS = "observations.json"
 COURSE_AREA = "course_area.json"
 FLAG_DECISIONS = "flag_decisions.json"
+MAX_COLOR = "max_color.json"
 
 LAYERS = ("forbidden", "impassable", "inaccessible", "mapped")
 _FLAGGED = "flagged:"
@@ -74,6 +77,20 @@ def terrain_data(map_id: str) -> TerrainData:
             old.unlink()
         _write(path, data)
         return data
+
+
+def map_level(map_id: str) -> dict | None:
+    """Couleur la plus difficile que la carte permet, et pourquoi ; `None` pour une carte de ville.
+    Le choix du traceur prime sur la mesure."""
+    found = terrain_data(map_id).summary["level_measures"]
+    if found is None:
+        return None
+    measures, limit = MapMeasures(**found), map_limit()
+    measured, chosen = max_color(measures, limit), storage.load_json(map_id, MAX_COLOR)
+    return {
+        "max_color": Color(chosen or measured).value, "measured": measured.value, "chosen": chosen,
+        "reason_fr": reason_fr(measures, limit),
+    }
 
 
 def line_index(map_id: str) -> LineIndex:
@@ -121,6 +138,7 @@ def compute(
     sites = extract_sites(pkg, reading, terrain, reach, observations=observations)
     closed = inaccessible_geom(terrain, reach)
     cell = terrain.grid.cell_area_m2
+    measures = measure_map(pkg, reading, terrain, map_limit())
     summary = {
         "standard": reading.detection.standard,
         "resolution_m": terrain.grid.res_m,
@@ -131,12 +149,13 @@ def compute(
             "passable": round(float(terrain.passable.sum() * cell)),
             "forbidden": round(float((terrain.forbidden & terrain.mapped).sum() * cell)),
             "impassable": round(float((terrain.impassable & terrain.mapped).sum() * cell)),
-            "inaccessible": round(float(terrain.passable.sum() * cell) - reach.area_m2[reach.main_label]),
+            "inaccessible": round(float(terrain.passable.sum() * cell) - sum(reach.area_m2[k] for k in (reach.main_label, *reach.other_labels))),
         },
         "n_components": reach.n_components,
         "warnings": list(terrain.warnings),
         "narrow_access": [list(xy) for xy in reach.narrow_access],
         "flags": sorted(terrain.flagged_geom),
+        "level_measures": asdict(measures) if measures is not None else None,
     }
     geoms = {
         "forbidden": terrain.forbidden_geom,

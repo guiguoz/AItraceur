@@ -57,8 +57,6 @@ def test_order_is_increasing():
     for name in limits:
         values = [float("inf") if s.get(name) is None else s.get(name) for s in specs]
         assert values == sorted(values), name
-    paces = [s.get("pace_factor") for s in specs]
-    assert paces == sorted(paces, reverse=True)
 
 
 @pytest.mark.parametrize("age, color, if_acquired", [
@@ -123,7 +121,7 @@ def test_answer_never_replaces_a_ffco_text():
 
 
 @pytest.mark.parametrize("name, good, bad", [
-    ("site_max_dist_to_line_m", 25, -1), ("site_max_dist_to_line_m", None, "25"), ("pace_factor", 1.5, None),
+    ("site_max_dist_to_line_m", 25, -1), ("site_max_dist_to_line_m", None, "25"), ("max_offline_m", 50, -1),
     ("catching_absent_min_share", 0.5, 50), ("leg_length_m", [60, 300], [300, 60]),
     ("speed_classes_allowed", ["V1"], ["V9"]), ("speed_classes_allowed", ["V1", "V2"], []),
     ("route_choice", "libre", "gratuit"), ("open_counts_as_handrail", False, 0), ("site_on_line", "L2", "L7"),
@@ -186,6 +184,16 @@ def test_blue_site_too_far_from_any_line():
     world = _world(pkg)
     assert _rules(world, (325, 60), (BLEU, JAUNE), LD) == [None, None]
     assert _rules(world, (345, 340), (BLEU, JAUNE), LD) == ["site_max_dist_to_line_m", None]
+
+
+def test_a_reentrant_suits_violet_and_black_only():
+    pkg = add_object(bois(), 101000, "L", "Courbe de niveau", [[310, 310], [350, 370], [390, 310]])
+    add_object(pkg, 101001, "P", "Tiret de pente", [350, 368])["objects"][-1]["a"] = 180.0
+    sites, lines = _world(pkg)
+    [site] = [s for s in sites if s.kind == "rentrant"]
+    verdicts = [site_verdict(site, level_spec(c, MD), lines) for c in (JAUNE, ORANGE, VIOLET, NOIR)]
+    assert [v.allowed for v in verdicts] == [False, False, True, True]
+    assert verdicts[1].detail_fr == "rentrant : trop fin à lire en orange (choix du plan)"
 
 
 def test_small_object_beside_a_line_suits_green_and_blue():

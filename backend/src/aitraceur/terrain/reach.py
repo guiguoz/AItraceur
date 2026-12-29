@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass
+from functools import cached_property
 
 import numpy as np
 import shapely
@@ -29,6 +30,13 @@ class Reachability:
     narrow_access: tuple[XY, ...]
     """Un point de chaque zone fermée seulement par la marge de prudence : son accès dépend
     d'un passage plus étroit que ce que la grille garantit."""
+    other_labels: tuple[int, ...] = ()
+    """Autres grandes zones, sans lien avec la principale, où un circuit peut se tenir. Vide si le départ est connu."""
+
+    @cached_property
+    def usable(self) -> np.ndarray:
+        """Cellules où un circuit peut se tenir."""
+        return np.isin(self.labels, (self.main_label, *self.other_labels))
 
 
 def compute_reachability(
@@ -47,12 +55,15 @@ def compute_reachability(
             raise ValueError("Départ en zone non franchissable.")
         main = int(labels[cell])
     cell_area = terrain.grid.cell_area_m2
+    large = max(config.second_zone_share * sizes[main], config.second_zone_min_m2 / cell_area)
+    others = () if start_xy is not None else tuple(int(k) for k in np.flatnonzero(sizes >= large) if k != main)
     return Reachability(
         labels=labels,
         main_label=main,
         n_components=n,
         area_m2={k: float(sizes[k] * cell_area) for k in range(1, n + 1)},
         narrow_access=_narrow_access(terrain, labels, sizes, main, config),
+        other_labels=others,
     )
 
 
@@ -84,8 +95,8 @@ def is_reachable(terrain: Terrain, reach: Reachability, xy: XY, radius_m: float)
     """
     cell = terrain.grid.cell_of(*xy)
     if cell is not None and terrain.passable[cell]:
-        return bool(reach.labels[cell] == reach.main_label)
-    return nearest_passable(terrain.grid, reach.labels == reach.main_label, xy, radius_m) is not None
+        return bool(reach.usable[cell])
+    return nearest_passable(terrain.grid, reach.usable, xy, radius_m) is not None
 
 
 def inaccessible_geom(
@@ -94,7 +105,7 @@ def inaccessible_geom(
     """Contour des terrains où l'on pourrait courir, mais que rien ne relie au départ."""
     min_cells = config.inaccessible_min_area_m2 / terrain.grid.cell_area_m2
     closed = np.bincount(reach.labels.ravel(), minlength=reach.n_components + 1) >= min_cells
-    closed[[0, reach.main_label]] = False
+    closed[[0, reach.main_label, *reach.other_labels]] = False
     res = terrain.grid.res_m
     outline = cells_to_geom(terrain.grid, closed[reach.labels])
     # Les marches d'escalier du bord disparaissent ; le contour bouge de moins d'une cellule.

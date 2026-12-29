@@ -161,15 +161,15 @@ def _crossings(legs, lines: LineIndex, around: Surroundings, source: str) -> lis
 
 def _both_ways(legs, source: str) -> list[Remark]:
     """Passage couru dans un sens, puis dans l'autre. Deux jambes qui se suivent relèvent d'une autre règle."""
-    tracks = [None if leg is None or len(leg.route_xy) < 2 else _track(leg.route_xy) for leg in legs]
+    tracks = [None if leg is None or len(leg.route_xy) < 2 else track(leg.route_xy) for leg in legs]
     found = []
     for i, one in enumerate(tracks):
         for j in range(i + 2, len(tracks)):
             two = tracks[j]
             if one is None or two is None:
                 continue
-            shared = min(_against(one, two), _against(two, one))
-            if shared >= max(BOTH_WAYS_M, BOTH_WAYS_SHARE * min(one[2], two[2])):
+            shared = shared_against(one, two)
+            if shared:
                 n = len(legs)
                 found.append(Remark(
                     BOTH_WAYS, f"{_leg_name(i, n)}, puis {_leg_name(j, n)} : le même passage dans les deux sens sur {10 * round(shared / 10)} m.",
@@ -194,7 +194,13 @@ def _unread(sites, around: Surroundings) -> list[Remark]:
     return found
 
 
-def _track(xy: Sequence[XY]) -> tuple[np.ndarray, np.ndarray, float]:
+def shared_against(one, two) -> float:
+    """Longueur du passage que deux itinéraires (`track`) prennent en sens contraire ; 0 s'il est trop court pour compter."""
+    shared = min(_against(one, two), _against(two, one))
+    return shared if shared >= max(BOTH_WAYS_M, BOTH_WAYS_SHARE * min(one[2], two[2])) else 0.0
+
+
+def track(xy: Sequence[XY]) -> tuple[np.ndarray, np.ndarray, float]:
     """Points à distance égale, direction en chacun, longueur."""
     line = LineString(xy)
     n = max(2, math.ceil(line.length / _STEP_M))

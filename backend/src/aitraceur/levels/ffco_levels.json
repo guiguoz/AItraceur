@@ -7,7 +7,8 @@
     "TP":  { "file": "TRACAGE PRINCIPES.pdf", "title_fr": "Traçage – Principes", "edition": null },
     "TAP": { "file": "TRACAGE ASPECTS PRATIQUES.pdf", "title_fr": "Traçage – Aspects pratiques", "edition": null },
     "RTS": { "url": "https://www.ffcorientation.fr/document/1783941185_6a54c8414c601/", "read_on": "2026-12-23", "title_fr": "Règles techniques et de sécurité", "edition": "décembre 2025" },
-    "RC":  { "url": "https://www.ffcorientation.fr/document/1783941184_6a54c840f284f/", "read_on": "2026-12-23", "title_fr": "Règlement des compétitions 2027", "edition": "décembre 2026" }
+    "RC":  { "url": "https://www.ffcorientation.fr/document/1783941184_6a54c840f284f/", "read_on": "2026-12-23", "title_fr": "Règlement des compétitions 2027", "edition": "décembre 2026" },
+    "MCA": { "file": "../docs controleur/Mémento_du_Corps_Arbitral_(Ed.2023)_86OKKSp.pdf", "title_fr": "Mémento du corps arbitral", "edition": "juin 2023" }
   },
 
   "citations": {
@@ -57,6 +58,11 @@
     "RTS_ROADS":   { "doc": "RTS", "page": 4, "quote": "de signaleurs, titulaires du permis de conduire, pour sécuriser les traversés de routes les plus fréquentées" },
     "TP_CROSSING": { "doc": "TP", "page": 17, "quote": "circuits avec croisement de parcours partiels. Toutefois ce procédé doit se justifier par la recherche de technicité optimale et ne doit pas permettre une \"reconnaissance\" anticipée d'approche de poste en passant d'un poste à un autre" },
     "RC_CLIMB":    { "doc": "RC", "page": 21, "quote": "La somme des dénivelées positives sur un parcours ne devrait pas dépasser 4% de la longueur du parcours par les itinéraires les plus logiques, quelle que soit la discipline" },
+    "TP_OTHER_COURSES": { "doc": "TP", "page": 10, "quote": "Les postes de contrôle de parcours différents placés trop près les uns des autres peuvent induire en erreur les concurrents qui se sont pourtant correctement orientés vers leur poste" },
+    "RTS_SAME_TURN": { "doc": "RTS", "page": 7, "quote": "tous les circuits tournent dans le même sens" },
+    "GC_FIVE":     { "doc": "GC", "page": 3, "quote": "Un minimum de cinq circuits est exigé : un vert, un bleu, un jaune, un orange, un violet" },
+    "MCA_FIRST":   { "doc": "MCA", "page": 8, "quote": "Vérifier qu’en cas de 1er poste commun la GEC et l’arbitre soient informés" },
+    "RC_GROUPING": { "doc": "RC", "page": 35, "quote": "à la condition que les niveaux techniques et les temps des vainqueurs soient respectés et que, sur le même circuit, les départs des différentes catégories ne soient pas entrelacés" },
     "RC_LD":       { "doc": "RC", "page": 34, "table": true, "quote": "Article 4, longue distance. Temps du vainqueur du circuit : 80’ en D/H21, 90’ si WRE ; 70’ en D/H20 et D/H35 ; 60’ en D/H18 ; 65’ en D/H40 et D/H45 ; 55’ en D/H50 et D/H55 (noir) ; 50’ de D/H60 à D/H85 et en D/H16 (violet) ; 40’ en D/H14 (jaune) ; 30’ en D/H12 (bleu) ; D/H10 : 20’ (vert)" }
   },
 
@@ -105,6 +111,78 @@
   "map_limit": {
     "source": "traceur, 2026-12-24",
     "color": "violet", "far_m": 50, "min_share_far": 0.37, "min_contours_km_per_km2": 32
+  },
+
+  "events": {
+    "findings": {
+      "postes_proches": "TP_OTHER_COURSES", "deux_sens": "RTS_TWO_WAYS", "approche_opposee": "TP_SAME_WAY",
+      "premier_poste_commun": "MCA_FIRST", "couleurs_manquantes": "GC_FIVE", "niveaux": "RC_GROUPING", "sens_rotation": "RTS_SAME_TURN"
+    },
+    "colors": ["vert", "bleu", "jaune", "orange", "violet"],
+    "championships": {
+     "md": [
+      { "name": "A", "categories": ["H21"] },
+      { "name": "B", "categories": ["D21"] },
+      { "name": "C-G", "categories": ["H20", "H18"] },
+      { "name": "D-H", "categories": ["D20", "D18"] },
+      { "name": "E", "categories": ["H35"] },
+      { "name": "F", "categories": ["D35"] },
+      { "name": "I", "categories": ["H40", "H45"] },
+      { "name": "J", "categories": ["D40", "D45"] },
+      { "name": "K", "categories": ["H50", "H55"] },
+      { "name": "L", "categories": ["D50", "D55"] },
+      { "name": "M", "categories": ["H60", "H65"] },
+      { "name": "N", "categories": ["D60", "D65"] },
+      { "name": "O", "categories": ["H70", "H75"] },
+      { "name": "P", "categories": ["D70", "D75", "H80", "H85"] },
+      { "name": "P bis", "categories": ["D80", "D85"] },
+      { "name": "Q", "categories": ["H16"] },
+      { "name": "R", "categories": ["D16"] },
+      { "name": "S", "categories": ["H14"] },
+      { "name": "T", "categories": ["D14"] },
+      { "name": "U", "categories": ["H12", "D12"] },
+      { "name": "V", "categories": ["H10", "D10"], "outside": true }
+     ],
+     "ld": [
+      { "name": "A", "categories": ["H21"] },
+      { "name": "B", "categories": ["D21"] },
+      { "name": "C-E", "categories": ["H20", "H35"] },
+      { "name": "D-F", "categories": ["D20", "D35"] },
+      { "name": "G", "categories": ["H18"] },
+      { "name": "H", "categories": ["D18"] },
+      { "name": "I", "categories": ["H40", "H45"] },
+      { "name": "J", "categories": ["D40", "D45"] },
+      { "name": "K", "categories": ["H50", "H55"] },
+      { "name": "L", "categories": ["D50", "D55"] },
+      { "name": "M", "categories": ["H60", "H65"] },
+      { "name": "N", "categories": ["D60", "D65"] },
+      { "name": "O", "categories": ["H70", "H75"] },
+      { "name": "P", "categories": ["D70", "D75", "H80", "H85"] },
+      { "name": "P bis", "categories": ["D80", "D85"] },
+      { "name": "Q", "categories": ["H16"] },
+      { "name": "R", "categories": ["D16"] },
+      { "name": "S", "categories": ["H14"] },
+      { "name": "T", "categories": ["D14"] },
+      { "name": "U", "categories": ["H12", "D12"] },
+      { "name": "V", "categories": ["H10", "D10"], "outside": true }
+     ],
+     "sprint": [
+      { "name": "A1", "categories": ["H21", "H35"] },
+      { "name": "A2", "categories": ["D21", "D35"] },
+      { "name": "B1", "categories": ["H20", "H18"] },
+      { "name": "B2", "categories": ["D20", "D18"] },
+      { "name": "C1", "categories": ["H16"] },
+      { "name": "C2", "categories": ["D16"] },
+      { "name": "D1", "categories": ["H14"] },
+      { "name": "D2", "categories": ["D14"] },
+      { "name": "E1", "categories": ["H40", "H45"] },
+      { "name": "E2", "categories": ["D40", "D45"] },
+      { "name": "F1", "categories": ["H50", "H55"] },
+      { "name": "F2", "categories": ["D50", "D55"] },
+      { "name": "G1", "categories": ["H60", "H65", "H70", "H75", "H80", "H85"] },
+      { "name": "G2", "categories": ["D60", "D65", "D70", "D75", "D80", "D85"] }
+     ]
+    }
   },
 
   "winner_times": {

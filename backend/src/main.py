@@ -169,6 +169,7 @@ _SRC_DIR = str(Path(__file__).resolve().parent)
 if _SRC_DIR not in sys.path:
     sys.path.append(_SRC_DIR)
 from src.api.v2.courses import router as _courses_v2_router
+from src.api.v2.events import router as _events_v2_router
 from src.api.v2.export import router as _export_v2_router
 from src.api.v2.legs import router as _legs_v2_router
 from src.api.v2.levels import router as _levels_v2_router
@@ -177,6 +178,7 @@ from src.api.v2.relief import router as _relief_v2_router
 from src.api.v2.terrain import router as _terrain_v2_router
 from src.api.v2.v1_bridge import router as _v1_bridge_router
 app.include_router(_courses_v2_router)
+app.include_router(_events_v2_router)
 app.include_router(_export_v2_router)
 app.include_router(_legs_v2_router)
 app.include_router(_levels_v2_router)

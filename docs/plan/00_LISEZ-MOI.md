@@ -57,6 +57,7 @@ conditions d'utilisation du site ; voies permises en phase 9 (§7) et registre E
 | P9 | Apprentissage | Le moteur apprend des circuits réels et des préférences du traceur ; vitesses calées sur ses traces GPS. | P6 |
 | P10 | Relief et OMAP | Dénivelé réel (MNT LiDAR HD), éléments de relief, lecture des fichiers OpenOrienteering Mapper. | P5 |
 | P11 | Produit | Un installateur Windows, un seul programme, hors ligne ; ancien moteur retiré. | P6–P10 |
+| P12 | Mode compétition | Tous les circuits d'un événement, avec des postes communs. | P6 |
 
 Les phases P0 à P3 corrigent les deux bugs signalés à l'origine. P4 à P6 construisent le nouveau
 moteur. P7 à P11 sont le long terme ; leurs fichiers fixent les interfaces et les portes de décision,

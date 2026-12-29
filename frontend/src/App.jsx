@@ -19,13 +19,16 @@ import { buildMapPackage } from './services/mapPackage'
 import { documentUrl, uploadMapPackage, getLevels, getMapReading, getV1Inputs } from './services/apiV2'
 import MapReadingPanel from './components/v2/MapReadingPanel'
 import { engineFor } from './services/courses.js'
+import { arranged, otherControls, recolored } from './services/event.js'
 import CoursePanel from './components/v2/CoursePanel'
 import ExportPanel from './components/v2/ExportPanel'
+import EventPanel from './components/v2/EventPanel'
+import EventTable from './components/v2/EventTable'
 import LegInspector from './components/v2/LegInspector'
 import ReliefPanel from './components/v2/ReliefPanel'
 import TerrainLayersPanel from './components/v2/TerrainLayersPanel'
 import LevelSheet from './components/v2/LevelSheet'
-import { ageWarning, circuitName, circuitParams as levelParams, defaultFormat, findLevel, upgradeCircuit, winnerTimeText } from './services/levels'
+import { ageWarning, circuitParams as levelParams, defaultFormat, findLevel, upgradeCircuit, winnerTimeText } from './services/levels'
 
 function haversineDistance(p, q) {
   const R = 6371000
@@ -282,6 +285,8 @@ function App() {
   const [competitionId, setCompetitionId] = useState(null)
   const [showLoadModal, setShowLoadModal] = useState(false)
   const [competitionSaving, setCompetitionSaving] = useState(false)
+  const [colorEvent, setColorEvent] = useState(false)        // journée de circuits de couleur, et non championnat
+  const [showEventTable, setShowEventTable] = useState(false)
 
   // Contexte terrain global (remplace forceMode per-circuit dans CircuitCreationModal)
   const [forceMode, setForceMode] = useState('auto')
@@ -525,7 +530,7 @@ function App() {
       const res = await saveCompetition({
         id: competitionId,
         name: competitionName || 'Compétition sans nom',
-        data: { schema_version: 1, circuits, activeCircuitId, ocadMapId, ocadBounds },
+        data: { schema_version: 1, circuits, activeCircuitId, ocadMapId, ocadBounds, colorEvent },
       })
       setCompetitionId(res.data.id)
     } catch (e) {
@@ -544,6 +549,7 @@ function App() {
       if (comp.data.ocadMapId) setOcadMapId(comp.data.ocadMapId)
       if (comp.data.ocadBounds) setOcadBounds(comp.data.ocadBounds)
       setCompetitionName(comp.name)
+      setColorEvent(comp.data.colorEvent ?? false)
       setCompetitionId(comp.id)
       setShowLoadModal(false)
     } catch (e) {
@@ -594,10 +600,11 @@ function App() {
           type: activeTool,
           lat: latlng.lat,
           lng: latlng.lng,
+          ...(latlng.siteId && { siteId: latlng.siteId }),      // poste repris d'un autre circuit
           order: c.controls.length + 1,
         },
       ]
-      return { controls }
+      return { controls: arranged(controls) }
     })
     setShownCourse(null)      // la carte montre de nouveau le circuit que l'on modifie
     if (activeTool === 'start') setActiveTool('control')
@@ -639,7 +646,7 @@ function App() {
     updateActiveCircuit((c) => ({
       controls: adopted, status: 'setup', aiSuggestions: [], suggestionIdx: 0,
       // Carte trop facile pour la couleur demandée : le circuit change de couleur et de nom.
-      ...(color !== c.color && { color, name: circuitName({ ...c, color }) }),
+      ...(color !== c.color && recolored(c, color)),
     }))
     setActiveTool('view')
   }
@@ -1056,8 +1063,9 @@ function App() {
         {/* Competition mode toggle */}
         <div className="px-4 py-2 border-b border-gray-700 bg-gray-800/60">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-gray-300">Mode Compétition</span>
+            <span id="competition-mode" className="text-xs font-medium text-gray-300">Mode compétition</span>
             <button
+              role="switch" aria-checked={competitionMode} aria-labelledby="competition-mode"
               onClick={() => setCompetitionMode(v => !v)}
               className={`relative w-9 h-5 rounded-full transition-colors ${competitionMode ? 'bg-blue-500' : 'bg-gray-600'}`}
             >
@@ -1088,6 +1096,30 @@ function App() {
                   Charger
                 </button>
               </div>
+              <button
+                onClick={() => setShowEventTable(true)}
+                className="w-full text-xs bg-gray-600 hover:bg-gray-500 text-white rounded px-2 py-1.5 transition-colors"
+              >
+                Tableau de l’événement{circuits.length > 0 && ` (${circuits.length})`}
+              </button>
+              {circuits.length > 0 && (
+                <div className="max-h-[45vh] overflow-y-auto custom-scrollbar">
+                  <EventPanel
+                    mapId={newEngineReady ? mapIdV2 : null}
+                    revision={`${terrainRevision}-${reliefRevision}`}
+                    circuits={circuits}
+                    active={activeCircuit}
+                    colorEvent={colorEvent}
+                    paces={categoryPaces}
+                    onChange={setCircuits}
+                    onShow={(id, [lng, lat]) => {
+                      setActiveCircuitId(id)
+                      setShownCourse(null)
+                      mapRef.current?.setView([lat, lng], Math.max(mapRef.current.getZoom(), 17))
+                    }}
+                  />
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -1672,7 +1704,7 @@ function App() {
           navigationQuality={navigationQuality}
           navContext={navContext}
           ocadMode={mapMode === 'ocad' && !!imageData}
-          backgroundControls={competitionMode ? getAllExistingControls() : []}
+          backgroundControls={competitionMode ? otherControls(circuits, activeCircuit) : []}
           highlightGeoJson={highlightGeoJson}
           terrainDisplay={terrainDisplay}
           inspectPoints={activeTool === 'inspect' ? inspectPoints : NO_INSPECTION}
@@ -1693,6 +1725,21 @@ function App() {
         competitionMode={competitionMode}
         existingCircuitCount={circuits.length}
       />}
+
+      {showEventTable && (
+        <EventTable
+          circuits={circuits}
+          levels={levels}
+          onChange={setCircuits}
+          onTemplate={(added, isColorEvent) => {
+            setCircuits(prev => [...prev, ...added])
+            setColorEvent(isColorEvent)
+            if (!activeCircuitId) { setActiveCircuitId(added[0].id); setActiveTool('start') }
+          }}
+          onOpen={(id) => { setActiveCircuitId(id); setShowEventTable(false) }}
+          onClose={() => setShowEventTable(false)}
+        />
+      )}
 
       {/* Competition load modal */}
       <CompetitionLoadModal

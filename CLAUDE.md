@@ -255,6 +255,14 @@ GA génère circuit
 - Mesures : `python -m src.aitraceur.evalbench.run v2` ; comparaison à l'aveugle : `tools/blind_page.py` ;
   critique jambe par jambe : `tools/review_page.py`.
 
+### Mode compétition (phase 12, étape 1)
+
+- Plan : `docs/plan/22_P12_competition.md`. Un circuit peut avoir plusieurs catégories (`categories`) ; `sex` et `category` sont la première.
+- `backend/src/aitraceur/events/` : `plan.py` (temps de chaque catégorie sur un même circuit), `check.py` (vérification d'ensemble : seulement ce
+  qui se passe entre circuits, `courses/check.py` juge chacun). Circuits des championnats : `events` de `ffco_levels.json`.
+- API : `api/v2/events.py`. Interface : `EventTable.jsx`, `EventPanel.jsx`, `services/event.js` (`arranged` numérote départ, postes, arrivée).
+- Un poste est commun s'il est sur le même emplacement ou à 1 m près ; l'export vers OCAD, lui, ne regarde que les coordonnées.
+
 ### Complétion de circuit + intercalation (App.jsx)
 
 Quand le circuit validé est sous la distance cible :
@@ -285,7 +293,6 @@ Le notebook Kaggle embarque le script inline (`%%writefile train_cnn.py`) pour �
 |----------|-------|
 | ~~Moyenne~~ | ~~Segment Crossover spatial (remplacer OX TSP)~~ — ✅ `_segment_crossover()` implémenté 2026-04-27 |
 | ~~Moyenne~~ | ~~Décalage cercles CO sur carte OCAD~~ — ✅ `applyGrivation: true` dans `server.js` (2026-04-29) |
-| Basse | Mode Compétition (plusieurs circuits partagent des balises) |
 | Basse | Intercalation V2 : algorithme TSP cheapest-insertion (backend) pour ordre optimal des postes de complétion |
 
 ### Améliorations IOF/FFCO — hors scope actuel

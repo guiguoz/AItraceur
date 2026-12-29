@@ -183,3 +183,16 @@ export const noteChoice = (mapId, { format, color, category }, { kind, siteIds, 
 
 /** Fichier IOF XML 3.0 des circuits : { xml, controls: [{ code, label_fr }], courses }. */
 export const exportCourses = (request) => _post("/api/v2/courses/export", request);
+
+// ---------------------------------------------------------------------------
+// Mode compétition (étape 12.1)
+// ---------------------------------------------------------------------------
+
+/** Modèles d'événement : [{ id, label_fr, format, color_event, source_fr, source_url, circuits }]. */
+export const getEventTemplates = () => _fetch("/api/v2/events/templates").then((r) => r.templates);
+
+/** Temps de chaque catégorie avant de tracer, pour [{ format, categories }] : [{ fits, colors }]. */
+export const fitCategories = (rows) => _post("/api/v2/events/fit", { circuits: rows }).then((r) => r.circuits);
+
+/** Juge tous les circuits ensemble : { circuits, findings, places }. */
+export const checkEvent = (mapId, body, options) => _runCourseTask(mapId, "events/check", body, options);

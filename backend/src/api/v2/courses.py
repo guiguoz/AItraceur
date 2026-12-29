@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, model_validator
 
 from aitraceur.courses.assemble import Assembly, propose
-from aitraceur.courses.check import check_course, site_at
+from aitraceur.courses.check import CourseCheck, check_course, site_at
 from aitraceur.courses.constraints import Rulebook
 from aitraceur.courses.improve import second_look
 from aitraceur.courses.model import Course, CourseBrief, target_of
@@ -101,7 +101,7 @@ class CheckBody(BaseModel):
 @router.post("/catalog")
 def post_catalog(map_id: str, body: CourseBody) -> dict:
     """Cherche toutes les bonnes jambes autour du départ ; suivre avec `GET …/course-tasks/{task_id}`."""
-    _check_map(map_id)
+    check_map(map_id)
     spec_or_404(body.format, body.color)
 
     def work(tell) -> dict:
@@ -114,7 +114,7 @@ def post_catalog(map_id: str, body: CourseBody) -> dict:
 @router.post("/courses")
 def post_courses(map_id: str, body: CourseBody) -> dict:
     """Propose des circuits. Le catalogue des jambes est calculé d'abord s'il ne l'est pas déjà."""
-    _check_map(map_id)
+    check_map(map_id)
     spec_or_404(body.format, body.color)
 
     def work(tell) -> dict:
@@ -175,24 +175,14 @@ def post_alternatives(map_id: str, catalog_id: str, body: AlternativesBody) -> d
 @router.post("/courses/check")
 def post_check(map_id: str, body: CheckBody) -> dict:
     """Juge un circuit dessiné par le traceur, jambe par jambe puis en entier."""
-    _check_map(map_id)
+    check_map(map_id)
     spec_or_404(body.brief.format, body.brief.color)
 
     def work(tell) -> dict:
         prepared = leg_store.prepared_map(map_id)
-        allowed, level = _allowed(map_id, body.brief)
-        spec = spec_or_404(allowed.format, allowed.color)
         tell("Vérification des jambes")
-        start, finish = (place_of(p, prepared, n) for p, n in ((body.brief.start, "Départ"), (body.brief.finish, "Arrivée")))
-        controls = [_drawn(p, prepared, body.brief.format, f"Poste {k}") for k, p in enumerate(body.controls, 1)]
-        levels, brief = current_levels(), allowed.brief()
-        pkg, reading, _ = read_stored_map(map_id)
-        with prepared.lock:
-            found = check_course(
-                course_store.course_context(map_id, prepared, spec), terrain_store.line_index(map_id), spec, brief, levels,
-                start_xy=start, finish_xy=finish, controls=controls,
-                around=Surroundings.of(pkg, reading, prepared.terrain, terrain_store.choices(map_id)["flag_decisions"]),
-            )
+        found, allowed, level = checked_course(map_id, body)
+        spec, levels, brief = spec_or_404(allowed.format, allowed.color), current_levels(), allowed.brief()
         convert, factor = lnglat_converter(prepared.data.epsg), target_of(brief, spec, levels).factor
         course = found.course
         return {
@@ -220,7 +210,7 @@ def post_check(map_id: str, body: CheckBody) -> dict:
 @router.post("/choices")
 def post_choice(map_id: str, body: ChoiceBody) -> dict:
     """Garde la trace d'un choix du traceur, sur ce serveur seulement."""
-    _check_map(map_id)
+    check_map(map_id)
     append_choice(storage.choices_file(), Choice(
         body.kind, map_id, body.format, body.color, tuple(body.site_ids), tuple(map(tuple, body.offered)),
         category=body.category, place=body.place, ok=body.ok,
@@ -232,7 +222,26 @@ def post_choice(map_id: str, body: ChoiceBody) -> dict:
 # Aides
 # ---------------------------------------------------------------------------
 
-def _check_map(map_id: str) -> None:
+def checked_course(map_id: str, body: CheckBody, *, with_remarks: bool = True) -> tuple[CourseCheck, CourseBody, dict]:
+    """Le jugement d'un circuit dessiné, la demande ramenée à ce que la carte permet, et ce qu'il faut en dire."""
+    prepared = leg_store.prepared_map(map_id)
+    allowed, level = _allowed(map_id, body.brief)
+    spec = spec_or_404(allowed.format, allowed.color)
+    start, finish = (place_of(p, prepared, n) for p, n in ((body.brief.start, "Départ"), (body.brief.finish, "Arrivée")))
+    controls = [_drawn(p, prepared, body.brief.format, f"Poste {k}") for k, p in enumerate(body.controls, 1)]
+    around = None
+    if with_remarks:
+        pkg, reading, _ = read_stored_map(map_id)
+        around = Surroundings.of(pkg, reading, prepared.terrain, terrain_store.choices(map_id)["flag_decisions"])
+    with prepared.lock:
+        found = check_course(
+            course_store.course_context(map_id, prepared, spec), terrain_store.line_index(map_id), spec, allowed.brief(),
+            current_levels(), start_xy=start, finish_xy=finish, controls=controls, around=around,
+        )
+    return found, allowed, level
+
+
+def check_map(map_id: str) -> None:
     if not storage.package_exists(map_id):
         raise HTTPException(status_code=404, detail=f"Carte inconnue : {map_id!r}")
 
@@ -261,7 +270,7 @@ def _catalog(map_id: str, body: CourseBody, tell) -> StoredCatalog:
 
 
 def _stored(map_id: str, catalog_id: str) -> StoredCatalog:
-    _check_map(map_id)
+    check_map(map_id)
     stored = course_store.stored_catalog(map_id, catalog_id)
     if stored is None:
         raise HTTPException(status_code=409, detail="La liste des jambes n'est plus à jour : relancez la recherche.")

@@ -41,8 +41,8 @@ export default function CircuitCreationModal({
           {competitionMode && (
             <div className="rounded-lg bg-blue-900/40 border border-blue-700/50 px-3 py-2 text-xs text-blue-300">
               {existingCircuitCount === 0
-                ? 'Commencez par le circuit le plus long (circuit maître).'
-                : `Les postes des ${existingCircuitCount} circuit(s) existant(s) seront réutilisés si proches (<15m).`}
+                ? 'Le départ et l’arrivée de ce circuit serviront aux suivants.'
+                : 'Le départ et l’arrivée du premier circuit sont repris. Pour un poste commun, cliquez sur un cercle gris avec l’outil « Poste ».'}
             </div>
           )}
 

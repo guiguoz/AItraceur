@@ -10,6 +10,11 @@ import TerrainOverlay from './v2/TerrainOverlay';
 const IOF_COLOR = '#9b2cae';
 const SUGGESTION_COLOR = '#7c3aed';
 const ICON_SIZE = 32;
+const PLACING = ['start', 'control', 'finish'];
+const OTHER_CONTROL = L.divIcon({
+  className: '', iconSize: [20, 20], iconAnchor: [10, 10],
+  html: '<div style="width:20px;height:20px;border:2px solid #666;border-radius:50%;background:rgba(136,136,136,0.15);box-sizing:border-box;"></div>',
+});
 
 
 // Create IOF-standard control icons using inline SVG
@@ -367,23 +372,17 @@ export function MapViewer({
         }
 
 
-        {/* Background controls — autres circuits (mode compétition)
-            Dédupliqués par id : une balise partagée (départ/arrivée) a le même id
-            dans le circuit actif → on ne l'affiche pas en doublon. */}
-        {backgroundControls
-          .filter(bg => !controls.some(ac => ac.id && bg.id && ac.id === bg.id))
-          .map((ctrl, i) => (
+        {/* Postes des autres circuits (mode compétition) : cliquer dessus en posant un poste le reprend. */}
+        {backgroundControls.map((ctrl) => (
           <Marker
-            key={`bg_${i}`}
+            key={`bg_${ctrl.lat}_${ctrl.lng}`}
             position={[ctrl.lat, ctrl.lng]}
-            icon={L.divIcon({
-              className: '',
-              html: `<div style="width:20px;height:20px;border:2px solid #888;border-radius:50%;background:rgba(136,136,136,0.15);box-sizing:border-box;"></div>`,
-              iconSize: [20, 20],
-              iconAnchor: [10, 10],
-            })}
+            icon={OTHER_CONTROL}
+            eventHandlers={PLACING.includes(activeTool) ? { click: () => onMapClick?.(ctrl) } : NO_HANDLERS}
           >
-            <Popup><div className="text-xs text-gray-500">{ctrl.circuitName || 'Autre circuit'}</div></Popup>
+            {!PLACING.includes(activeTool) && (
+              <Popup><div className="text-xs text-gray-500">{ctrl.circuitNames.join(' ; ')}</div></Popup>
+            )}
           </Marker>
         ))}
 

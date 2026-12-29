@@ -142,6 +142,26 @@ describe('affichage', () => {
     expect(page).toContain('1 jambe à revoir, 1 règle de circuit non respectée')
     expect(page).toContain('p. 22')
   })
+  it('montre à part ce qu’il faut regarder, avec la page du règlement', () => {
+    const checked = {
+      ok: true, totals: course, violations: [], legs: [leg('a', { ok: true }), leg('b', { ok: true }), leg('arrivee', { ok: true })],
+      remarks: [
+        { rule: 'raccourci_interdit', detail_fr: '1 → 2 : couper ferait gagner environ 25 % du temps.', source_fr: 'Traçage – Principes, p. 8', source_url: '/api/v2/levels/documents/TP#page=8' },
+        { rule: 'symbole_non_lu', detail_fr: 'Poste 2 : à moins de 20 m, un symbole…', source_fr: 'choix du plan', source_url: null },
+      ],
+    }
+    const html = renderToStaticMarkup(createElement(Verdict, { checked, category: 'H21', legIndex: null, onLeg: () => {} }))
+    expect(html).toContain('Le circuit respecte les règles vérifiées.')
+    expect(html).toContain('À regarder avant de valider')
+    expect(html.match(/<a /g)).toHaveLength(1)
+    expect(html).toContain('/api/v2/levels/documents/TP#page=8')
+  })
+  it('donne la page citée par un problème de jambe, hors du bouton', () => {
+    const bad = leg('a', { ok: false, problems_fr: ['trop loin', '120 m sans ligne'], problem_urls: [null, 'https://exemple.fr/x#page=5'] })
+    const html = renderToStaticMarkup(createElement(LegCard, { title: 'x', leg: bad }))
+    expect(html.match(/<a /g)).toHaveLength(1)
+    expect(html.indexOf('<a ')).toBeGreaterThan(html.indexOf('</button>'))
+  })
 })
 
 describe('calcul en tâche de fond', () => {

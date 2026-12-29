@@ -13,6 +13,7 @@ from aitraceur.courses.constraints import Rulebook
 from aitraceur.courses.improve import second_look
 from aitraceur.courses.model import Course, CourseBrief, target_of
 from aitraceur.courses.polish import alternatives_at, best_legs_from, polish
+from aitraceur.courses.remarks import Surroundings
 from aitraceur.learn.prefs import Choice, append_choice
 from aitraceur.legs.catalog import FINISH, START, LegCatalog, LegEntry
 from aitraceur.levels.ffco import Color
@@ -22,7 +23,8 @@ from aitraceur.sites.model import Site
 from api.v2 import course_store, leg_store, storage, terrain_store
 from api.v2.course_store import StoredCatalog
 from api.v2.legs import LegPoint, place_of
-from api.v2.levels import current_levels, spec_or_404
+from api.v2.levels import cited_url, current_levels, source_out, spec_or_404
+from api.v2.reading import read_stored_map
 from api.v2.terrain_store import lnglat_converter
 
 router = APIRouter(prefix="/api/v2/maps/{map_id}", tags=["courses-v2"])
@@ -184,10 +186,12 @@ def post_check(map_id: str, body: CheckBody) -> dict:
         start, finish = (place_of(p, prepared, n) for p, n in ((body.brief.start, "Départ"), (body.brief.finish, "Arrivée")))
         controls = [_drawn(p, prepared, body.brief.format, f"Poste {k}") for k, p in enumerate(body.controls, 1)]
         levels, brief = current_levels(), allowed.brief()
+        pkg, reading, _ = read_stored_map(map_id)
         with prepared.lock:
             found = check_course(
                 course_store.course_context(map_id, prepared, spec), terrain_store.line_index(map_id), spec, brief, levels,
                 start_xy=start, finish_xy=finish, controls=controls,
+                around=Surroundings.of(pkg, reading, prepared.terrain, terrain_store.choices(map_id)["flag_decisions"]),
             )
         convert, factor = lnglat_converter(prepared.data.epsg), target_of(brief, spec, levels).factor
         course = found.course
@@ -195,13 +199,17 @@ def post_check(map_id: str, body: CheckBody) -> dict:
             "ok": found.ok, "level": level,
             "controls": [_site_out(s, convert) for s in (found.sites[0], *found.sites[2:], found.sites[1])],
             "legs": [
-                {"ok": c.ok, "problems_fr": list(c.problems_fr)}
+                {"ok": c.ok, "problems_fr": list(c.problems_fr), "problem_urls": [cited_url(p, levels) for p in c.problems_fr]}
                 | (_leg_facts(c.leg, convert, factor) if c.leg is not None else {"route": None})
                 for c in found.legs
             ],
             "violations": [
-                {"rule": v.rule, "detail_fr": v.detail_fr, "source_fr": v.source_fr, "stops": list(v.stops)}
+                {"rule": v.rule, "detail_fr": v.detail_fr, "stops": list(v.stops)} | source_out(v.source_fr, levels)
                 for v in found.violations
+            ],
+            "remarks": [
+                {"rule": r.rule, "detail_fr": r.detail_fr, "stops": list(r.stops)} | source_out(r.source_fr, levels)
+                for r in found.remarks
             ],
             "totals": course and _totals(course),
         }

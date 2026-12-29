@@ -19,7 +19,9 @@ header p{margin:0}
 #maps{flex:1 0 auto;min-height:max(340px,62vh);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:8px}
 figure{margin:0;position:relative;overflow:hidden;border:2px solid var(--line);border-radius:8px;background:#fff;touch-action:none;cursor:grab}
 figure[data-on=true]{border-color:var(--main);box-shadow:0 0 0 3px var(--main)}
-figcaption{position:absolute;left:8px;top:8px;z-index:2;background:var(--main);color:#fff;font-weight:600;font-size:22px;line-height:40px;width:40px;text-align:center;border-radius:50%;pointer-events:none}
+figcaption{position:absolute;left:8px;top:8px;z-index:2;display:flex;gap:8px;align-items:center;pointer-events:none}
+figcaption b{background:var(--main);color:#fff;font-weight:600;font-size:22px;line-height:40px;width:40px;text-align:center;border-radius:50%}
+figcaption span{background:#fff;color:#241a2b;border-radius:8px;padding:2px 10px;font-weight:500}
 .in{position:absolute;left:0;top:0;transform-origin:0 0}
 .in img,.in svg{position:absolute;left:0;top:0;display:block;max-width:none;-webkit-user-drag:none;user-select:none;pointer-events:none}
 footer{padding:4px 12px 14px;display:grid;gap:10px}
@@ -42,8 +44,8 @@ textarea{width:100%;font:16px/1.4 ui-monospace,monospace;padding:10px;border-rad
 <body>
 <header><h1>Quel circuit préférez-vous ?</h1><p id="what"></p><p id="count"></p></header>
 <main id="maps">
-<figure id="fA"><figcaption>A</figcaption><div class="in"></div></figure>
-<figure id="fB"><figcaption>B</figcaption><div class="in"></div></figure>
+<figure id="fA"><figcaption><b>A</b><span id="sA"></span></figcaption><div class="in"></div></figure>
+<figure id="fB"><figcaption><b>B</b><span id="sB"></span></figcaption><div class="in"></div></figure>
 </main>
 <footer>
 <div class="row">
@@ -102,6 +104,7 @@ function show(){
   const p=D.pairs[S.at],m=D.maps[p.map]
   for(const s of 'AB'){const i=side[s].querySelector('.in');i.innerHTML=`<img alt="Carte avec le circuit ${s}" src="${m.image}" width="${m.size[0]}" height="${m.size[1]}">`+svg(p[s],m.circle,m.size)}
   $('what').textContent=p.text
+  for(const s of 'AB')$('s'+s).textContent=p.sizes[s]
   for(const s of 'AB')$('n'+s).replaceChildren(...p.names[s].map(t=>{const l=document.createElement('li');l.textContent=t;return l}))
   $('names-box').hidden=!p.names.A.length
   mark();fit()

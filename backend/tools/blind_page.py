@@ -7,6 +7,9 @@
 - `--packages` : dossier des cartes lues par l'application ; donne la définition de chaque poste.
 - `rendus.json` : {fichier de carte : {"png": chemin, "southWest": [lat, lng], "northEast": [lat, lng]}}.
 
+Une demande peut porter `pairs`, liste de [graine du moteur v2, graine du moteur v1], qui prime sur `--seeds` : le moteur v1
+rend souvent le même circuit pour deux graines, et un circuit revu deux fois trahirait son moteur.
+
 La page ne contient aucun indice du moteur : l'ordre est tiré au hasard et n'est écrit que dans `--key`.
 Elle montre des cartes de club : ne pas la mettre dans le dépôt, qui est public.
 """
@@ -22,10 +25,11 @@ import random
 import sys
 from collections import Counter
 from collections.abc import Callable
+from itertools import pairwise
 from pathlib import Path
 
 from PIL import Image
-from pyproj import Transformer
+from pyproj import Geod, Transformer
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
@@ -38,6 +42,7 @@ from aitraceur.terrain.layers import build_terrain
 from aitraceur.terrain.reach import compute_reachability
 
 LngLat = tuple[float, float]
+_GEOD = Geod(ellps="WGS84")
 Image.MAX_IMAGE_PIXELS = None            # rendus de cartes entières, faits par notre service
 
 CIRCLE_M = {"sprint": 12.0, "md": 37.5, "ld": 37.5}
@@ -89,6 +94,16 @@ def background(render: Render, courses: list[list[LngLat]], circle_m: float) -> 
     return "data:image/webp;base64," + base64.b64encode(out.getvalue()).decode(), scale, box[:2], part.size
 
 
+def straight_m(course: list[LngLat]) -> float:
+    """Longueur sous le trait, en mètres terrain."""
+    return sum(abs(_GEOD.inv(*a, *b)[2]) for a, b in pairwise(course))
+
+
+def _length_fr(course: list[LngLat]) -> str:
+    n = len(course) - 2
+    return f"{straight_m(course) / 1000:.1f} km, {n} poste{'s' if n > 1 else ''}".replace(".", ",")
+
+
 def definitions(package: Path, brief: dict) -> Callable[[list[LngLat]], list[str]]:
     """De quoi nommer les postes d'un circuit, les deux moteurs de la même façon."""
     pkg = load_map_package(package)
@@ -114,12 +129,14 @@ def build(
     for brief in briefs:
         name = brief["name"]
         both = []
-        for seed, old_seed in zip(seeds, old_seeds or seeds, strict=True):
+        for seed, old_seed in brief.get("pairs") or zip(seeds, old_seeds or seeds, strict=True):
             old = v1.get(name, {}).get(str(old_seed))
             new = next((r["courses"][0]["points"] for r in v2 if (r["name"], r["seed"]) == (name, seed) and r["courses"]), None)
             if old is None or new is None:
                 print(f"{name}, graine {seed} : pas de circuit pour l'un des moteurs, comparaison laissée de côté", file=sys.stderr)
                 continue
+            if any(old == o or new == n for _, o, n in both):
+                raise ValueError(f"{name}, graine {seed} : un circuit déjà montré reviendrait, ce qui trahirait son moteur")
             both.append((seed, old, new))
         if not both:
             continue
@@ -130,10 +147,9 @@ def build(
             return [[round((x - x0) * scale, 1), round((y - y0) * scale, 1)] for x, y in map(render.pixel, course)]
 
         maps.append({"image": data, "size": size, "circle": round(circle_m / render.m_per_px * scale, 1)})
-        text = f"{brief['label']}, environ {sum(brief['distance_km']) / 2:.1f} km sous le trait".replace(".", ",")
         names = define(brief) if define else lambda course: []
-        pairs += [{"map": len(maps) - 1, "text": text, "seed": seed, "name": name, "v1": (place(old), names(old)),
-                   "v2": (place(new), names(new))} for seed, old, new in both]
+        pairs += [{"map": len(maps) - 1, "text": brief["label"], "seed": seed, "name": name, "v1": (place(old), names(old), _length_fr(old)),
+                   "v2": (place(new), names(new), _length_fr(new))} for seed, old, new in both]
     rng.shuffle(pairs)
     sides = ["A", "B"] * (len(pairs) // 2 + 1)           # autant de fois à gauche qu'à droite
     sides = sides[:len(pairs)]
@@ -141,7 +157,8 @@ def build(
     shown, key = [], []
     for n, (pair, side) in enumerate(zip(pairs, sides), 1):
         a, b = (pair["v2"], pair["v1"]) if side == "A" else (pair["v1"], pair["v2"])
-        shown.append({"map": pair["map"], "text": pair["text"], "A": a[0], "B": b[0], "names": {"A": a[1], "B": b[1]}})
+        shown.append({"map": pair["map"], "text": pair["text"], "A": a[0], "B": b[0], "names": {"A": a[1], "B": b[1]},
+                      "sizes": {"A": a[2], "B": b[2]}})
         key.append({"n": n, "name": pair["name"], "seed": pair["seed"], "v2": side})
     return maps, shown, key
 

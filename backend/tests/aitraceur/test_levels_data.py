@@ -56,6 +56,7 @@ def test_every_value_has_a_source():
     sources |= {f"remarque {name}": key for name, key in RAW["remarks"].items()}
     sources |= {f"motif {name}": key for name, key in rules["why"].items()}
     sources |= {f"temps {fmt}": table["source"] for fmt, table in RAW["winner_times"].items()}
+    sources |= {f"événement {name}": key for name, key in RAW["events"]["findings"].items()}
     assert {k: s for k, s in sources.items()
             if s not in known and not re.fullmatch(r"traceur, \d{4}-\d{2}-\d{2}", s)} == {}
     unused = set(RAW["citations"]) - set(sources.values())

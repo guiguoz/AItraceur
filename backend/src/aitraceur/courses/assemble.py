@@ -94,6 +94,7 @@ class _Exits:
         self.home_cost = np.array([math.nan if leg is None else cost(leg) for leg in last], float)
         asked = [book.questions(leg) for leg in legs]
         self.asks = {name: np.array([name in found for found in asked], bool) for name in ("masse", "relief", "bassin")}
+        self.taken = np.isin(self.to, list(book.taken))
         self.fine = np.isin(self.to, list(book.catalog.fine))
         self.exit_deg = np.array([leg.exit_bearing_deg for leg in legs], float)
         self.sector = (self.exit_deg / 360 * n_sectors).astype(int) % n_sectors
@@ -178,6 +179,7 @@ class Assembler:
         note += self.config.asset_gain * (min(state.n_long, self.n_long_wanted) + state.late + state.has_group + len(state.questions - {"bassin"}))
         note += self.config.basin_gain * ("bassin" in state.questions)
         note += self._lured(state) + self.config.fine_gain * min(state.n_fine, FINE_WANTED)
+        note += self.book.shared_gain(state.stops)
         if used:
             note -= self.config.reuse_cost * sum(used[i] > 0 for i in state.stops[1:]) / (len(state.stops) - 1)
         return note
@@ -240,6 +242,8 @@ class Assembler:
                     value = value + config.asset_pull / 2 * self.lures[name][exits.to[rank]]
         if state.n_fine < FINE_WANTED:
             value = value + config.asset_pull * exits.fine[rank]
+        if book.share_gain:
+            value = value + config.asset_pull * exits.taken[rank]
         if config.temperature > 0:                         # tirage de Gumbel : proba ∝ exp(valeur ÷ T)
             value = value / config.temperature + rng.gumbel(size=len(value))
         chosen, per_sector = [], Counter()

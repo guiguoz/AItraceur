@@ -173,6 +173,22 @@ class CourseRules:
 
 
 @dataclass(frozen=True)
+class EventCircuit:
+    """Circuit d'un championnat de France : son nom, et les catégories qui le courent."""
+
+    name: str
+    categories: tuple[str, ...]          # « H60 » ; la première sert de référence
+    outside: bool = False                # à prévoir, mais hors championnat
+
+
+@dataclass(frozen=True)
+class EventRules:
+    championships: Mapping[Format, tuple[EventCircuit, ...]]
+    colors: tuple[Color, ...]            # circuits exigés pour une journée de circuits de couleur
+    findings: Mapping[str, str]          # règle de la vérification d'ensemble → citation
+
+
+@dataclass(frozen=True)
 class Levels:
     version: int
     citations: Mapping[str, Citation]
@@ -184,6 +200,7 @@ class Levels:
     map_limit: MapLimit
     course_rules: Mapping[Format, CourseRules]
     remark_sources: Mapping[str, str]    # remarque du contrôle d'un circuit → citation
+    events: EventRules
 
     def spec(self, color: Color, fmt: Format) -> LevelSpec:
         color, fmt = Color(color), Format(fmt)
@@ -270,6 +287,13 @@ def load_levels(path: Path | None = None, overrides: Mapping[str, Mapping] | Non
         map_limit=MapLimit(**raw["map_limit"] | {"color": Color(raw["map_limit"]["color"])}),
         course_rules={fmt: _course_rules(raw["course_rules"], fmt, citations) for fmt in Format},
         remark_sources=dict(raw["remarks"]),
+        events=EventRules(
+            championships={
+                Format(fmt): tuple(EventCircuit(c["name"], tuple(c["categories"]), c.get("outside", False)) for c in circuits)
+                for fmt, circuits in raw["events"]["championships"].items()
+            },
+            colors=tuple(Color(c) for c in raw["events"]["colors"]), findings=dict(raw["events"]["findings"]),
+        ),
     )
 
 

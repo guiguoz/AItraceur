@@ -21,7 +21,7 @@ export function missingText(controls) {
  * Demande du traceur. Sans arrivée posée, le circuit revient au départ.
  * `timed` : la longueur suit le temps du vainqueur de la catégorie, sinon la distance de la couleur.
  */
-export function courseRequest(circuit, { paces, timed, nControls, locked = [], seed = 0 }) {
+export function courseRequest(circuit, { paces, timed, nControls, locked = [], seed = 0, alongside = [] }) {
   const start = ofType(circuit.controls, 'start')
   return {
     format: circuit.format,
@@ -31,6 +31,7 @@ export function courseRequest(circuit, { paces, timed, nControls, locked = [], s
     category: timed ? paceCategory(paces, circuit) : null,
     n_controls: nControls,
     required: locked,
+    alongside: timed ? alongside : [],
     seed,
   }
 }

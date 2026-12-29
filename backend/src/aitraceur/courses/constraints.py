@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cached_property
 from itertools import accumulate, pairwise
@@ -178,10 +178,11 @@ class Rulebook:
 
     def __init__(
         self, catalog: LegCatalog, brief: CourseBrief, *, levels: Levels | None = None, score: ScoreConfig = DEFAULT_SCORE,
-        picky: bool = True,
+        picky: bool = True, taken: Collection[int] = (), share_gain: float = 0.0,
     ) -> None:
-        """`picky` : évite aussi ce que `n_unwanted` compte. Une petite carte ne le permet pas toujours."""
-        self.picky = picky
+        """`picky` : évite aussi ce que `n_unwanted` compte. Une petite carte ne le permet pas toujours. `taken` : postes déjà
+        pris par les autres circuits de l'événement ; un circuit fait seulement de ceux-là gagne `share_gain`."""
+        self.picky, self.taken, self.share_gain = picky, frozenset(taken), share_gain
         self.catalog, self.brief, self.spec, self.score = catalog, brief, catalog.spec, score
         self.levels = levels or load_levels()
         self.target: Target = target_of(brief, self.spec, self.levels)
@@ -195,7 +196,14 @@ class Rulebook:
         self._lines: dict[tuple[int, int], LineString] = {}
 
     def relaxed(self) -> Rulebook:
-        return Rulebook(self.catalog, self.brief, levels=self.levels, score=self.score, picky=False)
+        return Rulebook(
+            self.catalog, self.brief, levels=self.levels, score=self.score, picky=False, taken=self.taken, share_gain=self.share_gain,
+        )
+
+    def shared_gain(self, stops: Sequence[int]) -> float:
+        """Prime aux postes communs avec les autres circuits, selon leur part parmi les postes de celui-ci."""
+        controls = [i for i in stops if i not in (START, FINISH)]
+        return self.share_gain * len(self.taken.intersection(controls)) / len(controls) if self.taken and controls else 0.0
 
     def _ranks(self, ids: Sequence[str]) -> tuple[int, ...]:
         rank = {s.id: i for i, s in enumerate(self.catalog.sites)}

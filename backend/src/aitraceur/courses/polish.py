@@ -26,7 +26,7 @@ def polish(course: Course, book: Rulebook) -> Course:
                 (c for c in _replacements(course, place, book)
                  if book.n_flaws(c.legs) <= flaws and book.n_assets(c.stops) >= assets), None,
             )
-            if better and better.score > course.score + 1e-9:
+            if better and better.score + book.shared_gain(better.stops) > course.score + book.shared_gain(course.stops) + 1e-9:
                 course = better
         if course is before:
             break

@@ -31,6 +31,10 @@ class Site:
     object_index: int | None
     access_bearing_deg: float | None   # direction élément → coureur ; None s'il se tient dessus
     rejected: str | None          # None = site valable
+    # Pour la définition de poste (étape 11.6) :
+    elements: tuple[str, ...] = ()      # nom de l'élément ; à une jonction ou un croisement, ceux qui se rencontrent
+    points_to_deg: float | None = None  # vers où pointe le bout ou l'angle : 0 au nord de la projection, 90 à l'est
+    wedge_deg: float | None = None      # ouverture de l'angle
 
     @property
     def is_landform(self) -> bool:

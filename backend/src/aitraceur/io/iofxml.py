@@ -2,8 +2,8 @@
 
 Le fichier suit celui qu'OCAD 2020 écrit lui-même : chaque poste porte sa longitude et sa latitude, et sa place sur la
 feuille en millimètres. OCAD compte ces millimètres vers le haut, alors que le schéma de l'IOF les décrit vers le bas ;
-c'est OCAD qui est suivi. Les exports d'OCAD ne portent pas de définitions de postes : celui-ci non plus. Ni dénivelé, qui
-serait inventé.
+c'est OCAD qui est suivi. Les exports d'OCAD ne portent pas de définitions de postes : celui-ci non plus (pour elles, voir
+`ocad_project`). Ni dénivelé, qui serait inventé.
 """
 
 from __future__ import annotations
@@ -58,14 +58,7 @@ def export_courses(
     courses: Sequence[NamedCourse], *, created: str, event: str, pkg: MapPackage | None = None, first_code: int = MIN_CODE,
 ) -> CourseExport:
     """`created` : date et heure ISO 8601. Sans carte lue, les postes n'ont que leur longitude et leur latitude."""
-    if first_code < MIN_CODE:
-        raise ValueError(f"Un numéro de poste ne peut pas être inférieur à {MIN_CODE}.")
-    if not courses:
-        raise ValueError("Aucun circuit à exporter.")
-    for c in courses:
-        if len(c.stops) < 3:
-            raise ValueError(f"« {c.name} » : il faut un départ, au moins un poste et une arrivée.")
-    stops, codes = _numbered(courses, first_code)
+    stops, codes = number_controls(courses, first_code)
 
     root = ET.Element("CourseData", {
         "xmlns": NAMESPACE, "iofVersion": "3.0", "createTime": created, "creator": "AItraceur",
@@ -90,8 +83,17 @@ def export_courses(
     return CourseExport(xml, stops, codes)
 
 
-def _numbered(courses, first_code: int) -> tuple[tuple[ExportedStop, ...], tuple[tuple[str, ...], ...]]:
+def number_controls(
+    courses: Sequence[NamedCourse], first_code: int = MIN_CODE,
+) -> tuple[tuple[ExportedStop, ...], tuple[tuple[str, ...], ...]]:
     """Donne un code à chaque lieu, dans l'ordre des circuits. Un départ et une arrivée ont chacun leur suite."""
+    if first_code < MIN_CODE:
+        raise ValueError(f"Un numéro de poste ne peut pas être inférieur à {MIN_CODE}.")
+    if not courses:
+        raise ValueError("Aucun circuit à exporter.")
+    for c in courses:
+        if len(c.stops) < 3:
+            raise ValueError(f"« {c.name} » : il faut un départ, au moins un poste et une arrivée.")
     known: dict[str, list[ExportedStop]] = {"S": [], "": [], "F": []}
 
     def code_at(kind: str, lnglat: LngLat) -> str:

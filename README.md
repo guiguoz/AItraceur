@@ -77,7 +77,7 @@
 - **map_scale adaptatif** : échelle OCAD extraite du `.ocd` → `scale_min_separation()` adapte `min_control_separation_m` à l'échelle (refs IOF sprint=4000 / md=10000 / ld=15000, LD vétérans 1:10000 → 40m)
 - **Carte OCAD** : rendu haute-fidélité des fichiers `.ocd` via tile service Node.js
 - **Terrain OSM** : enrichissement automatique depuis Overpass API (highways pour RouteAnalyzer)
-- **Export** : « Exporter vers OCAD » (IOF XML 3.0) pour finir les circuits dans OCAD ; GPX, PDF, KML/KMZ par l'API
+- **Export** : « Exporter vers OCAD » pour finir les circuits dans OCAD : projet `.ocd` rempli avec les définitions des postes, ou IOF XML 3.0 ; GPX, PDF, KML/KMZ par l'API
 - **RAG local** : 22 PDF IOF/FFCO indexés, chaîne LLM (OpenAI → fallback local)
 
 ---

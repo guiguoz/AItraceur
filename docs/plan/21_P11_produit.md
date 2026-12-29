@@ -197,8 +197,8 @@ Réécrire, en partant du code et non des anciens textes :
 - Mise à jour automatique : demande un service en ligne. Les mises à jour se font en réinstallant ;
   les données sont dans `%APPDATA%` et survivent.
 - Version web hébergée, comptes, partage de cartes entre utilisateurs.
-- Circuits multiples partageant des postes, relais, papillons, définitions de postes complètes :
-  plan suivant.
+- Circuits multiples partageant des postes, relais, papillons : plan suivant. Les définitions de postes sont
+  faites à la demande du traceur (29 décembre 2026, voir `comptes-rendus/P11.md`).
 
 ## Pièges
 

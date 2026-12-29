@@ -250,7 +250,9 @@ GA génère circuit
 - « Vérifier mon circuit » : `courses/check.py` juge ; `courses/remarks.py` ajoute ce qui est à regarder sur place (raccourci interdit tentant,
   routes, passage dans les deux sens, symbole non lu), sans changer le verdict. Chaque règle citée renvoie à sa page (`source_url`).
 - « Exporter vers OCAD » : `io/iofxml.py`, `POST /api/v2/courses/export`, `ExportPanel.jsx`. Même forme que les exports d'OCAD 2020
-  (millimètres comptés vers le haut) ; ni définitions, ni dénivelé.
+  (millimètres comptés vers le haut) ; ni définitions, ni dénivelé. « Avec les définitions des postes » : `io/ocad_project.py` remplit une
+  copie d'un projet `.ocd` vide (`POST /api/v2/courses/export-project`) ; `sites/definitions.py` choisit les symboles, `definitions.json` les
+  numéros IOF. Un nouvel élément de carte doit y être ajouté (test).
 - Choix du traceur : `{DATA_DIR}/prefs/events.jsonl` (`learn/prefs.py`), ajout seul, sur ce poste.
 - Mesures : `python -m src.aitraceur.evalbench.run v2` ; comparaison à l'aveugle : `tools/blind_page.py` ;
   critique jambe par jambe : `tools/review_page.py`.

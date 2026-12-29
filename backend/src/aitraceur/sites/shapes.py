@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterator, Sequence
+from typing import NamedTuple
 
 import numpy as np
 import shapely
@@ -16,6 +17,22 @@ from shapely.ops import linemerge
 XY = tuple[float, float]
 
 
+# implementation : deux surfaces dessinées côte à côte laissent entre elles une fente de quelques centimètres ; ce n'est
+# pas un angle du terrain.
+_CRACK_DEG = 10.0
+
+
+class Corner(NamedTuple):
+    xy: XY
+    points_to_deg: float    # vers où l'angle pointe : 0 au nord, 90 à l'est
+    wedge_deg: float        # ouverture de l'angle : 90 pour un coin de maison
+
+
+def heading_deg(a: XY, b: XY) -> float:
+    """Direction de a vers b : 0 au nord, 90 à l'est."""
+    return math.degrees(math.atan2(b[0] - a[0], b[1] - a[1])) % 360
+
+
 def turn_deg(p0: XY, p1: XY, p2: XY) -> float:
     """Changement de direction en p1, en degrés (0 = tout droit)."""
     ax, ay = p1[0] - p0[0], p1[1] - p0[1]
@@ -25,8 +42,8 @@ def turn_deg(p0: XY, p1: XY, p2: XY) -> float:
     return abs(math.degrees(math.atan2(ax * by - ay * bx, ax * bx + ay * by)))
 
 
-def corners(line, min_turn_deg: float, min_side_m: float, simplify_m: float) -> list[XY]:
-    """Sommets d'angle marqués, dont les deux côtés sont assez longs, après simplification."""
+def corners(line, min_turn_deg: float, min_side_m: float, simplify_m: float) -> list[Corner]:
+    """Sommets d'angle marqués (`min_turn_deg` > 0), dont les deux côtés sont assez longs, après simplification."""
     pts = list(line.simplify(simplify_m).coords)
     closed = len(pts) > 3 and pts[0] == pts[-1]
     if closed:
@@ -37,10 +54,28 @@ def corners(line, min_turn_deg: float, min_side_m: float, simplify_m: float) -> 
         if (
             math.dist(p0, p1) >= min_side_m
             and math.dist(p1, p2) >= min_side_m
-            and turn_deg(p0, p1, p2) >= min_turn_deg
+            and min_turn_deg <= turn_deg(p0, p1, p2) <= 180 - _CRACK_DEG
         ):
-            found.append((p1[0], p1[1]))
+            found.append(_corner(p0, p1, p2))
     return found
+
+
+def _corner(p0: XY, p1: XY, p2: XY) -> Corner:
+    wedge = 180.0 - turn_deg(p0, p1, p2)
+    # La bissectrice des deux côtés entre dans l'angle ; sa direction opposée est celle de la pointe.
+    ux, uy = ((p0[k] - p1[k]) / math.dist(p0, p1) + (p2[k] - p1[k]) / math.dist(p2, p1) for k in (0, 1))
+    return Corner((p1[0], p1[1]), heading_deg((ux, uy), (0.0, 0.0)), wedge)
+
+
+def end_headings(line: LineString, arm_m: float) -> list[tuple[XY, float]]:
+    """Les deux bouts d'une ligne, et vers où chacun pointe, mesuré sur `arm_m`."""
+    if line.is_ring or line.length < 1e-9:
+        return []
+    arm_m = min(arm_m, line.length)
+    out = []
+    for end, inner in ((line.coords[0], line.interpolate(arm_m)), (line.coords[-1], line.interpolate(line.length - arm_m))):
+        out.append(((end[0], end[1]), heading_deg((inner.x, inner.y), end[:2])))
+    return out
 
 
 def lone_sides(

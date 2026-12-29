@@ -162,7 +162,7 @@ du glossaire ; rien qui ne soit dans `LegFacts` ; pour un refus, la règle et sa
 
 - Reformulation par un modèle de langage (phase 8) : les explications de cette phase sont la
   **matière** que le modèle aura le droit de reformuler, jamais d'inventer.
-- Définitions de postes IOF (grille de symboles) : après le plan.
+- Définitions de postes IOF (grille de symboles) : faites en phase 11.
 - Corrections automatiques d'un circuit dessiné par le traceur : on signale, on ne retouche pas.
 
 ## Pièges

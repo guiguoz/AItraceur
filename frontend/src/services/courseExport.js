@@ -2,6 +2,7 @@
 
 export const FIRST_CODE = 31
 export const LAST_CODE = 255
+export const MAX_PROJECT_BYTES = 20_000_000      // comme le serveur ; un projet vide pèse un demi-mégaoctet
 
 const POINTS = ['start', 'control', 'finish']
 
@@ -38,14 +39,26 @@ export function parseFirstCode(text) {
 }
 
 /** Nom de fichier accepté par Windows. */
-export function exportFileName(circuits) {
+export function exportFileName(circuits, extension = 'xml') {
   const name = circuits.length === 1 ? circuits[0].name : `${circuits.length} circuits`
-  return `${name.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || 'circuit'}.xml`
+  return `${name.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || 'circuit'}.${extension}`
 }
 
-export function downloadText(text, fileName, type = 'application/xml') {
-  const url = URL.createObjectURL(new Blob([text], { type }))
+/** `data` : texte ou octets. */
+export function downloadFile(data, fileName, type = 'application/xml') {
+  const url = URL.createObjectURL(new Blob([data], { type }))
   const link = Object.assign(document.createElement('a'), { href: url, download: fileName })
   link.click()
   URL.revokeObjectURL(url)
+}
+
+export function bytesToBase64(bytes) {
+  let text = ''
+  // Par morceaux : `fromCharCode` n'accepte pas des centaines de milliers d'arguments.
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(text)
+}
+
+export function base64ToBytes(text) {
+  return Uint8Array.from(atob(text), (c) => c.charCodeAt(0))
 }

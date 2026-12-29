@@ -10,6 +10,7 @@ import {
 import { townWays } from '../../services/legs.js'
 import { limitText, mapLimit, paceCategory, paceWarning } from '../../services/levels.js'
 import LegCard from './LegCard.jsx'
+import RulePage from './RulePage.jsx'
 
 const MODES = [
   { id: 'propose', label: 'Proposer', button: 'Proposer trois circuits' },
@@ -330,10 +331,22 @@ export function Verdict({ checked, category, legIndex, onLeg }) {
       <ul className="space-y-1">
         {checked.violations.map((v) => (
           <li key={v.detail_fr} className="p-2 rounded border border-red-500">
-            {v.detail_fr}<span className="block text-gray-400">{v.source_fr}</span>
+            {v.detail_fr}<span className="block text-gray-400">{v.source_fr} <RulePage url={v.source_url} /></span>
           </li>
         ))}
       </ul>
+      {checked.remarks?.length > 0 && (
+        <section aria-label="À regarder" className="space-y-1">
+          <p className="font-semibold text-gray-200">À regarder avant de valider</p>
+          <ul className="space-y-1">
+            {checked.remarks.map((r) => (
+              <li key={r.detail_fr} className="p-2 rounded border border-amber-500">
+                {r.detail_fr}<span className="block text-gray-400">{r.source_fr} <RulePage url={r.source_url} /></span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <ol className="space-y-1">
         {checked.legs.map((leg, i) => (
           <LegCard key={i} title={legTitle(i, checked.legs.length - 1)} leg={leg} marked={i === checked.legs.length - 1}

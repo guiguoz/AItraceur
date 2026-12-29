@@ -52,6 +52,9 @@
     "RC_SPACING_SPRINT": { "doc": "RC", "page": 22, "quote": "Pour le sprint (échelle 1 :4000 ou 1 :3000) la distance minimale à parcourir entre 2 postes est de 25 mètres et de 15 mètres en ligne droite" },
     "RC_FINISH":   { "doc": "RC", "page": 22, "quote": "L’itinéraire qui amène les concurrents sur la ligne d’arrivée doit être obligatoire et balisé" },
     "TP_SAME_WAY": { "doc": "TP", "page": 10, "quote": "avoir le souci d'éviter les angles de cheminement qui font qu'un concurrent qui s’approche d'un poste est amené vers celui-ci par un concurrent qui le quitte" },
+    "TP_DANGER":   { "doc": "TP", "page": 8,  "quote": "Il faut éviter les parcours entre postes qui encourageraient les compétiteurs à franchir des zones interdites ou dangereuses" },
+    "RTS_TWO_WAYS": { "doc": "RTS", "page": 7, "quote": "des itinéraires partiels entre 2 postes ne soient pas proposés dans les 2 sens" },
+    "RTS_ROADS":   { "doc": "RTS", "page": 4, "quote": "de signaleurs, titulaires du permis de conduire, pour sécuriser les traversés de routes les plus fréquentées" },
     "TP_CROSSING": { "doc": "TP", "page": 17, "quote": "circuits avec croisement de parcours partiels. Toutefois ce procédé doit se justifier par la recherche de technicité optimale et ne doit pas permettre une \"reconnaissance\" anticipée d'approche de poste en passant d'un poste à un autre" },
     "RC_CLIMB":    { "doc": "RC", "page": 21, "quote": "La somme des dénivelées positives sur un parcours ne devrait pas dépasser 4% de la longueur du parcours par les itinéraires les plus logiques, quelle que soit la discipline" },
     "RC_LD":       { "doc": "RC", "page": 34, "table": true, "quote": "Article 4, longue distance. Temps du vainqueur du circuit : 80’ en D/H21, 90’ si WRE ; 70’ en D/H20 et D/H35 ; 60’ en D/H18 ; 65’ en D/H40 et D/H45 ; 55’ en D/H50 et D/H55 (noir) ; 50’ de D/H60 à D/H85 et en D/H16 (violet) ; 40’ en D/H14 (jaune) ; 30’ en D/H12 (bleu) ; D/H10 : 20’ (vert)" }
@@ -69,6 +72,7 @@
     ]
   },
 
+  "remarks": { "raccourci_interdit": "TP_DANGER", "traversee": "RTS_ROADS", "deux_sens": "RTS_TWO_WAYS" },
   "course_rules": {
     "forest": {
       "min_spacing_m":          { "value": 30, "source": "RC_SPACING_FOREST" },

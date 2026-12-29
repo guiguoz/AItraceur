@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import asdict
 from datetime import date
 from pathlib import Path
@@ -175,11 +176,26 @@ def _param_out(param: Param) -> dict:
     }
 
 
-def _citation_out(citation: Citation) -> dict:
-    """`url` : adresse complète d'un texte en ligne, ou chemin sur ce serveur."""
+def source_out(source_fr: str, levels: Levels) -> dict:
+    """Référence d'une règle, et l'adresse de sa page s'il s'agit d'un texte que l'on peut ouvrir."""
+    return {"source_fr": source_fr, "source_url": cited_url(source_fr, levels)}
+
+
+def cited_url(text: str, levels: Levels) -> str | None:
+    """Adresse de la page que cite `text` : « …, 100 m au plus en bleu (Méthode fédérale, p. 5) »."""
+    cited = next((c for c in levels.citations.values() if re.search(re.escape(c.ref_fr) + r"(?!\d)", text)), None)
+    return _page_url(cited) if cited is not None else None
+
+
+def _page_url(citation: Citation) -> str:
+    """Adresse complète d'un texte en ligne, ou chemin sur ce serveur."""
     doc = citation.doc
-    url = f"{router.prefix}/documents/{doc.key}" if doc.file else doc.url
+    return f"{f'{router.prefix}/documents/{doc.key}' if doc.file else doc.url}#page={citation.page}"
+
+
+def _citation_out(citation: Citation) -> dict:
+    doc = citation.doc
     return {
         "ref_fr": citation.ref_fr, "edition": doc.edition, "quote": citation.quote,
-        "is_table": citation.table, "url": f"{url}#page={citation.page}",
+        "is_table": citation.table, "url": _page_url(citation),
     }

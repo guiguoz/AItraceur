@@ -183,6 +183,7 @@ class Levels:
     climb_limit: ClimbLimit
     map_limit: MapLimit
     course_rules: Mapping[Format, CourseRules]
+    remark_sources: Mapping[str, str]    # remarque du contrôle d'un circuit → citation
 
     def spec(self, color: Color, fmt: Format) -> LevelSpec:
         color, fmt = Color(color), Format(fmt)
@@ -268,6 +269,7 @@ def load_levels(path: Path | None = None, overrides: Mapping[str, Mapping] | Non
         climb_limit=ClimbLimit(raw["climb_limit"]["max_share"], citations[raw["climb_limit"]["source"]]),
         map_limit=MapLimit(**raw["map_limit"] | {"color": Color(raw["map_limit"]["color"])}),
         course_rules={fmt: _course_rules(raw["course_rules"], fmt, citations) for fmt in Format},
+        remark_sources=dict(raw["remarks"]),
     )
 
 

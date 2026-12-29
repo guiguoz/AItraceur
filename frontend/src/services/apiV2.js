@@ -164,7 +164,7 @@ export const proposeCourses = (mapId, brief, options) => _runCourseTask(mapId, "
 /** Cherche les bonnes jambes seulement, pour le mode pas à pas : { catalog_id, … }. */
 export const buildCatalog = (mapId, brief, options) => _runCourseTask(mapId, "catalog", brief, options);
 
-/** Juge un circuit dessiné : { ok, controls, legs, violations, totals }. */
+/** Juge un circuit dessiné : { ok, controls, legs, violations, remarks, totals }. */
 export const checkCourse = (mapId, brief, controls, options) =>
   _runCourseTask(mapId, "courses/check", { brief, controls }, options);
 

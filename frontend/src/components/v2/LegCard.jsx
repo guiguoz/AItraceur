@@ -1,11 +1,12 @@
 /** Une jambe proposée ou vérifiée : mesures, raisons de son intérêt, problèmes (étape 6.8). */
 
 import { interestText, legTexts } from '../../services/courses.js'
+import RulePage from './RulePage.jsx'
 
 /**
  * @param {{
  *   title: string,
- *   leg: object,                     jambe du serveur ; `ok` et `problems_fr` après une vérification
+ *   leg: object,                     jambe du serveur ; `ok`, `problems_fr` et `problem_urls` après une vérification
  *   selected?: boolean,
  *   onSelect?: () => void,           clic sur la jambe
  *   marked?: boolean,                liaison balisée vers l'arrivée : pas d'intérêt à donner
@@ -24,8 +25,10 @@ export default function LegCard({ title, leg, selected = false, onSelect, marked
         {leg.route && <span className="block text-gray-300">{legTexts(leg).join(' · ')}</span>}
         {marked && <span className="block text-gray-400">Itinéraire balisé jusqu’à l’arrivée</span>}
         {reasons.map((text) => <span key={text} className="block text-gray-400">{text}</span>)}
-        {(leg.problems_fr ?? []).map((text) => <span key={text} className="block text-red-300">{text}</span>)}
       </button>
+      {(leg.problems_fr ?? []).map((text, i) => (
+        <span key={text} className="block text-red-300">{text} <RulePage url={leg.problem_urls?.[i]} /></span>
+      ))}
       {children}
     </li>
   )

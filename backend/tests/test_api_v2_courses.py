@@ -6,7 +6,9 @@ import pytest
 
 from aitraceur.learn.prefs import read_choices
 from aitraceur.legs import catalog as catalog_module
+from aitraceur.levels.formats import Format
 from api.v2 import course_store, leg_store, storage
+from api.v2.levels import cited_url, current_levels
 from tests.aitraceur.fixtures.maps import bois, village
 from tests.aitraceur.test_layers import add_object
 from tests.test_api_v2_terrain import _lnglat, _upload
@@ -31,7 +33,7 @@ def alone(tmp_path, monkeypatch):
     monkeypatch.setattr(leg_store, "_current", None)
     monkeypatch.setattr(course_store, "_context", None)
     course_store._catalogs.clear()
-    monkeypatch.setattr(catalog_module, "FOREST", catalog_module.CatalogConfig(workers=0))
+    monkeypatch.setitem(catalog_module._CONFIGS, Format.MD, catalog_module.CatalogConfig(workers=0))
 
 
 @pytest.fixture
@@ -127,6 +129,30 @@ async def test_drawn_course_with_a_bad_leg(client, map_id):
     assert last["ok"]
     assert result["controls"][1]["label_fr"] != "aucun élément"
     assert all(v["source_fr"] for v in result["violations"])
+    assert len(first["problem_urls"]) == len(first["problems_fr"])
+
+
+@pytest.mark.asyncio
+async def test_a_tempting_shortcut_is_a_remark_with_its_page(client):
+    pkg = bois()
+    add_object(pkg, 520000, "A", "Zone interdite d'accès", [[[290, 50], [310, 50], [310, 350], [290, 350], [290, 50]]])
+    map_id = await _upload(client, _georeferenced(pkg))
+    body = {
+        "brief": _brief(start={"lnglat": _lnglat(100, 200)}, finish={"lnglat": _lnglat(500, 200)}),
+        "controls": [{"lnglat": _lnglat(250, 200)}, {"lnglat": _lnglat(350, 200)}],
+    }
+    result = (await _run(client, map_id, "courses/check", body))["result"]
+    (remark,) = [r for r in result["remarks"] if r["rule"] == "raccourci_interdit"]
+    assert remark["stops"] == [1, 2] and remark["source_url"].endswith("/documents/TP#page=8")
+    assert (await client.get(remark["source_url"].split("#")[0])).status_code == 200
+    assert result["ok"] == (not result["violations"] and all(leg["ok"] for leg in result["legs"]))
+
+
+def test_the_page_of_a_quoted_rule():
+    levels = current_levels()
+    assert cited_url("120 m sans ligne (Méthode fédérale, p. 5)", levels).endswith("/documents/MF#page=5")
+    assert cited_url("Traçage – Principes, p. 1", levels) is None          # la page 17 n'est pas la page 1
+    assert cited_url("choix du plan", levels) is None
 
 
 @pytest.mark.asyncio

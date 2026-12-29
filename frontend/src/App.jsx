@@ -20,6 +20,7 @@ import { documentUrl, uploadMapPackage, getLevels, getMapReading, getV1Inputs } 
 import MapReadingPanel from './components/v2/MapReadingPanel'
 import { engineFor } from './services/courses.js'
 import CoursePanel from './components/v2/CoursePanel'
+import ExportPanel from './components/v2/ExportPanel'
 import LegInspector from './components/v2/LegInspector'
 import ReliefPanel from './components/v2/ReliefPanel'
 import TerrainLayersPanel from './components/v2/TerrainLayersPanel'
@@ -1016,48 +1017,6 @@ function App() {
     }
   }
 
-  // ── IOF XML export ───────────────────────────────────────────────────────────
-
-  const handleExportIOF = () => {
-    if (!activeCircuit?.controls?.length) return
-    const ordered = [...activeCircuit.controls]
-      .filter(c => ['start', 'control', 'finish'].includes(c.type))
-      .sort((a, b) => a.order - b.order)
-
-    const now = new Date().toISOString()
-    const date = now.split('T')[0]
-    const courseName = activeCircuit.name
-
-    let xml = `<?xml version="1.0" encoding="UTF-8"?>\n`
-    xml += `<CourseData xmlns="http://www.orienteering.org/datastandard/3.0" iofVersion="3.0" createTime="${now}" creator="AItraceur">\n`
-    xml += `  <Event><Name>${ocadData?.fileName || 'AItraceur'}</Name><StartTime><Date>${date}</Date></StartTime></Event>\n`
-    xml += `  <RaceCourseData>\n`
-    ordered.forEach((c, i) => {
-      const ctrlId = c.type === 'start' ? 'S' : c.type === 'finish' ? 'F' : String(30 + i)
-      xml += `    <Control><Id>${ctrlId}</Id><Position lat="${c.lat}" lng="${c.lng}"/></Control>\n`
-    })
-    xml += `    <Course>\n`
-    xml += `      <Name>${courseName}</Name>\n`
-    xml += `      <Length>${computeCourseDistance(activeCircuit.controls)}</Length>\n`
-    xml += `      <Climb>0</Climb>\n`
-    ordered.forEach((c, i) => {
-      const ctrlId = c.type === 'start' ? 'S' : c.type === 'finish' ? 'F' : String(30 + i)
-      const type = c.type === 'start' ? 'Start' : c.type === 'finish' ? 'Finish' : 'Control'
-      xml += `      <CourseControl type="${type}"><Control>${ctrlId}</Control></CourseControl>\n`
-    })
-    xml += `    </Course>\n`
-    xml += `  </RaceCourseData>\n`
-    xml += `</CourseData>\n`
-
-    const blob = new Blob([xml], { type: 'application/xml' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `${courseName.replace(/\s+/g, '_')}_IOF3.xml`
-    a.click()
-    URL.revokeObjectURL(url)
-  }
-
   // ── Derived values for active circuit ────────────────────────────────────────
 
   const controls = activeCircuit?.controls ?? []
@@ -1643,16 +1602,7 @@ function App() {
                       </div>
                     )}
 
-                    <button
-                      onClick={handleExportIOF}
-                      disabled={controls.length === 0}
-                      className="w-full py-2.5 px-4 bg-gray-800 hover:bg-gray-700 text-gray-300 border border-gray-600 text-sm font-medium rounded-lg transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
-                    >
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                      </svg>
-                      Export IOF XML 3.0
-                    </button>
+                    <ExportPanel key={activeCircuit.id} mapId={mapIdV2} circuit={activeCircuit} circuits={circuits} />
 
                   </div>
                 </>

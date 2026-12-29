@@ -249,6 +249,8 @@ GA génère circuit
   (`a`) et le côté des barbes (`tag_side`) : une carte ouverte avant le 28 décembre 2026 est à rouvrir.
 - « Vérifier mon circuit » : `courses/check.py` juge ; `courses/remarks.py` ajoute ce qui est à regarder sur place (raccourci interdit tentant,
   routes, passage dans les deux sens, symbole non lu), sans changer le verdict. Chaque règle citée renvoie à sa page (`source_url`).
+- « Exporter vers OCAD » : `io/iofxml.py`, `POST /api/v2/courses/export`, `ExportPanel.jsx`. Même forme que les exports d'OCAD 2020
+  (millimètres comptés vers le haut) ; ni définitions, ni dénivelé.
 - Choix du traceur : `{DATA_DIR}/prefs/events.jsonl` (`learn/prefs.py`), ajout seul, sur ce poste.
 - Mesures : `python -m src.aitraceur.evalbench.run v2` ; comparaison à l'aveugle : `tools/blind_page.py` ;
   critique jambe par jambe : `tools/review_page.py`.

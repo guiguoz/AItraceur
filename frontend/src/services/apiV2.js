@@ -180,3 +180,6 @@ export const alternativesAt = (mapId, catalogId, brief, siteIds, place) =>
 export const noteChoice = (mapId, { format, color, category }, { kind, siteIds, ...rest }) =>
   _post(`/api/v2/maps/${mapId}/choices`, { kind, format, color, category, site_ids: siteIds, ...rest })
     .catch((e) => console.warn("Choix non enregistré :", e.message));
+
+/** Fichier IOF XML 3.0 des circuits : { xml, controls: [{ code, label_fr }], courses }. */
+export const exportCourses = (request) => _post("/api/v2/courses/export", request);

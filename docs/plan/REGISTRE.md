@@ -135,6 +135,9 @@ ce plan.
 | E118 | Le traceur juge bonnes 43 jambes sur 44 des deux longues distances (Kûti noir, 28 jambes ; Caen violet, 16), sans remarque sur la longueur de 16,7 km. | `docs/plan/comptes-rendus/P6.md`, « Longue distance » | 2026-12-29 |
 | E119 | Le bord entre forêt blanche et vert sans pointillé n'est pas une ligne à suivre : l'ISOM a un signe pour une limite franche (416 : « A distinct forest edge or vegetation boundary within the forest »), et l'application le lit déjà. Exception : avec le tiret vert, la norme ne permet pas de montrer une limite franche autour du vert infranchissable ou très dense (410, 411). Sur la longue distance de Caen, une seule jambe sur 14 suit une limite de végétation sur plus du quart de son itinéraire (12 → 13), et le traceur la juge bonne. | `docs/ISOM2017_booklet-print_virallinen.pdf`, symbole 416 ; mesure du 29 décembre 2026 | 2026-12-29 |
 | E120 | Sur huit circuits, la vérification ne signale un raccourci interdit tentant que sur deux jambes, à Bayeux (25 et 20 % de temps gagné) ; elle ne dit rien de quatre circuits que le traceur a critiqués jambe par jambe (Port-en-Bessin, Dôme, Caen violet, Sainte-Anne). | `docs/plan/comptes-rendus/P7.md` | 2026-12-29 |
+| E121 | OCAD 2020 écrit un export IOF XML 3.0 où chaque poste porte `Position` (longitude, latitude) et `MapPosition` en millimètres de carte, **y vers le haut**, alors que le schéma IOF le décrit vers le bas ; types `Start`, `Control`, `Finish` ; codes `S1`, `31`, `F1` ; dénivelé 0 dans les deux fichiers lus ; aucune définition de poste. | Deux exports du traceur (OCAD 2020.7.14) ; `IOF.xsd` de [datastandard-v3](https://github.com/international-orienteering-federation/datastandard-v3) | 2026-12-29 |
+| E122 | L'import dans OCAD d'un fichier exporté par l'application marche : trois circuits en forêt de Caen. | « import OCAD fonctionne » (traceur, 29 décembre 2026) | 2026-12-29 |
+| E123 | OCAD 2020 range les définitions dans le projet de parcours `.ocd` : chaque poste (symbole 703) porte un texte « numéro, type, code, puis une lettre de colonne et un numéro de symbole », par exemple `d1.008`, `g12.707`. Les circuits sont des chaînes de type 2. Ni les exports XML lus ni le script XML d'OCAD ne permettent d'y toucher. | Trois projets `.ocd` lus octet par octet ; [format OCAD 12](https://www.ocad.com/wiki/ocad/en/index.php?title=OCAD_12_File_Format) | 2026-12-29 |
 
 ## Réfuté
 
@@ -179,7 +182,7 @@ ce plan.
 | V14 | Lecture GeoTIFF sous Windows sans compilateur (`rasterio` ou `tifffile`). | Essai d'installation | Phase 10 |
 | V15 | Modèles locaux disponibles et leur fiabilité (sortie JSON, appels d'outils) ; le schéma JSON d'Ollama garantit la forme, pas les valeurs. | Portes G1 à G4 sur la machine du traceur | Phase 8 |
 | V16 | Droit de diffuser les PDF FFCO et IOF de `docs/` dans un dépôt public et dans un installateur. | **Résolu le 14 novembre 2026 → E33** | — |
-| V17 | Import d'un IOF XML 3.0 exporté dans la version d'OCAD et dans Purple Pen du traceur. | Essai | Phase 11 |
+| V17 | Import d'un export de l'application dans l'OCAD du traceur : **marche (E122)**. Reste à savoir ce que fait OCAD d'un numéro déjà pris dans le projet. Purple Pen ne semble pas savoir importer ce format. | Essai du traceur | Phase 11 |
 | V18 | Pertinence des vitesses de la norme sur les terrains du traceur. | Traces GPX | Phase 9 |
 | V19 | Disponibilité locale des huit cartes des jambes annotées. | **Résolu le 23 décembre 2026** : sept cartes lues sur le PC du traceur, toutes leurs jambes annotées mesurées. À Bayeux, la seule jambe étiquetée n'est pas dans l'export des jambes. | — |
 | V20 | Fidélité et vitesse d'un rendu de carte dans le navigateur. | Porte P1 | Phase 11 |
@@ -216,3 +219,4 @@ ce plan.
 | V51 | À Bayeux, le moteur v2 perd une paire et une autre finit en « aucun des deux ». Croisements de traits trop nombreux, circuit trop resserré, ou autre chose ? | L'avis du traceur sur les paires 14 et 17 | Réponse du traceur |
 | V52 | Itinéraires jugés proches en temps et que « personne ne prendra » : Kûti 6 → 7 (10 %) et Caen violet 14 → 15 (3 %). Si le cas revient souvent, le « vrai choix » est compté trop large (15 % en forêt). | D'autres remarques du même genre, à comparer à l'écart de temps et au détour | Phase 9 |
 | V53 | Le générateur peut proposer une jambe qui tente de couper par une zone interdite (Bayeux 1 → 2 et 3 → 4). L'éviter dès la recherche demanderait un second calcul par jambe. | Avis du traceur sur ces deux jambes | Réponse du traceur |
+| V54 | OCAD ouvre-t-il sans erreur un projet `.ocd` rempli par l'application (postes, circuits, définitions) ? Un fichier d'essai a été donné au traceur. | Essai du traceur | Phase 11 |

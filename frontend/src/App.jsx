@@ -19,7 +19,7 @@ import { buildMapPackage } from './services/mapPackage'
 import { documentUrl, uploadMapPackage, getLevels, getMapReading, getV1Inputs } from './services/apiV2'
 import MapReadingPanel from './components/v2/MapReadingPanel'
 import { engineFor } from './services/courses.js'
-import { arranged, otherControls, recolored } from './services/event.js'
+import { alongside, arranged, otherControls, recolored } from './services/event.js'
 import CoursePanel from './components/v2/CoursePanel'
 import ExportPanel from './components/v2/ExportPanel'
 import EventPanel from './components/v2/EventPanel'
@@ -1576,6 +1576,7 @@ function App() {
                           revision={`${terrainRevision}-${reliefRevision}`}
                           circuit={activeCircuit}
                           paces={categoryPaces?.[activeCircuit.format] ?? NO_PACES}
+                          alongside={competitionMode ? alongside(circuits, activeCircuit, categoryPaces?.[activeCircuit.format] ?? NO_PACES) : undefined}
                           mapLevel={mapLevel}
                           onAdopt={handleAdoptCourse}
                           onDisplay={setShownCourse}

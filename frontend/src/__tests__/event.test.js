@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import EventPanel, { EventResult } from '../components/v2/EventPanel.jsx'
 import { CircuitRows, Fit, TemplatePicker } from '../components/v2/EventTable.jsx'
 import {
-  arranged, categoriesOf, circuitsFrom, eventRequest, fitText, gapText, lacksEnds, mergeStops, otherControls, parseCategories, placesTexts,
+  alongside, arranged, categoriesOf, circuitsFrom, eventRequest, fitText, gapText, lacksEnds, mergeStops, otherControls, parseCategories, placesTexts,
   recategorized, recolored, shareEnds,
 } from '../services/event.js'
 import { exportStops } from '../services/courseExport.js'
@@ -55,6 +55,16 @@ describe('départ et arrivée communs', () => {
   it('une arrivée posée d’avance ne décale pas les numéros', () => {
     const controls = arranged([START, FINISH, at('control', 3, 1), at('control', 4, 2)])
     expect(controls.map((c) => [c.type, c.order])).toEqual([['start', 1], ['control', 2], ['control', 3], ['finish', 4]])
+  })
+})
+
+describe('recherche commune des jambes', () => {
+  it('réunit les circuits de même couleur et de même départ', () => {
+    const of = (id, sex, category, extra = {}, controls = [START]) => ({ ...circuit(id, controls, extra), sex, category })
+    const h16 = of('a', 'H', '16')
+    const all = [h16, of('b', 'D', '16'), of('c', 'H', '60', {}, []), of('d', 'H', '14', { color: 'jaune' }), of('e', 'D', '60', {}, [at('start', 1, 5)])]
+    const paces = ['H16', 'D16', 'H60', 'H14', 'D60'].map((category) => ({ category }))
+    expect(alongside(all, h16, paces)).toEqual(['D16', 'H60'])
   })
 })
 

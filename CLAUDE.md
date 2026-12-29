@@ -261,6 +261,7 @@ GA génère circuit
 - `backend/src/aitraceur/events/` : `plan.py` (temps de chaque catégorie sur un même circuit), `check.py` (vérification d'ensemble : seulement ce
   qui se passe entre circuits, `courses/check.py` juge chacun). Circuits des championnats : `events` de `ffco_levels.json`.
 - API : `api/v2/events.py`. Interface : `EventTable.jsx`, `EventPanel.jsx`, `services/event.js` (`arranged` numérote départ, postes, arrivée).
+- En mode compétition, les circuits de même couleur et de même départ partagent la recherche des jambes (`alongside` de `CourseBody`).
 - Un poste est commun s'il est sur le même emplacement ou à 1 m près ; l'export vers OCAD, lui, ne regarde que les coordonnées.
 
 ### Complétion de circuit + intercalation (App.jsx)

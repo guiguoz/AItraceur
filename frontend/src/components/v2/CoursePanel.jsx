@@ -24,12 +24,13 @@ const MODES = [
  *   revision: string,                       change quand la lecture, les observations ou le relief changent
  *   circuit: object,                        circuit ouvert : niveau, catégorie, départ, arrivée, postes
  *   paces: Array,                           allure des catégories dans ce format
+ *   alongside?: string[],                   mode compétition : catégories des circuits qui partagent cette recherche
  *   mapLevel: object|null,                  niveau maximal de la carte
  *   onAdopt: (controls: Array, color: string) => void,  remplace les postes du circuit ouvert, et sa couleur
  *   onDisplay: (shown: object|null) => void,  { course, legIndex, options, ways } à dessiner
  * }} props
  */
-export default function CoursePanel({ mapId, revision, circuit, paces, mapLevel = null, onAdopt, onDisplay }) {
+export default function CoursePanel({ mapId, revision, circuit, paces, alongside, mapLevel = null, onAdopt, onDisplay }) {
   const [mode, setMode] = useState('propose')
   const [timed, setTimed] = useState(true)
   const [count, setCount] = useState('')
@@ -99,7 +100,7 @@ export default function CoursePanel({ mapId, revision, circuit, paces, mapLevel 
     }
   }
 
-  const request = (locked = [], newSeed = 0) => courseRequest(circuit, { paces, timed, nControls, locked, seed: newSeed })
+  const request = (locked = [], newSeed = 0) => courseRequest(circuit, { paces, timed, nControls, locked, seed: newSeed, alongside })
 
   const propose = (locked = []) => start(async (options) => {
     const brief = request(locked, seed)

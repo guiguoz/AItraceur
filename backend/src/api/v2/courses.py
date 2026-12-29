@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException
@@ -16,7 +17,7 @@ from aitraceur.courses.polish import alternatives_at, best_legs_from, polish
 from aitraceur.courses.remarks import Surroundings
 from aitraceur.learn.prefs import Choice, append_choice
 from aitraceur.legs.catalog import FINISH, START, LegCatalog, LegEntry
-from aitraceur.levels.ffco import Color
+from aitraceur.levels.ffco import Color, LevelSpec
 from aitraceur.levels.formats import Format
 from aitraceur.levels.map_limit import capped
 from aitraceur.sites.model import Site
@@ -29,6 +30,10 @@ from api.v2.terrain_store import lnglat_converter
 
 router = APIRouter(prefix="/api/v2/maps/{map_id}", tags=["courses-v2"])
 
+MAX_STRETCH = 1.8
+"""D60 sur la recherche de H16 (1,77 fois plus long) : des circuits aussi bien notés qu'avec la sienne. Mesuré à Caen le
+29 décembre 2026 (docs/plan/comptes-rendus/P12.md) ; au-delà, non essayé. source="implementation"."""
+
 Pair = Annotated[list[float], Field(min_length=2, max_length=2)]
 
 
@@ -40,6 +45,8 @@ class CourseBody(BaseModel):
     start: LegPoint
     finish: LegPoint
     category: str | None = Field(None, pattern=r"^[DH]\d{2}$")     # fixe la longueur par le temps du vainqueur
+    alongside: list[Annotated[str, Field(pattern=r"^[DH]\d{2}$")]] = Field(default_factory=list, max_length=60)
+    """Mode compétition : catégories des circuits de même couleur et de même départ, pour ne chercher les jambes qu'une fois."""
     minutes: Pair | None = None
     distance_km: Pair | None = None
     n_controls: Pair | None = None
@@ -261,12 +268,20 @@ def _catalog(map_id: str, body: CourseBody, tell) -> StoredCatalog:
     by_id = {s.id: s for s in prepared.data.sites}
     if missing := [i for i in body.required if i not in by_id or by_id[i].stand_xy is None]:
         raise ValueError(f"Postes imposés introuvables ou inaccessibles : {', '.join(missing)}.")
-    target = target_of(body.brief(), spec, current_levels())
     tell("Recherche des bonnes jambes")
     return course_store.catalog_for(
-        map_id, spec, start, finish, [by_id[i] for i in body.required], target.max_length_m,
+        map_id, spec, start, finish, [by_id[i] for i in body.required], _shared_length_m(body, spec),
         lambda done, total: tell("Recherche des bonnes jambes", done, total),
     )
+
+
+def _shared_length_m(body: CourseBody, spec: LevelSpec) -> float:
+    """Longueur de circuit pour laquelle chercher les jambes : celle du plus long des circuits tracés ensemble. Un circuit
+    plus de `MAX_STRETCH` fois plus long étalerait trop les emplacements pour celui-ci : il fera sa propre recherche."""
+    levels, brief = current_levels(), body.brief()
+    own = target_of(brief, spec, levels).max_length_m
+    others = [target_of(replace(brief, category=c, minutes=None), spec, levels).max_length_m for c in body.alongside]
+    return max([own, *(m for m in others if m <= MAX_STRETCH * own)])
 
 
 def _stored(map_id: str, catalog_id: str) -> StoredCatalog:

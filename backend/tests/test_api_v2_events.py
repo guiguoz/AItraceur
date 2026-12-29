@@ -2,6 +2,8 @@
 
 import pytest
 
+from aitraceur.legs import catalog as catalog_module
+from aitraceur.levels.formats import Format
 from tests.aitraceur.fixtures.maps import bois
 from tests.aitraceur.test_layers import add_object
 from tests.test_api_v2_courses import (  # noqa: F401 (« alone » s'applique à chaque test)
@@ -87,3 +89,17 @@ async def test_the_faulty_circuit_is_named(client):
 async def test_unknown_map(client):
     r = await client.post("/api/v2/maps/inconnue/events/check", json={"circuits": [_circuit("A", (400, 100))]})
     assert r.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_one_search_for_circuits_traced_together(client, map_id, monkeypatch):  # noqa: F811
+    """H16 et D16 : même couleur, même départ, une seule recherche. H16 et D80 : trop différents, chacun la sienne."""
+    monkeypatch.setitem(catalog_module._CONFIGS, Format.LD, catalog_module.CatalogConfig(workers=0))
+
+    async def searched(category, alongside):
+        changes = {"color": "violet", "format": "ld", "category": category, "alongside": alongside, "distance_km": None}
+        return (await _run(client, map_id, "catalog", _brief(**changes)))["result"]["catalog_id"]
+
+    assert await searched("H16", ["D16"]) == await searched("D16", ["H16"])
+    assert await searched("D16", []) != await searched("H16", [])
+    assert await searched("D80", ["H16"]) == await searched("D80", [])

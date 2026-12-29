@@ -1,7 +1,7 @@
 /** Mode compétition (étape 12.1) : tous les circuits d'un événement, et leur vérification d'ensemble. */
 
 import { courseRequest, drawnControls } from './courses.js'
-import { circuitName } from './levels.js'
+import { circuitName, paceCategory } from './levels.js'
 
 /** « H60, d65 » → ['H60', 'D65'] ; vide → [] ; une catégorie illisible → null. */
 export function parseCategories(text) {
@@ -99,6 +99,23 @@ export function mergeStops(circuits, ids, stops) {
   const { lat, lng, siteId } = kept
   return circuits.map((c) => (touched.has(c.id)
     ? { ...c, controls: c.controls.map((x) => (moved.has(x.id) ? { ...x, lat, lng, siteId } : x)) } : c))
+}
+
+/**
+ * Catégories des autres circuits de même couleur et de même départ : le serveur cherche alors les jambes une seule fois
+ * pour tous. Un circuit sans départ prendra sans doute celui-ci.
+ */
+export function alongside(circuits, active, paces) {
+  const at = (circuit, type) => circuit.controls.find((c) => c.type === type)
+  const same = (circuit, type) => {
+    const [a, b] = [at(circuit, type), at(active, type)]
+    return !a || !b || (a.lat === b.lat && a.lng === b.lng)
+  }
+  const found = circuits
+    .filter((c) => c.id !== active.id && c.format === active.format && c.color === active.color && c.category)
+    .filter((c) => same(c, 'start') && same(c, 'finish'))
+    .map((c) => paceCategory(paces, c))
+  return [...new Set(found)].sort()
 }
 
 /** Postes des autres circuits, un par emplacement, avec les noms de ceux qui y passent. */

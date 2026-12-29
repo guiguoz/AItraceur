@@ -158,9 +158,9 @@ ni avis sur les jambes. Le fichier reste hors du dépôt.
 | Deux jambes de moins de 150 m au plus, à partir d'orange | Aucune sur les trois plus longs ; 0 à 2 ensuite, 3 sur l'orange | d'accord, sauf l'orange |
 | Ne pas repasser près d'un autre poste du circuit (règle ajoutée le même jour) | Aucun trait à moins de 60 m d'un autre poste | seuil tiré de là, en forêt |
 | Montée de 4 % au plus | 2,0 à 3,6 % (montées écrites par le traceur du championnat) | d'accord |
-| Longue distance : deux jambes de 1,5 km ou plus | Une seule (1662 et 1583 m) sur les deux plus longs, puis d'autres vers 1000 m | trop exigeant ici |
-| Longueur maximale d'une jambe en longue distance : 300 m en vert, 450 m en bleu (choix du plan) | 387 et 553 m | trop strict |
-| Un croisement d'itinéraires au plus | 5 traits croisés sur le plus long, 2 sur les deux suivants | sans doute trop strict en longue distance ; à confirmer avec la carte |
+| Longue distance : deux jambes de 1,5 km ou plus | Une seule (1662 et 1583 m) sur les deux plus longs, puis d'autres vers 1000 m | changé le 29 décembre : 1,5 km, ou un dixième du circuit ; toujours cherché, jamais exigé |
+| Longueur maximale d'une jambe en longue distance : 300 m en vert, 450 m en bleu (choix du plan) | 387 et 553 m | changé le 29 décembre : 400 et 600 m |
+| Un croisement d'itinéraires au plus | 5 traits croisés sur le plus long, 2 sur les deux suivants | changé le 29 décembre : trois en longue distance ; valeur à confirmer avec une carte |
 
 Temps des vainqueurs (résultats publics du club, 24 catégories) : avec la distance, la montée et les coefficients par
 catégorie, l'erreur médiane est de 9 %, une fois l'allure générale du jour réglée sur ces mêmes temps. H21 : 84 min pour 80 au règlement. Les catégories
@@ -175,7 +175,9 @@ les deux dernières contredites une seconde fois.
 Le passage par un poste sur un interposte très complexe (traceur, 24 décembre 2026) n'a pas été trouvé dans les manuels lus
 ni par une recherche rapide sur le web : la règle qui le permet repose sur la seule parole du traceur.
 
-Deux éditions, mais un seul terrain : les règles contredites n'ont pas encore été changées (V44).
+Sur les trois plus longs circuits de 2026 (12,3, 10,1 et 8,1 km), la plus longue jambe fait 14 à 17 % du circuit et la deuxième 9 à
+12 %, comme le dit le guide IOF (10 à 15 %, p. 12). Deux éditions, mais un seul terrain. Les trois règles contredites ont été
+assouplies le 29 décembre 2026, avant les premiers essais (V44).
 
 ## 7. Non lus, ou dépassés
 

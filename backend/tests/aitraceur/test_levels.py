@@ -6,6 +6,7 @@ from aitraceur.levels.ffco import (
     ORDER,
     Color,
     check_value,
+    course_rules,
     level_spec,
     load_levels,
     max_color_for_age,
@@ -112,7 +113,7 @@ def test_answer_replaces_a_plan_value_in_both_forest_formats():
 def test_leg_length_answer_is_for_one_format():
     levels = load_levels(overrides={param_key(MD, VERT, "leg_length_m"): {"value": [50, 250], "source": "traceur, 2026-12-23"}})
     assert levels.spec(VERT, MD).leg_length_m == (50, 250)
-    assert levels.spec(VERT, LD).leg_length_m == (60, 300)
+    assert levels.spec(VERT, LD).leg_length_m == (60, 400)
 
 
 def test_answer_never_replaces_a_ffco_text():
@@ -239,3 +240,11 @@ def test_corners_of_one_house_are_not_look_alikes():
     world = _world(pkg)
     assert only(world[0], 20, 8).n_similar == 3
     assert _rules(world, (20, 8), (BLEU, JAUNE), SPRINT) == [None, None]
+
+
+def test_long_distance_allows_what_a_real_championship_does():
+    """Saint-Sever 2026 : jambes de 387 m en vert et 553 m en bleu, plusieurs croisements sur les grands circuits."""
+    assert level_spec(VERT, LD).leg_length_m[1] >= 387 and level_spec(BLEU, LD).leg_length_m[1] >= 553
+    long, middle = course_rules(LD), course_rules(MD)
+    assert (long.max_crossings.value, middle.max_crossings.value) == (3, 1)
+    assert long.min_spacing_m == middle.min_spacing_m and long.max_cluster == middle.max_cluster

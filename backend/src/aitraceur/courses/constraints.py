@@ -121,7 +121,7 @@ class LongLegs:
 
 LONG_LEGS = {
     Format.MD: LongLegs(from_m=800.0, share=0.15, wanted=1, at_most=1),
-    Format.LD: LongLegs(from_m=1500.0, share=0.12, wanted=2, at_most=None),
+    Format.LD: LongLegs(from_m=1500.0, share=0.10, wanted=2, at_most=None),
 }
 SAME_SECTOR = 1.5
 """Dans le petit amas d'un sprint, on court au plus cette fois la distance à vol d'oiseau : au-delà, une haie ou un mur
@@ -148,7 +148,8 @@ AFTER_LONG_SHARE = 0.5
 d'itinéraires afin de rompre la monotonie technique » (FFCO, Principes de traçage, p. 13) ; une seule, et seulement si
 la carte s'y prête (traceur, 24 décembre 2026).
 Longue distance : deux longues jambes ou plus, de 1,5 à 3,5 km selon le terrain, 10 à 15 % du circuit chacune ; pas
-dès le départ ; des jambes plus courtes ensuite (IOF, Guidelines for Forest Course Planning, p. 10 à 12).
+dès le départ ; des jambes plus courtes ensuite (IOF, Guidelines for Forest Course Planning, p. 10 à 12). Les trois plus longs
+circuits de Saint-Sever 2026 (8 à 12 km) ont chacun une jambe de 14 à 17 % et une autre de 9 à 12 %.
 Le choix minimal (`LegEntry.choice`) et « deux fois plus courte ensuite » sont source="implementation"."""
 
 
@@ -406,9 +407,16 @@ class Rulebook:
         """None en sprint et aux niveaux où l'on ne cherche pas encore de grands choix d'itinéraires."""
         return LONG_LEGS.get(self.spec.fmt) if self.spec.color in (Color.ORANGE, Color.VIOLET, Color.NOIR) else None
 
+    @cached_property
+    def likely_length_m(self) -> float:
+        """Longueur, sous le trait, d'un circuit de la durée ou de l'effort demandés sur ce terrain. `max_length_m` est bien
+        plus grande avec une catégorie : elle suppose une course en ligne droite sur la route."""
+        rate = [self.target.cost(leg) / leg.straight_m for leg in self.catalog.legs.values() if leg.straight_m > 0]
+        return min(self.target.max_length_m, self.target.high / float(np.median(rate))) if rate else self.target.max_length_m
+
     def is_long(self, leg: LegEntry) -> bool:
         kind = self.long_legs
-        return kind is not None and leg.straight_m >= min(kind.from_m, kind.share * self.target.max_length_m)
+        return kind is not None and leg.straight_m >= min(kind.from_m, kind.share * self.likely_length_m)
 
     def is_strategic(self, leg: LegEntry) -> bool:
         """Longue, et avec un vrai choix d'itinéraire qui ne se résume pas à suivre un chemin."""

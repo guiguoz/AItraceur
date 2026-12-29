@@ -50,7 +50,7 @@ textarea{width:100%;font:16px/1.4 ui-monospace,monospace;padding:10px;border-rad
 <footer>
 <div class="row">
 <button id="cA">Le A</button><button id="cB">Le B</button><button id="cN">Aucun des deux n’est acceptable</button>
-<span class="row push"><button id="less" aria-label="Réduire la carte">−</button><button id="more" aria-label="Agrandir la carte">+</button><button id="all">Tout voir</button></span>
+<span class="row push"><button id="less" aria-label="Réduire la carte">−</button><button id="more" aria-label="Agrandir la carte">+</button><button id="all">Recentrer</button></span>
 </div>
 <div class="row" id="motifs"><small>Ce qui vous a gêné, si vous voulez :</small></div>
 <details id="names-box"><summary>Définitions des postes ▾</summary><div id="names"><ol id="nA" aria-label="Circuit A"></ol><ol id="nB" aria-label="Circuit B"></ol></div></details>
@@ -88,9 +88,12 @@ function svg(p,r,[w,h]){
     +`<g fill="${INK}" stroke="#fff" stroke-width="${r/4}" paint-order="stroke" font-family="Outfit,sans-serif" font-weight="600" font-size="${r*1.5}">`
     +p.slice(1,n).map(([x,y],i)=>`<text x="${x+r}" y="${y-r*.8}">${i+1}</text>`).join('')+`</g></svg>`
 }
+// Les deux circuits de la comparaison, au plus grand, plutôt que la carte entière.
 function fit(){
-  const [w,h]=D.maps[D.pairs[S.at].map].size,f=side.A,k=Math.min(f.clientWidth/w,f.clientHeight/h)
-  V={k,x:(f.clientWidth-w*k)/2,y:(f.clientHeight-h*k)/2};move()
+  const p=D.pairs[S.at],r=D.maps[p.map].circle*3,f=side.A,all=[...p.A,...p.B],xs=all.map(q=>q[0]),ys=all.map(q=>q[1])
+  const x0=Math.min(...xs)-r,x1=Math.max(...xs)+r,y0=Math.min(...ys)-r,y1=Math.max(...ys)+r,top=52
+  const w=f.clientWidth,h=f.clientHeight-top,k=Math.min(w/(x1-x0),h/(y1-y0))
+  V={k,x:(w-(x0+x1)*k)/2,y:top+(h-(y0+y1)*k)/2};move()
 }
 // Vue de loin : le trait garde 2 pixels d'écran au moins et les numéros 14, sinon le circuit se perd dans la carte.
 const move=()=>{const r=D.maps[D.pairs[S.at].map].circle

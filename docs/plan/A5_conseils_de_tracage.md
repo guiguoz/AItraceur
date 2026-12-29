@@ -179,6 +179,9 @@ Sur les trois plus longs circuits de 2026 (12,3, 10,1 et 8,1 km), la plus longue
 12 %, comme le dit le guide IOF (10 à 15 %, p. 12). Deux éditions, mais un seul terrain. Les trois règles contredites ont été
 assouplies le 29 décembre 2026, avant les premiers essais (V44).
 
+Le même jour, le traceur rappelle qu'une longue distance peut avoir plusieurs grands interpostes, ou un seul très grand et décisif.
+Les textes l'admettent (Principes de traçage, §3.10.3 ; guide IOF forêt, p. 12) : l'application accepte les deux.
+
 ## 7. Non lus, ou dépassés
 
 Vérifié le 24 décembre 2026 sur les 17 fichiers renvoyés par le traceur, identiques à ceux du dépôt. Dépassés pour les

@@ -45,6 +45,7 @@ class AssembleConfig:
     max_candidates: int = 400
 
 
+LATE_LURE = 0.5                      # part du circuit d'où l'on cherche le grand choix de la fin (implementation)
 LURE_SHARE = 0.12                    # part du circuit à laquelle une telle jambe se fait déjà sentir (implementation)
 DEFAULT_ASSEMBLE = AssembleConfig()
 
@@ -67,7 +68,8 @@ class _State:
     n_crossings: int                 # entre itinéraires, pour la règle
     n_flaws: int                     # défauts du tracé (`Rulebook.n_flaws`)
     n_short: int                     # jambes très courtes
-    n_long: int                      # longues jambes à vrai choix
+    n_long: int                      # longues jambes à vrai choix (`Rulebook.long_weight`)
+    late: bool                       # en a une dans le dernier tiers (`Rulebook.is_late_choice`)
     has_group: bool                  # a déjà son petit amas de postes
     n_fine: int                      # postes dans la zone la plus riche en petit relief
     questions: frozenset[str]        # ce que le circuit a déjà donné à trancher (`Rulebook.questions`)
@@ -116,6 +118,8 @@ class Assembler:
         crowded = book.neighbours.sum(axis=1) > book.max_cluster
         self.n_long_wanted = book.long_legs.wanted if book.long_legs else 0
         self.max_long = book.long_legs.at_most if book.long_legs else None
+        self.wants_late = book.long_legs is not None and book.long_legs.decisive_late
+        self.late_from = LATE_LURE * (book.target.low + book.target.high) / 2
         self.groups = book.neighbours & crowded & crowded[:, None]      # paires d'où un petit amas peut naître
         self.lures = self._lures()
         self.avoided = {i for i, s in enumerate(self.catalog.sites) if s.id in set(book.brief.avoid_ids)}
@@ -146,7 +150,7 @@ class Assembler:
         n = len(self.catalog.sites)
         blocked = self.book.too_close[START].copy()
         blocked[[START, FINISH, *self.avoided]] = True
-        beam = [_State((START,), (), 0.0, blocked, np.zeros(n, int), 0, 0, 0, 0, 0, 0, False, 0, frozenset(), 0, frozenset())]
+        beam = [_State((START,), (), 0.0, blocked, np.zeros(n, int), 0, 0, 0, 0, 0, 0, False, False, 0, frozenset(), 0, frozenset())]
         found: dict[frozenset[int], tuple[float, tuple[int, ...]]] = {}
         limit = self.book.brief.n_controls[1] if self.book.brief.n_controls else n
         while beam and len(beam[0].stops) <= limit:
@@ -171,7 +175,7 @@ class Assembler:
         if extra > 0:
             note -= self.config.long_leg_cost * extra
         note -= self.config.open_cost * self._late(state) + self.config.drawing_cost * state.n_flaws
-        note += self.config.asset_gain * (min(state.n_long, self.n_long_wanted) + state.has_group + len(state.questions - {"bassin"}))
+        note += self.config.asset_gain * (min(state.n_long, self.n_long_wanted) + state.late + state.has_group + len(state.questions - {"bassin"}))
         note += self.config.basin_gain * ("bassin" in state.questions)
         note += self._lured(state) + self.config.fine_gain * min(state.n_fine, FINE_WANTED)
         if used:
@@ -225,7 +229,7 @@ class Assembler:
         value = exits.interest[rank] + config.novelty * fresh
         if state.legs and self._late(state) > 0:
             value = value + config.open_cost * exits.open[rank]
-        if state.n_long < self.n_long_wanted:
+        if state.n_long < self.n_long_wanted or (self.wants_late and not state.late and state.cost >= self.late_from):
             value = value + config.asset_pull * exits.strategic[rank]
         if book.max_group and not state.has_group:
             value = value + config.asset_pull * self.groups[last, exits.to[rank]]
@@ -301,7 +305,7 @@ class Assembler:
         return _State(
             (*state.stops, b), (*state.legs, leg), state.cost + cost, blocked, near,
             state.n_required + (b == due), changes, crossed, flaws, state.n_short + book.is_short(leg),
-            state.n_long + book.is_strategic(leg), state.has_group or grouped, state.n_fine + (b in book.catalog.fine),
+            state.n_long + book.long_weight(leg), state.late or book.is_late_choice(leg, state.cost + cost), state.has_group or grouped, state.n_fine + (b in book.catalog.fine),
             state.questions | book.questions(leg), state.n_setups + setup,
             state.cells | {int(book.cell[b])},
         )

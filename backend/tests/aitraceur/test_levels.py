@@ -4,7 +4,6 @@ import pytest
 
 from aitraceur.levels.ffco import (
     ORDER,
-    Color,
     check_value,
     course_rules,
     level_spec,

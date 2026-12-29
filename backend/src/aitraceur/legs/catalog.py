@@ -125,6 +125,8 @@ class CatalogConfig:
 
 TOWN = CatalogConfig(max_sites=140, max_leg_share=0.10, max_detour=2.0, reach_share=0.35, nests=6)
 FOREST = CatalogConfig(from_homes_m=50.0)      # choix du plan : aucun texte ne donne de distance
+LONG = replace(FOREST, max_leg_share=0.20)     # « can sometimes be 20% if the terrain allows it » (IOF, Guidelines for Forest, p. 12)
+_CONFIGS = {Format.SPRINT: TOWN, Format.MD: FOREST, Format.LD: LONG}
 
 
 @dataclass(frozen=True)
@@ -204,7 +206,7 @@ def reach_m(max_length_m: float) -> float:
 def leg_window(spec: LevelSpec, max_course_m: float, config: CatalogConfig | None = None) -> tuple[tuple[float, float], float]:
     """Longueurs de jambe cherchées, et rayon des champs de temps, le même pour toutes les jambes.
     La vérification d'un circuit s'en sert aussi : elle retrouve ainsi les mêmes itinéraires."""
-    config = config or (TOWN if spec.fmt is Format.SPRINT else FOREST)
+    config = config or _CONFIGS[spec.fmt]
     low, high = spec.leg_length_m
     bounds = low, max(2 * low, min(high, config.max_leg_share * max_course_m))
     return bounds, config.field_margin * bounds[1]
@@ -217,7 +219,7 @@ def build_catalog(
     progress: Callable[[int, int], None] | None = None,
 ) -> LegCatalog:
     """`ctx` doit contenir les coûts de `guided_for(spec)`. Même graine, même catalogue."""
-    config = config or (TOWN if spec.fmt is Format.SPRINT else FOREST)
+    config = config or _CONFIGS[spec.fmt]
     rng = np.random.default_rng(seed)
     ends = (place("depart", "départ", start_xy), place("arrivee", "arrivée", finish_xy))
     allowed = [
@@ -292,7 +294,7 @@ def widen(
 ) -> LegCatalog:
     """Le même catalogue avec, en plus, les jambes conformes entre ces paires d'emplacements (rangs) ; celles qu'il a
     déjà ne sont pas refaites. Les emplacements et leurs rangs ne changent pas."""
-    config = config or (TOWN if catalog.spec.fmt is Format.SPRINT else FOREST)
+    config = config or _CONFIGS[catalog.spec.fmt]
     (low, high), radius_m = leg_window(catalog.spec, max_course_m, config)
     sites = catalog.sites
     wanted = {

@@ -6,7 +6,7 @@ import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from functools import cached_property
-from itertools import pairwise
+from itertools import accumulate, pairwise
 from types import MappingProxyType
 
 import numpy as np
@@ -117,12 +117,23 @@ class LongLegs:
     share: float                     # ou cette part du circuit, s'il est court (implementation)
     wanted: int                      # combien l'application en cherche
     at_most: int | None              # combien elle en propose au plus
+    decisive_late: bool = False      # en chercher une vers la fin
+    max_share: float = math.inf      # au-delà de cette part du circuit, l'application n'en propose pas
 
 
 LONG_LEGS = {
     Format.MD: LongLegs(from_m=800.0, share=0.15, wanted=1, at_most=1),
-    Format.LD: LongLegs(from_m=1500.0, share=0.10, wanted=2, at_most=None),
+    Format.LD: LongLegs(from_m=1500.0, share=0.10, wanted=3, at_most=None, decisive_late=True, max_share=0.20),
 }
+VERY_LONG_SHARE = 0.15
+"""Longue distance : « plusieurs grands interpostes ou parfois un très grand interposte décisif » (traceur, 29 décembre 2026).
+Au-delà des 10 à 15 % habituels du guide IOF (p. 12), une jambe compte pour deux. La FFCO en recommande « au moins deux »
+(Principes de traçage, §3.10.3) ; l'application en cherche jusqu'à trois (implementation).
+Jamais plus de 20 % : « can sometimes be 20% if the terrain allows it » (même page)."""
+LATE_SHARE = 2 / 3
+"""« Decisive points in skill levels in later parts when physical elements are more important » (IOF, même guide, p. 12) ;
+« vers la fin » est lu comme le dernier tiers (implementation)."""
+MAX_SETUPS = 2
 SAME_SECTOR = 1.5
 """Dans le petit amas d'un sprint, on court au plus cette fois la distance à vol d'oiseau : au-delà, une haie ou un mur
 sépare les postes, qui ne sont plus « dans un même secteur ». source="traceur, 28/12/2026" (Bayeux, 5 → 6 : 30 m, 53 à courir)."""
@@ -420,7 +431,19 @@ class Rulebook:
 
     def is_strategic(self, leg: LegEntry) -> bool:
         """Longue, et avec un vrai choix d'itinéraire qui ne se résume pas à suivre un chemin."""
-        return self.is_long(leg) and leg.choice >= MIN_CHOICE and not leg.easy
+        return self.is_long(leg) and leg.straight_m <= self.long_legs.max_share * self.likely_length_m \
+            and leg.choice >= MIN_CHOICE and not leg.easy
+
+    def long_weight(self, leg: LegEntry) -> int:
+        """Ce que pèse une jambe parmi les grands choix cherchés : une très grande, en longue distance, en vaut deux."""
+        if not self.is_strategic(leg):
+            return 0
+        return 1 + (self.long_legs.at_most is None and leg.straight_m >= VERY_LONG_SHARE * self.likely_length_m)
+
+    def is_late_choice(self, leg: LegEntry, done: float) -> bool:
+        """Un grand choix qui se termine dans le dernier tiers du circuit. `done` : durée ou effort au bout de cette jambe."""
+        late = LATE_SHARE * (self.target.low + self.target.high) / 2
+        return self.long_legs is not None and self.long_legs.decisive_late and done >= late and self.is_strategic(leg)
 
     def misplaced_long(self, legs: Sequence[LegEntry]) -> int:
         """Longues jambes de trop, sans vrai choix, placées dès le départ ou suivies d'une jambe presque aussi longue.
@@ -467,9 +490,11 @@ class Rulebook:
         contournement, un choix entre le flanc et le chemin, les postes de la zone la plus riche en petit relief, en
         forêt ; le petit amas d'un sprint, s'il déboussole."""
         legs = [self.leg(a, b) for a, b in pairwise(stops[:-1])]
-        long, questions = sum(map(self.is_strategic, legs)), frozenset().union(*map(self.questions, legs))
+        long, questions = sum(map(self.long_weight, legs)), frozenset().union(*map(self.questions, legs))
         long = min(long, self.long_legs.wanted if self.long_legs else 0)
-        return long + len(questions) + self.tangles(stops) + self.n_fine(stops[1:-1])
+        done = accumulate(map(self.target.cost, legs))
+        late = any(self.is_late_choice(leg, total) for leg, total in zip(legs, done, strict=True))
+        return long + late + len(questions) + self.tangles(stops) + self.n_fine(stops[1:-1])
 
     def n_unwanted(self, stops: Sequence[int]) -> int:
         """Combien de choses l'application évite de proposer dans ce circuit, dont toutes les jambes existent."""
@@ -523,7 +548,7 @@ class Rulebook:
         """Combien de jambes faibles un circuit peut avoir pour préparer un grand choix : une en sprint et en moyenne distance, deux en
         longue. En sprint : « si le poste 13 est là pour améliorer la qualité du futur 13-14, pourquoi pas, sinon bof »
         (traceur, 28 décembre 2026)."""
-        return self.long_legs.wanted if self.long_legs else int(not self._forest)
+        return min(self.long_legs.wanted, MAX_SETUPS) if self.long_legs else int(not self._forest)
 
     def sets_up(self, one: LegEntry, two: LegEntry) -> bool:
         """La jambe `one`, courte, amène au départ du grand choix `two`, bien plus long : on ne lui reproche pas d'être faible."""

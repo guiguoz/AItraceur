@@ -2,8 +2,10 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import ExportPanel, { ExportDone } from '../components/v2/ExportPanel.jsx'
-import { exportCourses } from '../services/apiV2.js'
-import { exportFileName, exportRequest, exportStops, parseFirstCode } from '../services/courseExport.js'
+import { exportCourses, exportProject } from '../services/apiV2.js'
+import {
+  base64ToBytes, bytesToBase64, exportFileName, exportRequest, exportStops, parseFirstCode,
+} from '../services/courseExport.js'
 
 const text = (component, props) => renderToStaticMarkup(createElement(component, props)).replace(/<[^>]+>/g, '|')
 const at = (type, order, lng) => ({ id: `${type}${order}`, type, order, lng, lat: 48 })
@@ -40,6 +42,7 @@ describe('ce qui part vers OCAD', () => {
     expect(exportFileName([{ name: 'MD H/D 21 : violet' }])).toBe('MD H D 21 violet.xml')
     expect(exportFileName([circuit('a'), circuit('b')])).toBe('2 circuits.xml')
     expect(exportFileName([{ name: '///' }])).toBe('circuit.xml')
+    expect(exportFileName([circuit('a')], 'ocd')).toBe('MD jaune.ocd')
   })
 
   it('envoie la demande au serveur', async () => {
@@ -48,6 +51,19 @@ describe('ce qui part vers OCAD', () => {
     expect((await exportCourses(exportRequest([circuit('a')]))).xml).toBe('<x/>')
     expect(fetch.mock.calls[0][0]).toMatch(/\/api\/v2\/courses\/export$/)
     expect(JSON.parse(fetch.mock.calls[0][1].body).map_id).toBeNull()
+  })
+
+  it('envoie le projet OCAD vide avec les circuits', async () => {
+    const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ project_base64: 'AAE=' }) })
+    vi.stubGlobal('fetch', fetch)
+    await exportProject(exportRequest([circuit('a')], { mapId: 'm' }), 'rQw=', 'MD jaune.ocd')
+    expect(fetch.mock.calls[0][0]).toMatch(/\/api\/v2\/courses\/export-project$/)
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({ map_id: 'm', project_base64: 'rQw=', file_name: 'MD jaune.ocd' })
+  })
+
+  it('ne change aucun octet du projet en route', () => {
+    const bytes = Uint8Array.from({ length: 100_000 }, (_, i) => (i * 7) % 256)
+    expect(base64ToBytes(bytesToBase64(bytes))).toEqual(bytes)
   })
 })
 
@@ -58,6 +74,12 @@ describe('panneau d’export', () => {
     expect(shown).toContain('Exporter vers OCAD')
     expect(shown).toContain('Avec mes autres circuits (MD violet)')
     expect(text(ExportPanel, { mapId: 'm', circuit: a, circuits: [a] })).not.toContain('autres circuits')
+  })
+
+  it('ne propose les définitions que pour une carte lue', () => {
+    const a = circuit('a')
+    expect(text(ExportPanel, { mapId: 'm', circuit: a, circuits: [a] })).toContain('Avec les définitions des postes')
+    expect(text(ExportPanel, { mapId: null, circuit: a, circuits: [a] })).not.toContain('Avec les définitions des postes')
   })
 
   it('dit ce qui manque à un circuit incomplet', () => {
@@ -71,5 +93,16 @@ describe('panneau d’export', () => {
     expect(shown).toContain('rocher')
     expect(shown).toContain('aucun élément reconnu ici')
     expect(shown).toContain('ne contient pas les définitions')
+  })
+
+  it('après un projet rempli, montre ce qui est à vérifier', () => {
+    const shown = text(ExportDone, { done: {
+      fileName: 'MD.ocd', project: true, warnings: ['Le projet n’a pas de carte en fond'],
+      controls: [{ code: '31', label_fr: 'rocher', note_fr: 'à vérifier' }],
+    } })
+    expect(shown).toContain('Projet « MD.ocd » téléchargé')
+    expect(shown).toContain('pas de carte en fond')
+    expect(shown).toContain('à vérifier')
+    expect(shown).not.toContain('ne contient pas les définitions')
   })
 })

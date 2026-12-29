@@ -138,6 +138,7 @@ ce plan.
 | E121 | OCAD 2020 écrit un export IOF XML 3.0 où chaque poste porte `Position` (longitude, latitude) et `MapPosition` en millimètres de carte, **y vers le haut**, alors que le schéma IOF le décrit vers le bas ; types `Start`, `Control`, `Finish` ; codes `S1`, `31`, `F1` ; dénivelé 0 dans les deux fichiers lus ; aucune définition de poste. | Deux exports du traceur (OCAD 2020.7.14) ; `IOF.xsd` de [datastandard-v3](https://github.com/international-orienteering-federation/datastandard-v3) | 2026-12-29 |
 | E122 | L'import dans OCAD d'un fichier exporté par l'application marche : trois circuits en forêt de Caen. | « import OCAD fonctionne » (traceur, 29 décembre 2026) | 2026-12-29 |
 | E123 | OCAD 2020 range les définitions dans le projet de parcours `.ocd` : chaque poste (symbole 703) porte un texte « numéro, type, code, puis une lettre de colonne et un numéro de symbole », par exemple `d1.008`, `g12.707`. Les circuits sont des chaînes de type 2. Ni les exports XML lus ni le script XML d'OCAD ne permettent d'y toucher. | Trois projets `.ocd` lus octet par octet ; [format OCAD 12](https://www.ocad.com/wiki/ocad/en/index.php?title=OCAD_12_File_Format) | 2026-12-29 |
+| E124 | OCAD ouvre un projet `.ocd` vide rempli par l'application : postes, circuits et définitions y sont. | « ça fonctionne », « poste 49 ok » (traceur, 29 décembre 2026) | 2026-12-29 |
 
 ## Réfuté
 
@@ -219,4 +220,4 @@ ce plan.
 | V51 | À Bayeux, le moteur v2 perd une paire et une autre finit en « aucun des deux ». Croisements de traits trop nombreux, circuit trop resserré, ou autre chose ? | L'avis du traceur sur les paires 14 et 17 | Réponse du traceur |
 | V52 | Itinéraires jugés proches en temps et que « personne ne prendra » : Kûti 6 → 7 (10 %) et Caen violet 14 → 15 (3 %). Si le cas revient souvent, le « vrai choix » est compté trop large (15 % en forêt). | D'autres remarques du même genre, à comparer à l'écart de temps et au détour | Phase 9 |
 | V53 | Le générateur peut proposer une jambe qui tente de couper par une zone interdite (Bayeux 1 → 2 et 3 → 4). L'éviter dès la recherche demanderait un second calcul par jambe. | Avis du traceur sur ces deux jambes | Réponse du traceur |
-| V54 | OCAD ouvre-t-il sans erreur un projet `.ocd` rempli par l'application (postes, circuits, définitions) ? Un fichier d'essai a été donné au traceur. | Essai du traceur | Phase 11 |
+| V54 | Les définitions données par l'application sont-elles celles que le traceur aurait choisies ? À regarder surtout : la case C (« le plus au nord »), et « angle intérieur » ou « extérieur » en ville. | Relecture par le traceur d'un circuit exporté | Phase 11 |

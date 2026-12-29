@@ -17,6 +17,7 @@ from aitraceur.sites.model import FOREST, SPRINT, XY, Site, SiteConfig
 from aitraceur.sites.shapes import (
     bends,
     corners,
+    end_headings,
     lone_sides,
     max_dim_m,
     merge_lines,
@@ -50,6 +51,9 @@ class _Candidate:
     line_classes: tuple[str, ...] = ()
     half_width_m: float = 0.0     # demi-épaisseur du mur dont c'est un élément, ou qui le recouvre
     pending: bool = False
+    elements: tuple[str, ...] = ()          # vide : le nom de `sem`
+    points_to_deg: float | None = None
+    wedge_deg: float | None = None
 
 
 @dataclass(frozen=True)
@@ -113,7 +117,7 @@ def _candidates(pkg: MapPackage, reading: MapReading, config: SiteConfig, mm: fl
     lines = [i for i in items if i.obj.kind == "L" and i.obj.geom.length > 0]
 
     found += [
-        _Candidate((i.obj.geom.x, i.obj.geom.y), "ponctuel", i.sem, _name(i.sem), i.sem.obviousness or 4, i.obj)
+        _Candidate((i.obj.geom.x, i.obj.geom.y), "ponctuel", i.sem, element_name(i.sem), i.sem.obviousness or 4, i.obj)
         for i in points
     ]
     found += _area_sites(areas, config)
@@ -141,10 +145,10 @@ def _contour_sites(pkg: MapPackage, semantics: Mapping[int, SymbolSemantics]) ->
     ticks = [(o.geom.x, o.geom.y, o.bearing_deg) for o in marks]
     relief = SymbolSemantics(family="relief")
     for form, t in marked_reentrants(lines, ticks):
-        yield _Candidate(form.xy, "rentrant", relief, "rentrant", 4, marks[t])
+        yield _Candidate(form.xy, "rentrant", relief, "rentrant", 4, marks[t], elements=("rentrant",))
     tops = closed_forms(lines, ticks)
     for (label, xy), k in zip(tops, _nearest([o.geom for o in curves], [xy for _, xy in tops])):
-        yield _Candidate(xy, "ponctuel", relief, label, 4, curves[k])
+        yield _Candidate(xy, "ponctuel", relief, label, 4, curves[k], elements=(label,))
 
 
 def _clearings(areas: list[_Item], config: SiteConfig) -> Iterable[_Candidate]:
@@ -159,7 +163,8 @@ def _clearings(areas: list[_Item], config: SiteConfig) -> Iterable[_Candidate]:
              if config.clearing_min_m <= max_dim_m(p) <= config.small_surface_max_m and p.area >= config.corner_min_area_m2]
     xys = [(p.x, p.y) for p in (poly.point_on_surface() for poly in small)]
     for xy, k in zip(xys, _nearest([poly for _, poly in pieces], xys)):
-        yield _Candidate(xy, "petite_surface", pieces[k][0].sem, "petite clairière", 3, pieces[k][0].obj)
+        yield _Candidate(xy, "petite_surface", pieces[k][0].sem, "petite clairière", 3, pieces[k][0].obj,
+                         elements=("petite clairière",))
 
 
 def _with_wall_width(
@@ -191,24 +196,25 @@ def _area_sites(areas: list[_Item], config: SiteConfig) -> Iterable[_Candidate]:
         for poly in iter_polygons(item.obj.geom):
             if item.sem.site == "petite_surface" and max_dim_m(poly) <= config.small_surface_max_m:
                 p = poly.point_on_surface()
-                yield _Candidate((p.x, p.y), "petite_surface", item.sem, _name(item.sem),
+                yield _Candidate((p.x, p.y), "petite_surface", item.sem, element_name(item.sem),
                                  item.sem.obviousness or 3, item.obj)
             elif item.sem.site in ("coin", "petite_surface"):
-                outlines.setdefault(_name(item.sem), []).append((item, poly))
+                outlines.setdefault(element_name(item.sem), []).append((item, poly))
 
     for label, group in sorted(outlines.items()):
         polys = [poly for _, poly in group]
         # L'union d'abord : la limite entre deux morceaux d'une même rue n'est pas un coin.
-        xys = [
-            xy
+        found = [
+            corner
             for poly in iter_polygons(shapely.union_all(polys))
             if poly.area >= config.corner_min_area_m2 or group[0][0].sem.family == "batiment"
             for ring in (poly.exterior, *poly.interiors)
-            for xy in corners(ring, config.corner_min_turn_deg, config.corner_min_side_m, config.simplify_m)
+            for corner in corners(ring, config.corner_min_turn_deg, config.corner_min_side_m, config.simplify_m)
         ]
-        for xy, k in zip(xys, _nearest(polys, xys)):
+        for corner, k in zip(found, _nearest(polys, [c.xy for c in found])):
             item = group[k][0]
-            yield _Candidate(xy, "coin", item.sem, _of("coin", label), item.sem.obviousness or 2, item.obj)
+            yield _Candidate(corner.xy, "coin", item.sem, _of("coin", label), item.sem.obviousness or 2, item.obj,
+                             points_to_deg=corner.points_to_deg, wedge_deg=corner.wedge_deg)
         yield from _facades(group, label, config)
 
 
@@ -238,7 +244,7 @@ def _line_sites(
     lines, tags = _without_tags(lines, config, mm)
     groups: dict[tuple[str, str], list[_Item]] = {}
     for item in lines:
-        groups.setdefault((_name(item.sem), item.sem.site), []).append(item)
+        groups.setdefault((element_name(item.sem), item.sem.site), []).append(item)
     merged = [
         (key, line)
         for key, group in sorted(groups.items())
@@ -251,17 +257,17 @@ def _line_sites(
     walls += [p for i in areas if i.sem.family == "batiment" for p in iter_polygons(i.obj.geom)]
     tree = shapely.STRtree(walls)
 
-    spots: dict[tuple[str, str], list[tuple[XY, str]]] = {}
+    spots: dict[tuple[str, str], list[tuple[XY, str, float | None, float | None]]] = {}
     for k, (key, line) in enumerate(merged):
         if key[1] == "coin":
             spots.setdefault(key, []).extend(
-                (xy, "coin")
-                for xy in corners(line, config.corner_min_turn_deg, config.corner_min_side_m, config.simplify_m)
+                (c.xy, "coin", c.points_to_deg, c.wedge_deg)
+                for c in corners(line, config.corner_min_turn_deg, config.corner_min_side_m, config.simplify_m)
             )
         elif groups[key][0].sem.family in _BENT_FAMILIES:
             ends = [line.coords[0], line.coords[-1]] if not line.is_ring else []
             spots.setdefault(key, []).extend(
-                (xy, "coude")
+                (xy, "coude", None, None)
                 for xy in bends(line, config.bend_min_turn_deg, config.bend_arm_m)
                 if all(math.dist(xy, end) >= config.bend_arm_m for end in ends)
             )
@@ -269,22 +275,23 @@ def _line_sites(
             continue
         foot = _foot(line, groups[key], tags.get(key[0], ()), config, mm)
         if foot is not None:
-            spots.setdefault(key, []).append((foot, "pied"))
+            spots.setdefault(key, []).append((foot, "pied", None, None))
             if line.length < 2 * config.merge_m:            # le pied et les deux bouts sont au même endroit
                 continue
-        for x, y in (line.coords[0], line.coords[-1]):
-            touching = tree.query(Point(x, y), predicate="dwithin", distance=config.free_end_mm * mm)
+        for xy, points_to in end_headings(line, config.bend_arm_m):
+            touching = tree.query(Point(xy), predicate="dwithin", distance=config.free_end_mm * mm)
             if all(j == k for j in touching):
-                spots.setdefault(key, []).append(((x, y), "extremite"))
+                spots.setdefault(key, []).append((xy, "extremite", points_to, None))
 
     for key, group_spots in sorted(spots.items()):
         label, group = key[0], groups[key]
-        owners = _nearest([i.obj.geom for i in group], [xy for xy, _ in group_spots])
-        for (xy, kind), k in zip(group_spots, owners):
+        owners = _nearest([i.obj.geom for i in group], [spot[0] for spot in group_spots])
+        for (xy, kind, points_to, wedge), k in zip(group_spots, owners):
             item = group[k]
             name = _of("extrémité" if kind == "extremite" else kind, label)
             yield _Candidate(xy, kind, item.sem, name, item.sem.obviousness or 3, item.obj,
-                             (item.sem.line.value,) if item.sem.line else (), item.half_width_m)
+                             (item.sem.line.value,) if item.sem.line else (), item.half_width_m,
+                             points_to_deg=points_to, wedge_deg=wedge)
 
 
 def _without_tags(
@@ -306,10 +313,10 @@ def _without_tags(
         ends = [line.coords[0][:2], line.coords[-1][:2]]
         for start, tip in (ends, ends[::-1]):
             near = [walls[k] for k in tree.query(Point(start), predicate="dwithin", distance=touch)]
-            if any(_name(o.sem) == _name(item.sem) and o.obj.geom.length > line.length
+            if any(element_name(o.sem) == element_name(item.sem) and o.obj.geom.length > line.length
                    and o.obj.geom.distance(Point(tip)) > line.length / 2 and not _at_end(start, o.obj.geom, touch)
                    for o in near):
-                tags.setdefault(_name(item.sem), []).append((start, tip))
+                tags.setdefault(element_name(item.sem), []).append((start, tip))
                 aside.add(item.obj.index)
                 break
     return [i for i in lines if i.obj.index not in aside], tags
@@ -363,8 +370,18 @@ def _network_sites(
         for xy in bends(chain, config.bend_min_turn_deg, config.bend_arm_m):
             spots.append((xy, "coude", f"coude de {one}", _single_obviousness(cls), (cls,)))
 
+    tree = shapely.STRtree(lines)
+    ends = [end for chain, _ in chains for end in end_headings(chain, config.bend_arm_m)]
     for (xy, kind, label, obviousness, found_classes), k in zip(spots, _nearest(lines, [s[0] for s in spots])):
-        yield _Candidate(xy, kind, items[k].sem, label, obviousness, items[k].obj, found_classes)
+        elements, points_to = (element_name(items[k].sem),), None
+        if kind in ("jonction", "croisement"):
+            meeting = tree.query(Point(xy), predicate="dwithin", distance=2 * config.snap_mm * mm)
+            clear = sorted({(items[i].sem.line.value if items[i].sem.line else "L3", element_name(items[i].sem)) for i in meeting})
+            elements = tuple(dict.fromkeys(name for _, name in clear)) or elements
+        elif kind == "extremite":
+            points_to = next((to for end, to in ends if math.dist(end, xy) <= config.noding_grid_m), None)
+        yield _Candidate(xy, kind, items[k].sem, label, obviousness, items[k].obj, found_classes,
+                         elements=elements, points_to_deg=points_to)
 
 
 def _junction_obviousness(classes: Sequence[str]) -> int:
@@ -392,8 +409,9 @@ def _family_crossings(lines: list[_Item], config: SiteConfig) -> Iterable[_Candi
         for part in shapely.get_parts(path.obj.geom.intersection(other.obj.geom)):
             if part.geom_type == "Point":
                 yield _Candidate(
-                    (part.x, part.y), "croisement", other.sem, f"chemin × {_name(other.sem)}",
+                    (part.x, part.y), "croisement", other.sem, f"chemin × {element_name(other.sem)}",
                     _junction_obviousness(classes), other.obj, classes, other.half_width_m,
+                    elements=(element_name(path.sem), element_name(other.sem)),
                 )
 
 
@@ -407,7 +425,7 @@ def _nearest(geoms: list, xys: list[XY]) -> list[int]:
     return best.tolist()
 
 
-def _name(sem: SymbolSemantics) -> str:
+def element_name(sem: SymbolSemantics) -> str:
     """Nom de l'élément, sans la précision entre parenthèses (« bâtiment (ISSOM 2007) »)."""
     return sem.label_fr.split(" (")[0]
 
@@ -491,8 +509,14 @@ def _judge(
             id=f"{prefix}:{rank}", xy=c.xy, stand_xy=stand, kind=c.kind, family=c.sem.family,
             label_fr=c.label, obviousness=c.obviousness, n_similar=0, n_similar_objects=0, line_classes=c.line_classes,
             sym_num=c.obj.sym_num, object_index=index, access_bearing_deg=bearing, rejected=rejected,
+            elements=c.elements or (element_name(c.sem),),
+            points_to_deg=_rounded(c.points_to_deg), wedge_deg=_rounded(c.wedge_deg),
         ))
     return sites
+
+
+def _rounded(angle_deg: float | None) -> float | None:
+    return None if angle_deg is None else round(angle_deg, 1)
 
 
 def _stand_finder(

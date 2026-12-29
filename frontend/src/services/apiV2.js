@@ -181,5 +181,9 @@ export const noteChoice = (mapId, { format, color, category }, { kind, siteIds, 
   _post(`/api/v2/maps/${mapId}/choices`, { kind, format, color, category, site_ids: siteIds, ...rest })
     .catch((e) => console.warn("Choix non enregistré :", e.message));
 
-/** Fichier IOF XML 3.0 des circuits : { xml, controls: [{ code, label_fr }], courses }. */
+/** Fichier IOF XML 3.0 des circuits : { xml, controls: [{ code, label_fr, note_fr }], courses }. */
 export const exportCourses = (request) => _post("/api/v2/courses/export", request);
+
+/** Copie remplie d'un projet OCAD vide, avec les définitions : { project_base64, warnings, controls, courses }. */
+export const exportProject = (request, project_base64, file_name) =>
+  _post("/api/v2/courses/export-project", { ...request, project_base64, file_name });

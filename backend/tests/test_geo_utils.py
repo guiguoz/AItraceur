@@ -79,11 +79,10 @@ def test_mutate_random_walk_isotropy():
 
 
 def test_no_72600_in_src():
-    """La chaîne '72600' n'apparaît plus dans backend/src (hors aitraceur_proto)."""
+    """La chaîne '72600' n'apparaît plus dans backend/src."""
     src_root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
     found = []
-    for dirpath, dirnames, filenames in os.walk(src_root):
-        dirnames[:] = [d for d in dirnames if d != "aitraceur_proto"]
+    for dirpath, _, filenames in os.walk(src_root):
         for fname in filenames:
             if not fname.endswith(".py"):
                 continue

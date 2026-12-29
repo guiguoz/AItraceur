@@ -13,7 +13,7 @@ Frontend React + Vite
     ▼
 Backend FastAPI (8000) ←──────→ Tile Service Node.js (8089)
     │                                    │
-    ├── aitraceur_proto/ (prototype gelé, mars 2026) │  OCAD .ocd → PNG tiles
+    ├── aitraceur/ (générateur v2)       │  OCAD .ocd → PNG tiles
     ├── services/ (terrain, ML, export)  │
     └── SQLite                           │
 ```
@@ -64,22 +64,9 @@ POST /generate-sprint  →  {task_id, status: "processing"}  <100ms
 GET /sprint-status/{task_id}  →  {status, controls, dialogue, …}   polling 2s
 ```
 
-### 3.3. Prototype gelé `aitraceur_proto/` (mars 2026)
+### 3.3. Prototype de mars 2026
 
-Bibliothèque Python autonome, non branchée sur FastAPI. Gelée — supprimée en phase 6 du plan.
-Voir `docs/plan/01_ETAT_DES_LIEUX.md` §C1.
-
-```
-backend/src/aitraceur_proto/
-├── controls/          # ControlCandidate, enrichissement, parseur OCAD, carte symboles ISOM
-├── matrix/            # CostMatrix (Tobler A* parallèle), LegCache (thread-safe), SpatialFilter
-├── model/             # Leg, Course — objets immuables
-├── navigation/        # TerrainMovementCost, ElevationProvider, modèle Tobler, graph OSM
-├── generation/        # GeneticAlgorithm, SA (recuit simulé), greedy NN, local_opt
-├── scoring/           # score_course(), CourseScoreBreakdown, anti-patterns, flow, variety
-├── calibration/       # CalibrationEngine L-BFGS-B (11 params, régularisation L2)
-└── profiles.py        # ScoringWeights — 4 profils (Forêt Blanc→Noir, Sprint urbain)
-```
+Retiré en décembre 2026 ; il reste dans l'historique git (commit `ead8969`, dossier `backend/src/aitraceur_proto/`).
 
 ### 3.4. Couche services `services/`
 
@@ -97,7 +84,7 @@ backend/src/aitraceur_proto/
 | `analysis/` | `gpx_parser.py`, `multi_gpx_analyzer.py` | Import/analyse traces GPS |
 | `importers/` | `livelox_client.py`, `iof_importer.py` | Import LiveLox, IOF XML |
 
-### 3.4 bis. Moteur v2 `aitraceur/` (à l'essai)
+### 3.4 bis. Moteur v2 `aitraceur/` (par défaut en moyenne distance et en sprint)
 
 Indépendant de FastAPI et des services ci-dessus ; servi par `src/api/v2/`.
 

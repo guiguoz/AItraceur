@@ -6,6 +6,13 @@ const ofType = (controls, type) => controls.find((c) => c.type === type)
 const inOrder = (controls) => controls.filter((c) => c.type === 'control').sort((a, b) => a.order - b.order)
 const point = ({ lng, lat }) => ({ lnglat: [lng, lat] })
 
+/**
+ * Générateur ouvert : le nouveau dès que la carte est lue, sauf en longue distance, dont les règles restent à revoir (V44).
+ * Un choix fait à la main l'emporte. Sans carte lue, seul l'ancien sait travailler.
+ */
+export const defaultEngine = (format) => (format === 'ld' ? 'v1' : 'v2')
+export const engineFor = (ready, format, chosen) => (ready ? chosen ?? defaultEngine(format) : 'v1')
+
 /** Ce qui manque au circuit pour lancer une recherche ; null si tout est là. */
 export function missingText(controls) {
   return ofType(controls, 'start') ? null : 'Placez d’abord le départ sur la carte (outil « Départ »).'

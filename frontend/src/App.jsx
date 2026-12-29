@@ -18,6 +18,7 @@ import { buildGenerationParams, loadMapInputs, mapFields } from './services/gene
 import { buildMapPackage } from './services/mapPackage'
 import { documentUrl, uploadMapPackage, getLevels, getMapReading, getV1Inputs } from './services/apiV2'
 import MapReadingPanel from './components/v2/MapReadingPanel'
+import { engineFor } from './services/courses.js'
 import CoursePanel from './components/v2/CoursePanel'
 import LegInspector from './components/v2/LegInspector'
 import ReliefPanel from './components/v2/ReliefPanel'
@@ -291,7 +292,7 @@ function App() {
   const [terrainRevision, setTerrainRevision] = useState(0) // lecture ou observations changées
   const [terrainDisplay, setTerrainDisplay] = useState({ layers: [], sites: null })
   const [mapLevel, setMapLevel] = useState(null)            // couleur la plus difficile que la carte permet
-  const [engine, setEngine] = useState('v1')                // générateur : 'v1' (actuel) ou 'v2' (nouveau)
+  const [chosenEngine, setChosenEngine] = useState(null)    // générateur choisi à la main : 'v1' (ancien) ou 'v2' (nouveau)
   const [shownCourse, setShownCourse] = useState(null)      // circuit du nouveau générateur à dessiner
   const [inspectPoints, setInspectPoints] = useState([])    // jambe inspectée : points [lng, lat]
   const [inspectedLeg, setInspectedLeg] = useState(null)    // jambe inspectée : itinéraires
@@ -323,6 +324,8 @@ function App() {
 
   // Derived active circuit
   const activeCircuit = circuits.find(c => c.id === activeCircuitId) ?? null
+  const newEngineReady = Boolean(mapIdV2 && mapReading?.detection.standard)
+  const engine = engineFor(newEngineReady, activeCircuit?.format, chosenEngine)
 
   // Helper: update only the active circuit
   const updateActiveCircuit = (updater) => {
@@ -1565,17 +1568,17 @@ function App() {
                       <span className="text-purple-400">✨</span> Actions IA
                     </h2>
 
-                    {mapIdV2 && mapReading?.detection.standard && (
+                    {newEngineReady && (
                       <div className="grid grid-cols-2 gap-1 mb-3 text-xs" role="tablist" aria-label="Générateur de circuits">
-                        {[['v1', 'Générateur actuel'], ['v2', 'Nouveau, à l’essai']].map(([id, label]) => (
-                          <button key={id} role="tab" aria-selected={engine === id} onClick={() => setEngine(id)}
+                        {[['v2', 'Nouveau générateur'], ['v1', 'Ancien générateur']].map(([id, label]) => (
+                          <button key={id} role="tab" aria-selected={engine === id} onClick={() => setChosenEngine(id)}
                             className={`py-1.5 rounded border ${engine === id ? 'bg-purple-600 border-purple-400 text-white' : 'border-gray-600 text-gray-300 hover:bg-gray-600'}`}>
                             {label}
                           </button>
                         ))}
                       </div>
                     )}
-                    {engine === 'v2' && mapIdV2 && mapReading?.detection.standard && (
+                    {engine === 'v2' && (
                       <div className="mb-3">
                         <CoursePanel
                           mapId={mapIdV2}
@@ -1589,7 +1592,7 @@ function App() {
                       </div>
                     )}
 
-                    {(engine === 'v1' || !mapIdV2) && <button
+                    {engine === 'v1' && <button
                       onClick={handleAiGenerate}
                       disabled={isGenerating || activeCircuit.status === 'ai_suggesting'}
                       className="w-full mb-2 py-2.5 px-4 bg-purple-600 hover:bg-purple-500 text-white text-sm font-medium rounded-lg transition-colors flex items-center justify-center gap-2 shadow-lg shadow-purple-500/20 disabled:opacity-50 disabled:cursor-not-allowed"

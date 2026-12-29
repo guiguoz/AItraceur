@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { Proposals, Verdict } from '../components/v2/CoursePanel.jsx'
 import LegCard from '../components/v2/LegCard.jsx'
 import {
-  catalogTexts, courseRequest, drawnControls, editorControls, interestText, legTexts, missingText, parseCount, totalsTexts,
+  catalogTexts, courseRequest, drawnControls, editorControls, engineFor, interestText, legTexts, missingText, parseCount, totalsTexts,
 } from '../services/courses.js'
 import { noteChoice, proposeCourses } from '../services/apiV2.js'
 
@@ -25,6 +25,18 @@ const course = {
   controls: ['depart', 'a', 'b', 'arrivee'].map((site_id, i) => ({ site_id, label_fr: site_id, lnglat: [1 + i, 48] })),
   legs: [leg('a'), leg('b'), leg('arrivee')], length_m: 2140, run_m: 2480, climb_m: 60, time_s: 1510, n_controls: 2, warnings: [],
 }
+
+describe('générateur ouvert', () => {
+  it('le nouveau en moyenne distance et en sprint, l’ancien en longue distance', () => {
+    expect(['sprint', 'md', 'ld'].map((format) => engineFor(true, format, null))).toEqual(['v2', 'v2', 'v1'])
+  })
+  it('un choix fait à la main l’emporte', () => {
+    expect([engineFor(true, 'md', 'v1'), engineFor(true, 'ld', 'v2')]).toEqual(['v1', 'v2'])
+  })
+  it('sans carte lue, l’ancien, même si le nouveau a été choisi', () => {
+    expect(engineFor(false, 'md', 'v2')).toBe('v1')
+  })
+})
 
 describe('demande', () => {
   it('sans arrivée posée, le circuit revient au départ', () => {

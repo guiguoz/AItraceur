@@ -200,6 +200,13 @@ Réécrire, en partant du code et non des anciens textes :
 - Circuits multiples partageant des postes, relais, papillons : plan suivant. Les définitions de postes sont
   faites à la demande du traceur (29 décembre 2026, voir `comptes-rendus/P11.md`).
 
+## Pistes pour le plan suivant
+
+- Barrières virtuelles en ville (idée du traceur, 29 décembre 2026) : « une carte urbaine médiocre qui ne permet pas de créer des circuits de
+  qualité et donc implantation de barrières virtuelles ». Lecture proposée, à confirmer avec le traceur : quand une carte de ville offre trop
+  peu de choix d'itinéraire, l'application proposerait où ajouter des barrières pour en créer. Avant tout, vérifier ce que permettent les
+  règlements FFCO et IOF en vigueur ; point de départ : `docs/Guidelines-for-complex-urban-structures-last-update-2022-01-23.pdf`. Rien n'est étudié.
+
 ## Pièges
 
 - Chemins Windows : espaces et accents (« Méthode Fédérale - Edition 2016.pdf »), chemins longs,

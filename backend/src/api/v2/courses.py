@@ -11,6 +11,7 @@ from aitraceur.courses.assemble import Assembly, propose
 from aitraceur.courses.check import check_course, site_at
 from aitraceur.courses.constraints import Rulebook
 from aitraceur.courses.improve import second_look
+from aitraceur.courses.map_issue import MapIssue, place_issue, with_issue
 from aitraceur.courses.model import Course, CourseBrief, target_of
 from aitraceur.courses.polish import alternatives_at, best_legs_from, polish
 from aitraceur.courses.remarks import Surroundings
@@ -19,13 +20,15 @@ from aitraceur.legs.catalog import FINISH, START, LegCatalog, LegEntry
 from aitraceur.levels.ffco import Color
 from aitraceur.levels.formats import Format
 from aitraceur.levels.map_limit import capped
+from aitraceur.routes.context import PHYSICAL
 from aitraceur.sites.model import Site
+from aitraceur.terrain.rasterize import iter_polygons
 from api.v2 import course_store, leg_store, storage, terrain_store
 from api.v2.course_store import StoredCatalog
 from api.v2.legs import LegPoint, place_of
 from api.v2.levels import cited_url, current_levels, source_out, spec_or_404
 from api.v2.reading import read_stored_map
-from api.v2.terrain_store import lnglat_converter
+from api.v2.terrain_store import MapNotReady, lnglat_converter
 
 router = APIRouter(prefix="/api/v2/maps/{map_id}", tags=["courses-v2"])
 
@@ -39,6 +42,8 @@ class CourseBody(BaseModel):
     format: Format
     start: LegPoint
     finish: LegPoint
+    map_issue: LegPoint | None = None       # prise de carte, si elle n'est pas au départ
+    close_way: bool = False                 # la rue de la prise de carte au départ, interdite pendant la course
     category: str | None = Field(None, pattern=r"^[DH]\d{2}$")     # fixe la longueur par le temps du vainqueur
     minutes: Pair | None = None
     distance_km: Pair | None = None
@@ -93,9 +98,31 @@ class StepBody(BaseModel):
     placed: list[str] = Field(default_factory=list)  # postes déjà posés, dans l'ordre
 
 
+class IssueBody(BaseModel):
+    start: LegPoint
+    map_issue: LegPoint
+    close_way: bool = False
+
+
 class CheckBody(BaseModel):
     brief: CourseBody
     controls: list[LegPoint] = Field(min_length=1, max_length=60)
+
+
+@router.post("/map-issue")
+def post_map_issue(map_id: str, body: IssueBody) -> dict:
+    """Cheminement balisé de la prise de carte au départ, sa longueur, et la rue fermée si le traceur le veut."""
+    _check_map(map_id)
+    try:
+        prepared = leg_store.prepared_map(map_id)
+        issue = _issue(prepared, place_of(body.start, prepared, "Départ"), body.map_issue, body.close_way)
+    except (MapNotReady, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    convert, levels = lnglat_converter(prepared.data.epsg), current_levels()
+    return {
+        "way": convert(issue.way) if issue.way else [], "way_m": round(issue.way_m),
+        "closed": [convert(p.exterior.coords) for p in iter_polygons(issue.closed)],
+    } | source_out(levels.citations[levels.remark_sources["cheminement"]].ref_fr, levels)
 
 
 @router.post("/catalog")
@@ -187,11 +214,13 @@ def post_check(map_id: str, body: CheckBody) -> dict:
         controls = [_drawn(p, prepared, body.brief.format, f"Poste {k}") for k, p in enumerate(body.controls, 1)]
         levels, brief = current_levels(), allowed.brief()
         pkg, reading, _ = read_stored_map(map_id)
+        issue = _issue(prepared, start, allowed.map_issue, allowed.close_way, finish)
         with prepared.lock:
             found = check_course(
-                course_store.course_context(map_id, prepared, spec), terrain_store.line_index(map_id), spec, brief, levels,
+                course_store.course_context(map_id, prepared, spec, issue), terrain_store.line_index(map_id), spec, brief, levels,
                 start_xy=start, finish_xy=finish, controls=controls,
                 around=Surroundings.of(pkg, reading, prepared.terrain, terrain_store.choices(map_id)["flag_decisions"]),
+                issue=issue,
             )
         convert, factor = lnglat_converter(prepared.data.epsg), target_of(brief, spec, levels).factor
         course = found.course
@@ -249,6 +278,7 @@ def _allowed(map_id: str, body: CourseBody) -> tuple[CourseBody, dict]:
 def _catalog(map_id: str, body: CourseBody, tell) -> StoredCatalog:
     spec, prepared = spec_or_404(body.format, body.color), leg_store.prepared_map(map_id)
     start, finish = (place_of(p, prepared, name) for p, name in ((body.start, "Départ"), (body.finish, "Arrivée")))
+    issue = _issue(prepared, start, body.map_issue, body.close_way, finish)
     by_id = {s.id: s for s in prepared.data.sites}
     if missing := [i for i in body.required if i not in by_id or by_id[i].stand_xy is None]:
         raise ValueError(f"Postes imposés introuvables ou inaccessibles : {', '.join(missing)}.")
@@ -256,8 +286,19 @@ def _catalog(map_id: str, body: CourseBody, tell) -> StoredCatalog:
     tell("Recherche des bonnes jambes")
     return course_store.catalog_for(
         map_id, spec, start, finish, [by_id[i] for i in body.required], target.max_length_m,
-        lambda done, total: tell("Recherche des bonnes jambes", done, total),
+        lambda done, total: tell("Recherche des bonnes jambes", done, total), issue,
     )
+
+
+def _issue(prepared, start, point: LegPoint | None, close: bool, finish=None) -> MapIssue | None:
+    if point is None:
+        return None
+    xy = place_of(point, prepared, "Prise de carte")
+    with prepared.lock:
+        issue = place_issue(xy, start, prepared.ctx, close=close)
+    if finish is not None and not with_issue(prepared.ctx, issue).connected(PHYSICAL, start, finish):
+        raise ValueError("Une fois la rue de la prise de carte fermée, on ne peut plus aller du départ à l'arrivée.")
+    return issue
 
 
 def _stored(map_id: str, catalog_id: str) -> StoredCatalog:

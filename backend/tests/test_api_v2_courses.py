@@ -238,3 +238,27 @@ async def test_a_town_map_has_no_highest_color(client):
     map_id = await _upload(client, _georeferenced(village()))
     assert (await client.get(f"/api/v2/maps/{map_id}/terrain")).json()["map_level"] is None
     assert (await client.put(f"/api/v2/maps/{map_id}/max-color", json={"color": "noir"})).status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_map_issue_apart_from_the_start(client, map_id):
+    """La prise de carte écarte les postes voisins ; sa rue fermée n'est plus dans aucun itinéraire."""
+    issue = {"lnglat": _lnglat(300, 30)}
+    r = await client.post(f"/api/v2/maps/{map_id}/map-issue", json={"start": _brief()["start"], "map_issue": issue, "close_way": True})
+    shown = r.json()
+    assert r.status_code == 200 and shown["way_m"] == pytest.approx(70, abs=4) and shown["closed"]
+    assert shown["way"][-1] == pytest.approx(_lnglat(*START), abs=1e-4) and "p. 8" in shown["source_fr"]
+
+    plain = (await _run(client, map_id, "courses", _brief()))["result"]
+    apart = (await _run(client, map_id, "courses", _brief(map_issue=issue, close_way=True)))["result"]
+    assert apart["catalog"]["catalog_id"] != plain["catalog"]["catalog_id"] and apart["courses"]
+    drawn = [{"site_id": c["site_id"], "lnglat": c["lnglat"]} for c in apart["courses"][0]["controls"][1:-1]]
+    body = {"brief": _brief(map_issue=issue, close_way=True), "controls": drawn}
+    checked = (await _run(client, map_id, "courses/check", body))["result"]
+    assert checked["ok"] and "attente" not in [r["rule"] for r in checked["remarks"]]
+
+
+@pytest.mark.asyncio
+async def test_map_issue_outside_the_map(client, map_id):
+    body = {"start": _brief()["start"], "map_issue": {"lnglat": _lnglat(5000, 30)}}
+    assert (await client.post(f"/api/v2/maps/{map_id}/map-issue", json=body)).status_code == 422

@@ -56,6 +56,8 @@
     "TP_DANGER":   { "doc": "TP", "page": 8,  "quote": "Il faut éviter les parcours entre postes qui encourageraient les compétiteurs à franchir des zones interdites ou dangereuses" },
     "RTS_TWO_WAYS": { "doc": "RTS", "page": 7, "quote": "des itinéraires partiels entre 2 postes ne soient pas proposés dans les 2 sens" },
     "GS_COLLISION": { "doc": "GS", "page": 31, "quote": "Identifier tous les lieux où de potentielles collisions peuvent avoir lieu en prenant en compte la combinaison de 3 facteurs" },
+    "TP_WAITING":  { "doc": "TP", "page": 8, "quote": "Ne pas permettre aux compétiteurs qui attendent de repérer les choix d’itinéraires de ceux qui sont déjà partis" },
+    "RTS_START_WAY": { "doc": "RTS", "page": 8, "quote": "Son accès depuis la ligne de départ est obligatoirement balisé" },
     "RTS_ROADS":   { "doc": "RTS", "page": 4, "quote": "de signaleurs, titulaires du permis de conduire, pour sécuriser les traversés de routes les plus fréquentées" },
     "TP_CROSSING": { "doc": "TP", "page": 17, "quote": "circuits avec croisement de parcours partiels. Toutefois ce procédé doit se justifier par la recherche de technicité optimale et ne doit pas permettre une \"reconnaissance\" anticipée d'approche de poste en passant d'un poste à un autre" },
     "RC_CLIMB":    { "doc": "RC", "page": 21, "quote": "La somme des dénivelées positives sur un parcours ne devrait pas dépasser 4% de la longueur du parcours par les itinéraires les plus logiques, quelle que soit la discipline" },
@@ -74,7 +76,7 @@
     ]
   },
 
-  "remarks": { "raccourci_interdit": "TP_DANGER", "traversee": "RTS_ROADS", "deux_sens": "RTS_TWO_WAYS", "rencontre": "GS_COLLISION" },
+  "remarks": { "raccourci_interdit": "TP_DANGER", "traversee": "RTS_ROADS", "deux_sens": "RTS_TWO_WAYS", "rencontre": "GS_COLLISION", "attente": "TP_WAITING", "cheminement": "RTS_START_WAY" },
   "course_rules": {
     "forest": {
       "min_spacing_m":          { "value": 30, "source": "RC_SPACING_FOREST" },

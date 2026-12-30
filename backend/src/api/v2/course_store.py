@@ -13,6 +13,7 @@ from dataclasses import dataclass, replace
 
 from fastapi import HTTPException
 
+from aitraceur.courses.map_issue import MapIssue, away_from_waiting, with_issue
 from aitraceur.legs.catalog import (
     LegCatalog,
     build_catalog,
@@ -45,6 +46,7 @@ class StoredCatalog:
     epsg: int
     reach_m: float                     # longueur de circuit pour laquelle il a été calculé
     wide: LegCatalog                   # avec les jambes ajoutées ensuite autour des circuits proposés
+    issue: MapIssue | None = None      # prise de carte à part du départ
     tried: frozenset[tuple[int, int]] = frozenset()    # paires déjà essayées pour cela
 
 
@@ -53,7 +55,12 @@ _building = threading.Lock()           # un seul catalogue à la fois : il occup
 _context: tuple[tuple, LegContext] | None = None
 
 
-def course_context(map_id: str, prepared: PreparedMap, spec: LevelSpec) -> LegContext:
+def course_context(map_id: str, prepared: PreparedMap, spec: LevelSpec, issue: MapIssue | None = None) -> LegContext:
+    """Contexte du niveau, sans la rue de la prise de carte si le traceur la ferme."""
+    return with_issue(_level_context(map_id, prepared, spec), issue)
+
+
+def _level_context(map_id: str, prepared: PreparedMap, spec: LevelSpec) -> LegContext:
     """Contexte avec les coûts « en suivant les lignes » de ce niveau (vert et bleu)."""
     global _context
     guided = guided_for(spec)
@@ -68,7 +75,7 @@ def course_context(map_id: str, prepared: PreparedMap, spec: LevelSpec) -> LegCo
 
 def catalog_for(
     map_id: str, spec: LevelSpec, start: XY, finish: XY, required: list[Site], max_course_m: float,
-    progress: Callable[[int, int], None],
+    progress: Callable[[int, int], None], issue: MapIssue | None = None,
 ) -> StoredCatalog:
     """Le catalogue de cette demande : gardé en mémoire, sinon calculé (une à deux minutes)."""
     prepared = leg_store.prepared_map(map_id)
@@ -76,6 +83,7 @@ def catalog_for(
     reach = reach_m(max_course_m)
     base = (
         prepared.key, spec.fmt.value, spec.color.value, json.dumps(params, sort_keys=True), start, finish, reach,
+        issue and (issue.xy, issue.closed_cells is not None),
     )
     ids = [s.id for s in required]
     with _building:
@@ -83,10 +91,11 @@ def catalog_for(
         if key is None:
             key = hashlib.sha256(repr((base, ids)).encode()).hexdigest()[:16]
             catalog = build_catalog(
-                course_context(map_id, prepared, spec), terrain_store.line_index(map_id), prepared.data.sites, spec,
+                course_context(map_id, prepared, spec, issue), terrain_store.line_index(map_id),
+                away_from_waiting(prepared.data.sites, issue, keep=ids), spec,
                 start_xy=start, finish_xy=finish, max_course_m=reach, required=required, progress=progress,
             )
-            _catalogs[key] = StoredCatalog(key, base, map_id, prepared.key[1], catalog, prepared.data.epsg, reach, catalog)
+            _catalogs[key] = StoredCatalog(key, base, map_id, prepared.key[1], catalog, prepared.data.epsg, reach, catalog, issue)
             while len(_catalogs) > _MAX_CATALOGS:
                 _catalogs.popitem(last=False)
         _catalogs.move_to_end(key)
@@ -101,7 +110,8 @@ def widened(stored: StoredCatalog, pairs: set[tuple[int, int]], progress: Callab
         now = _catalogs.get(stored.id, stored)
         if missing := pairs - now.tried:
             wide = widen(
-                now.wide, missing, course_context(stored.map_id, prepared, stored.catalog.spec), terrain_store.line_index(stored.map_id),
+                now.wide, missing, course_context(stored.map_id, prepared, stored.catalog.spec, stored.issue),
+                terrain_store.line_index(stored.map_id),
                 max_course_m=stored.reach_m, progress=progress,
             )
             now = replace(now, wide=wide, tried=now.tried | missing)

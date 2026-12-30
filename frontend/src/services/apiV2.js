@@ -168,6 +168,9 @@ export const buildCatalog = (mapId, brief, options) => _runCourseTask(mapId, "ca
 export const checkCourse = (mapId, brief, controls, options) =>
   _runCourseTask(mapId, "courses/check", { brief, controls }, options);
 
+/** Cheminement de la prise de carte au départ : { way, way_m, closed, source_fr, source_url }. */
+export const getMapIssueWay = (mapId, request) => _post(`/api/v2/maps/${mapId}/map-issue`, request);
+
 /** Meilleures jambes au départ du dernier poste posé : { legs, to_finish }. */
 export const nextLegs = (mapId, catalogId, brief, placed) =>
   _post(`/api/v2/maps/${mapId}/catalogs/${catalogId}/next-legs`, { brief, placed });

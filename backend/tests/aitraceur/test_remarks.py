@@ -15,6 +15,7 @@ from aitraceur.courses.remarks import (
     MEETING,
     SHORTCUT,
     UNREAD,
+    WAITING,
     Surroundings,
     _both_ways,
     _meetings,
@@ -153,7 +154,7 @@ def test_remarks_do_not_change_the_verdict():
 
 
 def test_every_cited_remark_has_its_page():
-    assert set(LEVELS.remark_sources) == {SHORTCUT, CROSSING, BOTH_WAYS, MEETING}
+    assert set(LEVELS.remark_sources) == {SHORTCUT, CROSSING, BOTH_WAYS, MEETING, WAITING, "cheminement"}
     assert all(key in LEVELS.citations for key in LEVELS.remark_sources.values())
 
 

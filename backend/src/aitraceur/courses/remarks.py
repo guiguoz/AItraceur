@@ -15,6 +15,7 @@ import shapely
 from scipy import ndimage
 from shapely.geometry import LineString, Point
 
+from aitraceur.courses.map_issue import WAITING_M, MapIssue
 from aitraceur.legs.catalog import LegEntry
 from aitraceur.levels.ffco import Levels
 from aitraceur.mapmodel.package import MapPackage
@@ -34,7 +35,7 @@ from aitraceur.terrain.layers import (
 from aitraceur.terrain.rasterize import fill_polygons
 
 SHORTCUT, CROSSING, BOTH_WAYS, UNREAD = "raccourci_interdit", "traversee", "deux_sens", "symbole_non_lu"
-MEETING = "rencontre"
+MEETING, WAITING = "rencontre", "attente"
 
 SHORTCUT_GAIN = 0.20         # part de temps gagnée en coupant (plan, phase 7, R07)
 SHORTCUT_M = 5.0             # longueur coupée dans la zone : frôler son coin n'est pas la traverser (implementation)
@@ -52,6 +53,7 @@ FACING_M = 30.0              # longueur courue de face, dans un passage étroit,
 WARNING_M = 12.0             # distance avant la rencontre à laquelle les coureurs devraient se voir, 3 s environ
 SAME_DIRECTION_DEG = 60.0    # en dessous, l'un suit ou double l'autre
 FACING_DEG = 135.0           # au-dessus, ils sont de face
+WAITING_PASS_M = 10.0       # itinéraire qui passe au milieu des coureurs en attente (implementation)
 _STEP_M = 5.0
 _LABELS = {"voie_ferree": "une voie ferrée", "circulation": "une route à grande circulation", "saisonnier": "une culture"}
 
@@ -95,10 +97,19 @@ class Surroundings:
         )
         return cls(terrain.forbidden_geom, ways, cells, flagged, decisions, unread)
 
+    def closing(self, issue: MapIssue | None) -> Surroundings:
+        """La rue de la prise de carte, quand elle est fermée, est une zone interdite comme une autre."""
+        if issue is None or issue.closed_cells is None:
+            return self
+        return replace(
+            self, forbidden=shapely.union_all([self.forbidden, issue.closed]), closed_cells=self.closed_cells | issue.closed_cells,
+        )
+
 
 def course_remarks(
     sites: Sequence[Site], legs: Sequence[LegEntry | None], ctx: LegContext, lines: LineIndex, around: Surroundings,
     levels: Levels, radius_of: Callable[[float], float | None] = lambda _: None,
+    issue: MapIssue | None = None,
 ) -> tuple[Remark, ...]:
     """`sites` : départ, postes, arrivée, dans l'ordre du circuit ; `legs` : les jambes entre eux, `None` si
     infaisables. `radius_of` : rayon de recherche d'une jambe selon sa longueur."""
@@ -109,6 +120,7 @@ def course_remarks(
         *_crossings(legs, lines, around, source[CROSSING]),
         *both_ways,
         *_meetings(legs, ctx, source[MEETING], already={r.stops for r in both_ways}),
+        *_waiting(sites, legs, issue, source[WAITING]),
         *_unread(sites, around),
     )
 
@@ -209,6 +221,30 @@ def _meetings(legs, ctx: LegContext, source: str, already: Collection[tuple[int,
                     MEETING, f"{_leg_name(i, n)}, puis {_leg_name(j, n)} : des coureurs peuvent se heurter, {said}.",
                     f"{source} ; seuils : choix du plan", stops,
                 ))
+    return found
+
+
+def _waiting(sites, legs, issue: MapIssue | None, source: str) -> list[Remark]:
+    """Postes et itinéraires tout près des coureurs qui attendent leur carte ou rejoignent le départ."""
+    if issue is None:
+        return []
+    busy, n, found = issue.busy, len(legs), []
+    why = "Ceux qui attendent verraient ce que font les autres."
+    near = [k for k, s in enumerate(sites[1:-1], start=1) if busy.distance(Point(s.xy)) < WAITING_M]
+    if near:
+        found.append(Remark(
+            WAITING, f"Poste{'s' if len(near) > 1 else ''} {_and([str(k) for k in near])} à moins de {WAITING_M:.0f} m de la prise de carte "
+            f"ou du cheminement jusqu'au départ. {why}", f"{source} ; seuil : choix du plan", tuple(near),
+        ))
+    met = [
+        k for k, leg in enumerate(legs)
+        if leg is not None and len(leg.route_xy) > 1 and busy.distance(LineString(leg.route_xy)) < WAITING_PASS_M
+    ]
+    if met:
+        found.append(Remark(
+            WAITING, f"L'itinéraire le plus rapide passe par la prise de carte ou le cheminement jusqu'au départ {_towards(met, n)}. {why}",
+            f"{source} ; seuil : choix du plan", tuple(sorted({p for k in met for p in (k, k + 1)})),
+        ))
     return found
 
 

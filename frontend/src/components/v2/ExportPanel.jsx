@@ -89,6 +89,9 @@ export default function ExportPanel({ mapId, circuit, circuits }) {
       <button type="button" onClick={toXml} disabled={!ready} className={`${BUTTON} disabled:opacity-50`}>
         Sans les définitions (fichier XML)
       </button>
+      {chosen.some((c) => c.mapIssue) && (
+        <p className="mt-1 text-gray-400">La prise de carte et son cheminement ne sont pas dans le fichier : dessinez-les dans OCAD.</p>
+      )}
       {state.busy && <p role="status" className="mt-1 text-gray-400">Préparation du fichier…</p>}
       {!exportStops(circuit) && <p className="mt-1 text-gray-400">Il faut un départ, au moins un poste et une arrivée.</p>}
       {state.error && <p role="alert" className="mt-2 text-red-400">{state.error}</p>}

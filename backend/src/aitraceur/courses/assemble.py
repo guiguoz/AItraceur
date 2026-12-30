@@ -377,6 +377,8 @@ def propose(
     found = _propose(book, config, improve)
     if found.courses or not book.picky:
         return found
+    if book.spec.fmt is Format.SPRINT and (plainer := _propose(book.less_varied(), config, improve)).courses:
+        return replace(plainer, reason_fr="Sur cette carte, à cette distance, impossible d'éviter les suites de jambes sans vrai choix d'itinéraire.")
     second = _propose(book.relaxed(), config, improve)
     if not second.courses:
         return found

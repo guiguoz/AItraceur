@@ -159,7 +159,7 @@ def second_look(
     rangs des emplacements. Un circuit devenu trop semblable à un autre reste comme il était."""
     if not found.courses:
         return book, found
-    wider = Rulebook(widen(pairs_around(book, found.courses)), book.brief, levels=book.levels, score=book.score, picky=book.picky)
+    wider = Rulebook(widen(pairs_around(book, found.courses)), book.brief, levels=book.levels, score=book.score, picky=book.picky, varied=book.varied)
     improver, courses = Improver(wider), list(found.courses)
     for k, course in enumerate(courses):
         better = improver(course)

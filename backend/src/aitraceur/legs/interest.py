@@ -34,6 +34,9 @@ class InterestConfig:
         TOWN: {"choix": 0.6, "virages": 0.2, "obstacles": 0.2},
     })
     full_separation: float = 0.15       # écart entre deux itinéraires, en part de la jambe
+    town_apart_m: tuple[float, float] = (25.0, 50.0)     # en ville, écart où le choix commence à compter, puis compte en entier
+    town_off_share: tuple[float, float] = (0.3, 0.6)     # et part de l'itinéraire courue ailleurs que sur le plus rapide
+    town_beside_m: float = 8.0          # plus près, on court au même endroit
     default_attack_m: float = 200.0     # quand le niveau ne limite pas le point d'attaque
     default_attack_obviousness: int = 3
     hardest_obviousness: int = 4
@@ -61,8 +64,12 @@ def leg_interest(
     itinéraire est un choix (`RouteConfig`)."""
     route = reference_facts(leg, spec)
     weights = config.weights[_profile(spec)]
+
+    def choice() -> Part:
+        return (_town_choice if spec.fmt is Format.SPRINT else _choice)(leg, choice_eps, config)
+
     measure = {
-        "choix": lambda: _choice(leg, choice_eps, config),
+        "choix": choice,
         "lecture": lambda: _reading(route),
         "approche": lambda: _approach(leg, b, spec, config),
         "clarte": lambda: _clarity(b),
@@ -76,7 +83,7 @@ def leg_interest(
     reasons = tuple(found[name][1] for name in order if parts[name] >= 0.5 and found[name][1])
     return Interest(
         score=sum(weights[name] * parts[name] for name in weights), parts=parts,
-        reasons_fr=reasons or ("jambe de liaison",), choice=_choice(leg, choice_eps, config)[0],
+        reasons_fr=reasons or ("jambe de liaison",), choice=choice()[0],
     )
 
 
@@ -105,6 +112,28 @@ def _choice(leg: LegFacts, choice_eps: float, config: InterestConfig) -> Part:
         if mine > value:
             value, text = mine, f"deux itinéraires à {gap * 100:.0f} % d'écart, séparés de {apart:.0f} m"
     return value, text
+
+
+def _town_choice(leg: LegFacts, choice_eps: float, config: InterestConfig) -> Part:
+    """En ville, deux rues vraiment différentes. Sur une jambe de 150 m, la mesure de la forêt prenait 25 m d'écart, un
+    simple contournement, pour un grand choix : « où sont les choix ? » (traceur, 30 décembre 2026, Sées)."""
+    best = leg.routes[0]
+    if leg.n_choices < 2 or best.length_m <= 0:
+        return 0.0, ""
+    path, value, text = LineString(best.xy), 0.0, ""
+    for other in leg.routes[1:leg.n_choices]:
+        gaps = shapely.distance(shapely.points(other.sample_xy), path)
+        apart, off = float(gaps.max()), float((gaps > config.town_beside_m).mean())
+        gap = other.time_s / best.time_s - 1
+        mine = max(0.0, 1 - gap / choice_eps) ** 0.5 * _ramp(apart, config.town_apart_m) * _ramp(off, config.town_off_share)
+        if mine > value:
+            value, text = mine, f"deux itinéraires à {gap * 100:.0f} % d'écart, séparés de {apart:.0f} m"
+    return value, text
+
+
+def _ramp(value: float, bounds: tuple[float, float]) -> float:
+    low, high = bounds
+    return min(1.0, max(0.0, (value - low) / (high - low)))
 
 
 def _reading(route: RouteFacts) -> Part:

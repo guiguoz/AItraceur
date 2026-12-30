@@ -684,3 +684,13 @@ def test_a_great_leg_may_be_crossed():
     one, two = great.leg(2, 3), great.leg(4, 5)
     assert great.lines_cross(one, two) and great.is_strategic(one) and not great.untidy(one, two)
     assert great.untidy(replace(one, choice=0.1), two)
+
+
+def test_legs_without_choice_are_the_first_rule_to_give_way():
+    """Sinon, faute de circuit, l'application laissait tomber aussi la distance à l'arrivée."""
+    points = [(0, 0), (900, 900), (300, 0), (300, 300), (600, 300), (890, 885)]
+    book = town(points)
+    plainer = book.less_varied()
+    legs = [book.leg(a, b) for a, b in pairwise([START, 2, 3, 4, FINISH])]
+    assert book.n_flat_runs(legs) and not plainer.n_flat_runs(legs)
+    assert plainer.at_finish == book.at_finish == {5} and not book.relaxed().at_finish

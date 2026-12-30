@@ -195,10 +195,11 @@ class Rulebook:
 
     def __init__(
         self, catalog: LegCatalog, brief: CourseBrief, *, levels: Levels | None = None, score: ScoreConfig = DEFAULT_SCORE,
-        picky: bool = True,
+        picky: bool = True, varied: bool = True,
     ) -> None:
-        """`picky` : évite aussi ce que `n_unwanted` compte. Une petite carte ne le permet pas toujours."""
-        self.picky = picky
+        """`picky` : évite aussi ce que `n_unwanted` compte. Une petite carte ne le permet pas toujours.
+        `varied` : en ville, évite en plus les suites de jambes sans choix (`n_flat_runs`)."""
+        self.picky, self.varied = picky, picky and varied
         self.catalog, self.brief, self.spec, self.score = catalog, brief, catalog.spec, score
         self.levels = levels or load_levels()
         self.target: Target = target_of(brief, self.spec, self.levels)
@@ -214,6 +215,10 @@ class Rulebook:
 
     def relaxed(self) -> Rulebook:
         return Rulebook(self.catalog, self.brief, levels=self.levels, score=self.score, picky=False)
+
+    def less_varied(self) -> Rulebook:
+        """Le même livre, sans la règle sur les suites de jambes sans choix : la première à céder."""
+        return Rulebook(self.catalog, self.brief, levels=self.levels, score=self.score, picky=self.picky, varied=False)
 
     def _ranks(self, ids: Sequence[str]) -> tuple[int, ...]:
         rank = {s.id: i for i, s in enumerate(self.catalog.sites)}
@@ -313,7 +318,7 @@ class Rulebook:
 
     def is_flat(self, leg: LegEntry) -> bool:
         """En ville, à partir du jaune : une jambe sans choix d'itinéraire, liaison vers l'arrivée comprise."""
-        return self.picky and not self._forest and self.spec.color is not Color.BLEU and leg.choice < DULL_CHOICE
+        return self.varied and not self._forest and self.spec.color is not Color.BLEU and leg.choice < DULL_CHOICE
 
     def n_flat_runs(self, legs: Sequence[LegEntry]) -> int:
         """Jambes de trop dans une suite sans choix, et jambe sans choix vers le dernier poste. `legs` : tout le circuit."""

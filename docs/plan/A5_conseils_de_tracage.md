@@ -128,6 +128,7 @@ maximum plus bas que violet ; une carte de ville n'est pas mesurée.
 | Couloir plus court en ville | Traceur, 30 décembre 2026 (149 m remis en question) | oui : 100 m à courir au plus, choix du plan |
 | En ville, repasser dans les mêmes rues : « c'est possible mais ça doit rester très rare sinon c'est pénible à courir » | Traceur, 30 décembre 2026 | oui : moins de 100 m par jambe, toutes les précédentes réunies, et 8 % du circuit au plus, choix du plan |
 | En ville, ne pas enchaîner des jambes sans choix | Traceur, 30 décembre 2026 | oui : deux de suite au plus, et un choix avant le dernier poste (à partir du jaune) |
+| En ville, un petit contournement n'est pas un choix : « où sont les choix ? » | Traceur, 30 décembre 2026 | oui : rien sous 25 m d'écart ou 30 % de la jambe courue ailleurs, compte plein à 50 m et 60 %, choix du plan |
 
 ## 5. Ce que disent les coureurs et les traceurs
 

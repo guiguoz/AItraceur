@@ -68,6 +68,19 @@ AT_FINISH_M = 100.0
 """« 14 pas trop proche de l'arrivée ? » (traceur, 28 décembre 2026, Sainte-Anne : 88 m). Ni les textes de la FFCO ni ceux de
 l'IOF ne l'interdisent ; l'IOF souhaite même que la moyenne distance passe devant le public (Guidelines for Forest Course
 Planning, juin 2020, p. 8). En forêt, l'application ne le propose pas. source="plan"."""
+AT_FINISH_TOWN_M, PAST_FINISH_TOWN_M = 60.0, 15.0
+"""En ville : poste de milieu de circuit « beaucoup trop près de l'arrivée », à 16 et 20 m (traceur, 30 décembre 2026, Sées). La borne
+d'arrivée éteint le pointage sans contact : « It is important to avoid that a runner passes the finish area accidentally with an
+activated SIAC » (SPORTident AIR+, Information for organisers, p. 3). Aucun texte lu ne donne de distance ; sur neuf circuits de ville
+jugés bons, deux ont un tel poste à moins de 60 m et aucun ne passe à moins de 15 m. source="plan"."""
+MAX_FLAT_LEGS = 2
+"""En ville, à partir du jaune : jambes de suite sans choix d'itinéraire. L'orange moyen de Sées en avait cinq pour finir. Et la jambe
+qui mène au dernier poste en offre un. Les neuf circuits de ville jugés bons tiennent la première règle, huit la seconde.
+source="implementation"."""
+SHARED_GAP_M, SHARED_ENDS_M, MAX_SHARED_M = 8.0, 25.0, 100.0
+"""« On a l'impression de tourner en rond » (traceur, 30 décembre 2026) : deux jambes courues au même endroit, dans un sens ou dans
+l'autre, à plus de 25 m de leurs bouts. Part du circuit déjà courue : 14 à 20 % pour les trois circuits critiqués à Sées, 2 à 13 %
+(6 % au milieu) pour les neuf circuits de ville jugés bons. source="implementation"."""
 """En dessous, le trait ne change pas de direction au poste. « Each control in a Middle Distance course should
 have an angle forcing the athlete to change direction » (IOF, Guidelines for Forest Course Planning, juin 2020,
 p. 9) ; le guide britannique admet trois postes alignés s'il y a une raison (p. 10). Donc un défaut, pas un
@@ -105,6 +118,8 @@ RUN_IN_M = (20.0, 150.0)
 """Du dernier poste à l'arrivée : au moins tant à vol d'oiseau, au plus tant à courir. Le règlement ne fixe pas de longueur : itinéraire balisé, « les 20 derniers mètres
 en ligne droite » (règlement des compétitions 2027, p. 22). 300 m a été jugé « beaucoup trop long » par le traceur
 (24 décembre 2026) ; 150 m est source="implementation"."""
+RUN_IN_TOWN_M = (20.0, 100.0)
+"""En ville, plus court : 149 m remis en question par le traceur (30 décembre 2026, Sées). source="implementation"."""
 NEAREST_HOMES = 3                    # derniers postes admis si aucun n'est à cette distance (implementation)
 RUN_IN_LINE_SHARE = 0.8              # part de ce couloir qui suit une main courante (implementation)
 
@@ -193,6 +208,7 @@ class Rulebook:
         self.required = self._ranks(brief.required_ids)
         self._crossings: dict[tuple[tuple[int, int], tuple[int, int]], int] = {}
         self._lines: dict[tuple[int, int], LineString] = {}
+        self._shared: dict[tuple[tuple[int, int], tuple[int, int]], float] = {}
 
     def relaxed(self) -> Rulebook:
         return Rulebook(self.catalog, self.brief, levels=self.levels, score=self.score, picky=False)
@@ -269,11 +285,59 @@ class Rulebook:
 
     @cached_property
     def at_finish(self) -> frozenset[int]:
-        """En forêt, postes tout près de l'arrivée : seulement comme dernier poste, ou comme premier si l'on part de là."""
-        if not (self.picky and self._forest):
+        """Postes tout près de l'arrivée : seulement comme dernier poste, ou comme premier (`first_at_finish`)."""
+        if not self.picky:
             return frozenset()
-        close = set(np.flatnonzero(self.dist[FINISH] < AT_FINISH_M).tolist())
+        close = set(np.flatnonzero(self.dist[FINISH] < (AT_FINISH_M if self._forest else AT_FINISH_TOWN_M)).tolist())
         return frozenset(close - {START, FINISH} - set(self.required))
+
+    @cached_property
+    def first_at_finish(self) -> bool:
+        """Le premier poste peut-il être tout près de l'arrivée ? En ville, seulement si l'on part de là."""
+        return self._forest or self.dist[START, FINISH] < AT_FINISH_TOWN_M
+
+    def passes_finish(self, leg: LegEntry) -> bool:
+        """En ville, la jambe fait-elle passer le coureur devant l'arrivée avant la fin ?"""
+        return (leg.a, leg.b) in self._past_finish
+
+    @cached_property
+    def _past_finish(self) -> frozenset[tuple[int, int]]:
+        if not self.picky or self._forest or not self.catalog.legs:
+            return frozenset()
+        legs = [leg for leg in self.catalog.legs.values() if not {leg.a, leg.b} & set(self.required)]
+        gaps = shapely.distance([LineString(leg.route_xy) for leg in legs], shapely.Point(self.xy[FINISH]))
+        from_there = self.dist[START, FINISH] < PAST_FINISH_TOWN_M
+        return frozenset((leg.a, leg.b) for leg, gap in zip(legs, gaps, strict=True) if gap < PAST_FINISH_TOWN_M and not (from_there and leg.a == START))
+
+    def is_flat(self, leg: LegEntry) -> bool:
+        """En ville, à partir du jaune : une jambe sans choix d'itinéraire, liaison vers l'arrivée comprise."""
+        return self.picky and not self._forest and self.spec.color is not Color.BLEU and leg.choice < DULL_CHOICE
+
+    def n_flat_runs(self, legs: Sequence[LegEntry]) -> int:
+        """Jambes de trop dans une suite sans choix, et jambe sans choix vers le dernier poste. `legs` : tout le circuit."""
+        flat = [self.is_flat(leg) for leg in legs]
+        free = [leg.b not in self.required for leg in legs]
+        late = len(legs) > 1 and flat[-2] and free[-2]
+        return late + sum(all(flat[k - MAX_FLAT_LEGS:k + 1]) and free[k] for k in range(MAX_FLAT_LEGS, len(legs) - 1))
+
+    def shared_m(self, one: LegEntry, two: LegEntry) -> float:
+        """En ville, longueur de `two` courue au même endroit que `one`, à l'écart des postes de `two`."""
+        if not self.picky or self._forest:
+            return 0.0
+        key = ((one.a, one.b), (two.a, two.b))
+        if key not in self._shared:
+            line = self._line(two)
+            at = np.arange(SHARED_ENDS_M, line.length - SHARED_ENDS_M, 4.0)
+            gaps = shapely.distance(shapely.line_interpolate_point(line, at), self._line(one)) if len(at) else at
+            self._shared[key] = 4.0 * int((gaps < SHARED_GAP_M).sum())
+        return self._shared[key]
+
+    def goes_round(self, one: LegEntry, two: LegEntry) -> bool:
+        """Ces deux jambes se courent-elles longuement au même endroit ? Un poste imposé peut le demander."""
+        return self.shared_m(one, two) >= MAX_SHARED_M and not {one.a, one.b, two.a, two.b} & set(self.required)
+
+    def shared_total(self, legs: Sequence[LegEntry]) -> float:
+        return sum(self.shared_m(one, two) for k, two in enumerate(legs) for one in legs[:k])
 
     @cached_property
     def outside(self) -> frozenset[int]:
@@ -406,7 +470,7 @@ class Rulebook:
         every = self.catalog.to_finish
         if not self.picky:
             return frozenset(every)
-        low, high = RUN_IN_M
+        low, high = RUN_IN_M if self._forest else RUN_IN_TOWN_M
         near = {a for a, leg in every.items() if leg.straight_m >= low and leg.route_m <= high}
         along = {a for a in near if every[a].line_share >= RUN_IN_LINE_SHARE} if self._forest else set()
         beyond = sorted((leg.route_m, a) for a, leg in every.items() if leg.route_m > high)
@@ -509,7 +573,10 @@ class Rulebook:
             + sum(map(self.follows_road, legs))
             + sum(map(self.follows_street, legs))
             + len(self.easy.intersection(stops[1:-2]))
-            + len(self.at_finish.intersection(stops[2:-2]))
+            + len(self.at_finish.intersection(stops[1 + self.first_at_finish:-2]))
+            + sum(map(self.passes_finish, legs))
+            + self.n_flat_runs(legs)
+            + sum(self.goes_round(one, two) for k, two in enumerate(legs) for one in legs[:k])
             + max(0, len(self.outside.intersection(stops[1:-1])) - MAX_OUTSIDE)
             + sum(map(self.led_by_path, legs[:-2]))
             + sum(self.passes_by(legs[:k], leg) for k, leg in enumerate(legs))

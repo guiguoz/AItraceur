@@ -267,7 +267,7 @@ def test_a_sprint_run_in_is_short_too():
 
 def test_the_run_in_counts_the_way_around_the_block():
     """Bug du 24 décembre 2026 : 100 m à vol d'oiseau, mais tout un pâté de maisons à contourner."""
-    points = [(0, 0), (900, 900), (400, 0), (900, 800), (900, 760)]
+    points = [(0, 0), (900, 900), (400, 0), (900, 850), (900, 810)]
     cat = catalog(points, color=Color.ORANGE, fmt=Format.SPRINT, changes={(3, FINISH): {"route_m": 260.0}})
     assert Rulebook(cat, CourseBrief(Color.ORANGE, Format.SPRINT)).homes == {4}
 
@@ -392,7 +392,44 @@ def test_a_control_beside_the_finish_only_ends_the_course():
     assert book.n_unwanted(beside) == 1 + _without(book, "at_finish").n_unwanted(beside)
     assert Rulebook(book.catalog, replace(book.brief, required_ids=("p3",))).at_finish == {5}
     town = Rulebook(catalog(points, color=Color.ORANGE, fmt=Format.SPRINT), CourseBrief(Color.ORANGE, Format.SPRINT))
-    assert town.at_finish == frozenset()
+    assert town.at_finish == {5}                                       # en ville : 60 m
+
+
+def town(points, color=Color.ORANGE, **options):
+    return Rulebook(catalog(points, color=color, fmt=Format.SPRINT, **options), CourseBrief(color, Format.SPRINT))
+
+
+def test_a_town_course_keeps_away_from_the_finish():
+    """« Le risque c'est de pointer l'arrivée » (traceur, 30 décembre 2026, Sées : postes à 16 et 20 m)."""
+    points = [(0, 0), (900, 900), (400, 0), (890, 885), (800, 500), (840, 850)]
+    book = town(points, routes={(2, 4): [(900, 890)]})
+    assert book.passes_finish(book.leg(2, 4)) and not book.passes_finish(book.leg(4, 5))
+    assert not town(points, routes={(2, 4): [(900, 860)]}).passes_finish(book.leg(2, 4))
+    beside = [START, 3, 4, 5, FINISH]                                  # en premier poste aussi : on ne part pas de là
+    assert not book.first_at_finish and book.at_finish == {3}
+    assert book.n_unwanted(beside) == 1 + _without(book, "at_finish").n_unwanted(beside)
+    assert not Rulebook(book.catalog, replace(book.brief, required_ids=("p4",))).passes_finish(book.leg(2, 4))
+    assert not Rulebook(book.catalog, book.brief, picky=False).at_finish
+
+
+def test_a_town_course_does_not_pile_up_legs_without_choice():
+    """L'orange moyen de Sées finissait par cinq jambes sans choix (30 décembre 2026)."""
+    points = [(0, 0), (900, 900), (300, 0), (300, 300), (600, 300), (600, 600), (850, 850)]
+    choice = {"choice": 0.9}
+    book = town(points, changes={(4, 5): choice, (5, 6): choice})
+    legs = [book.leg(a, b) for a, b in pairwise([START, 2, 3, 4, 5, 6, FINISH])]
+    assert book.n_flat_runs(legs) == 1                                 # départ, 2, 3, 4 : trois jambes de suite
+    assert book.n_flat_runs([book.leg(a, b) for a, b in pairwise([START, 2, 3, 6, FINISH])]) == 2       # et la dernière
+    assert town(points, color=Color.BLEU).n_flat_runs(legs) == 0
+
+
+def test_a_town_course_does_not_run_the_same_street_twice():
+    """« On a l'impression de tourner en rond » (traceur, 30 décembre 2026)."""
+    points = [(0, 0), (900, 900), (400, 0), (400, 300), (0, 300), (500, 0)]
+    book = town(points, routes={(4, 5): [(0, 4), (400, 4)]})
+    assert book.shared_m(book.leg(START, 2), book.leg(4, 5)) == pytest.approx(400, abs=12)
+    assert book.goes_round(book.leg(START, 2), book.leg(4, 5)) and not book.goes_round(book.leg(START, 2), book.leg(2, 3))
+    assert book.shared_total([book.leg(START, 2), book.leg(2, 3)]) == 0
 
 
 def _without(book, name):

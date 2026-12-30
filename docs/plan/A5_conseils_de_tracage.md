@@ -124,6 +124,9 @@ maximum plus bas que violet ; une carte de ville n'est pas mesurée.
 | Il suit une main courante | Deux traceurs, 23 décembre 2026 | oui, en forêt |
 | Légère montée, jamais de descente | RTS 12/2025 | non (V40) |
 | Pas de poste de milieu de circuit collé à l'arrivée, en forêt | Traceur, 28 décembre 2026 (une question) ; aucun texte ne l'interdit | oui : 100 m, choix du plan |
+| En ville aussi : ni poste de milieu de circuit, ni passage près de l'arrivée | Traceur, 30 décembre 2026 (« le risque c'est de pointer l'arrivée ») ; SPORTident AIR+, Information for organisers, p. 3 : « It is important to avoid that a runner passes the finish area accidentally with an activated SIAC » ; aucun texte lu ne donne de distance | oui : 60 m pour un poste, 15 m pour un itinéraire, choix du plan |
+| Couloir plus court en ville | Traceur, 30 décembre 2026 (149 m remis en question) | oui : 100 m à courir au plus, choix du plan |
+| En ville, ne pas tourner en rond, ni enchaîner des jambes sans choix | Traceur, 30 décembre 2026 | oui : 100 m au plus au même endroit pour deux jambes ; deux jambes sans choix de suite au plus, et un choix avant le dernier poste (à partir du jaune) |
 
 ## 5. Ce que disent les coureurs et les traceurs
 

@@ -13,12 +13,14 @@ from aitraceur.courses.constraints import (
     AFTER_LONG_SHARE,
     FINE_WANTED,
     LONG_BEFORE_SHORT_M,
+    MAX_FLAT_LEGS,
     MAX_OUTSIDE,
     MAX_SHORT_LEGS,
     Rulebook,
 )
 from aitraceur.courses.model import Course, CourseBrief
 from aitraceur.legs.catalog import FINISH, START, LegCatalog, LegEntry
+from aitraceur.levels.formats import Format
 
 
 @dataclass(frozen=True)
@@ -42,6 +44,7 @@ class AssembleConfig:
     basin_gain: float = 0.12         # pour un choix d'une rive à l'autre : « il aurait fallu » l'exploiter (traceur, 28/12/2026)
     fine_gain: float = 0.03          # et par poste dans la zone la plus riche en petit relief, trois au plus
     asset_pull: float = 0.3          # intérêt ajouté à une jambe qui en apporte un, pour qu'elle soit essayée
+    shared_cost: float = 0.3         # par part du circuit déjà courue (`Rulebook.shared_m`), en ville
     max_candidates: int = 400
 
 
@@ -75,6 +78,7 @@ class _State:
     questions: frozenset[str]        # ce que le circuit a déjà donné à trancher (`Rulebook.questions`)
     n_setups: int                    # jambes faibles pardonnées parce qu'elles préparent un grand choix
     cells: frozenset[int]
+    shared_m: float                  # longueur déjà courue une première fois (`Rulebook.shared_m`)
 
 
 class _Exits:
@@ -105,7 +109,7 @@ class Assembler:
         self.cost = book.target.cost
         leaving = defaultdict(list)
         for (a, _), leg in self.catalog.legs.items():
-            if not book.follows_road(leg) and not book.follows_street(leg) and leg.b not in book.easy - book.homes:
+            if not book.follows_road(leg) and not book.follows_street(leg) and not book.passes_finish(leg) and leg.b not in book.easy - book.homes:
                 leaving[a].append(leg)
         self.exits = {a: _Exits(legs, self.cost, book, config.sectors) for a, legs in leaving.items()}
         # Aucune jambe ne coûte moins, par mètre à vol d'oiseau : de quoi borner ce qui reste à courir.
@@ -150,7 +154,7 @@ class Assembler:
         n = len(self.catalog.sites)
         blocked = self.book.too_close[START].copy()
         blocked[[START, FINISH, *self.avoided]] = True
-        beam = [_State((START,), (), 0.0, blocked, np.zeros(n, int), 0, 0, 0, 0, 0, 0, False, False, 0, frozenset(), 0, frozenset())]
+        beam = [_State((START,), (), 0.0, blocked, np.zeros(n, int), 0, 0, 0, 0, 0, 0, False, False, 0, frozenset(), 0, frozenset(), 0.0)]
         found: dict[frozenset[int], tuple[float, tuple[int, ...]]] = {}
         limit = self.book.brief.n_controls[1] if self.book.brief.n_controls else n
         while beam and len(beam[0].stops) <= limit:
@@ -177,6 +181,7 @@ class Assembler:
         note -= self.config.open_cost * self._late(state) + self.config.drawing_cost * state.n_flaws
         note += self.config.asset_gain * (min(state.n_long, self.n_long_wanted) + state.late + state.has_group + len(state.questions - {"bassin"}))
         note += self.config.basin_gain * ("bassin" in state.questions)
+        note -= self.config.shared_cost * state.shared_m / sum(leg.route_m for leg in state.legs)
         note += self._lured(state) + self.config.fine_gain * min(state.n_fine, FINE_WANTED)
         if used:
             note -= self.config.reuse_cost * sum(used[i] > 0 for i in state.stops[1:]) / (len(state.stops) - 1)
@@ -265,7 +270,11 @@ class Assembler:
             return None
         if state.stops[-1] in book.easy:                       # bon pour finir, pas au milieu du circuit
             return None
-        if len(state.stops) > 2 and state.stops[-1] in book.at_finish:     # de même
+        if len(state.stops) > 1 + book.first_at_finish and state.stops[-1] in book.at_finish:     # de même
+            return None
+        if b not in book.required and book.is_flat(leg) and len(state.legs) >= MAX_FLAT_LEGS and all(map(book.is_flat, state.legs[-MAX_FLAT_LEGS:])):
+            return None
+        if any(book.goes_round(old, leg) for old in state.legs):
             return None
         if state.legs and book.led_by_path(state.legs[-1]):    # de même
             return None
@@ -307,7 +316,7 @@ class Assembler:
             state.n_required + (b == due), changes, crossed, flaws, state.n_short + book.is_short(leg),
             state.n_long + book.long_weight(leg), state.late or book.is_late_choice(leg, state.cost + cost), state.has_group or grouped, state.n_fine + (b in book.catalog.fine),
             state.questions | book.questions(leg), state.n_setups + setup,
-            state.cells | {int(book.cell[b])},
+            state.cells | {int(book.cell[b])}, state.shared_m + sum(book.shared_m(old, leg) for old in state.legs),
         )
 
     def _finish(self, state: _State) -> tuple[int, ...] | None:
@@ -317,6 +326,8 @@ class Assembler:
         if last is None or state.stops[-1] not in book.homes or state.n_required < len(book.required):
             return None
         if book.folds_back(*state.stops[-2:], FINISH) or book.comes_back(state.legs[-1], last) or book.passes_by(state.legs, last) or book.follows_road(last):
+            return None
+        if book.is_flat(state.legs[-1]) and state.stops[-1] not in book.required or any(book.goes_round(old, last) for old in state.legs):
             return None
         total = state.cost + self.cost(last)
         if not book.target.low <= total <= book.target.high:
@@ -367,6 +378,9 @@ def propose(
     second = _propose(book.relaxed(), config, improve)
     if not second.courses:
         return found
+    if book.spec.fmt is Format.SPRINT:
+        return replace(second, reason_fr="Sur cette carte, à cette distance, impossible d'éviter à la fois les rues courues deux fois, "
+                       "les suites de jambes sans choix et les postes ou les passages trop près de l'arrivée : à vérifier avant usage.")
     return replace(second, reason_fr="Sur cette carte, à cette distance, impossible d'éviter à la fois les jambes très "
                    "courtes, les retours par le même chemin et une arrivée loin d'une main courante.")
 

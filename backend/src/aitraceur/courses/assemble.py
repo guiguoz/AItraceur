@@ -274,7 +274,7 @@ class Assembler:
             return None
         if b not in book.required and book.is_flat(leg) and len(state.legs) >= MAX_FLAT_LEGS and all(map(book.is_flat, state.legs[-MAX_FLAT_LEGS:])):
             return None
-        if any(book.goes_round(old, leg) for old in state.legs):
+        if book.goes_round(state.legs, leg):
             return None
         if state.legs and book.led_by_path(state.legs[-1]):    # de même
             return None
@@ -327,7 +327,9 @@ class Assembler:
             return None
         if book.folds_back(*state.stops[-2:], FINISH) or book.comes_back(state.legs[-1], last) or book.passes_by(state.legs, last) or book.follows_road(last):
             return None
-        if book.is_flat(state.legs[-1]) and state.stops[-1] not in book.required or any(book.goes_round(old, last) for old in state.legs):
+        if book.is_flat(state.legs[-1]) and state.stops[-1] not in book.required or book.goes_round(state.legs, last):
+            return None
+        if book.reruns_too_much((*state.legs, last)):
             return None
         total = state.cost + self.cost(last)
         if not book.target.low <= total <= book.target.high:

@@ -243,8 +243,8 @@ GA génère circuit
   page de critique ont besoin des dalles (`dtm_dir`, `--dtm`) ; sans elles, tout est à plat.
 - En ville : trous de haie illisibles fermés, papier blanc du bord retiré, deux postes au plus loin des maisons ; sans départ connu,
   deux grandes zones sans lien sont admises (`Reachability.usable`).
-- En ville, le générateur se tient loin de l'arrivée (60 m pour un poste, 15 m pour un itinéraire), ne court pas deux fois la même rue
-  (`shared_m`) et n'enchaîne pas plus de deux jambes sans choix (`n_flat_runs`).
+- En ville, le générateur se tient loin de l'arrivée (60 m pour un poste, 15 m pour un itinéraire), repasse très peu dans les mêmes rues
+  (`goes_round`, `reruns_too_much`) et n'enchaîne pas plus de deux jambes sans choix (`n_flat_runs`).
 - En ville seulement, une jambe choisie montre ses itinéraires avec leur distance (`townWays`) ; pas de temps, rien en forêt.
 - Postes lus sur le relief (`relief/landforms.py`, `sites/extract.py`) : rentrants dont la pointe porte un tiret de pente (violet et noir
   seulement, `site_reentrants`), petites courbes fermées, pied des falaises et talus courts. Le paquet de carte doit porter l'angle des points

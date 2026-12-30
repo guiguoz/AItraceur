@@ -77,8 +77,10 @@ MAX_FLAT_LEGS = 2
 """En ville, à partir du jaune : jambes de suite sans choix d'itinéraire. L'orange moyen de Sées en avait cinq pour finir. Et la jambe
 qui mène au dernier poste en offre un. Les neuf circuits de ville jugés bons tiennent la première règle, huit la seconde.
 source="implementation"."""
-SHARED_GAP_M, SHARED_ENDS_M, MAX_SHARED_M = 8.0, 25.0, 100.0
-"""« On a l'impression de tourner en rond » (traceur, 30 décembre 2026) : deux jambes courues au même endroit, dans un sens ou dans
+SHARED_GAP_M, SHARED_ENDS_M, MAX_SHARED_M, MAX_SHARED_SHARE = 8.0, 25.0, 100.0, 0.08
+"""Repasser dans les mêmes rues : « c'est possible mais ça doit rester très rare sinon c'est pénible à courir » (traceur, 30 décembre
+2026). Moins de 100 m par jambe, toutes les jambes d'avant réunies, et 8 % du circuit au plus.
+« On a l'impression de tourner en rond » (traceur, 30 décembre 2026) : deux jambes courues au même endroit, dans un sens ou dans
 l'autre, à plus de 25 m de leurs bouts. Part du circuit déjà courue : 14 à 20 % pour les trois circuits critiqués à Sées, 2 à 13 %
 (6 % au milieu) pour les neuf circuits de ville jugés bons. source="implementation"."""
 """En dessous, le trait ne change pas de direction au poste. « Each control in a Middle Distance course should
@@ -332,9 +334,16 @@ class Rulebook:
             self._shared[key] = 4.0 * int((gaps < SHARED_GAP_M).sum())
         return self._shared[key]
 
-    def goes_round(self, one: LegEntry, two: LegEntry) -> bool:
-        """Ces deux jambes se courent-elles longuement au même endroit ? Un poste imposé peut le demander."""
-        return self.shared_m(one, two) >= MAX_SHARED_M and not {one.a, one.b, two.a, two.b} & set(self.required)
+    def goes_round(self, done: Sequence[LegEntry], leg: LegEntry) -> bool:
+        """Cette jambe repasse-t-elle longuement là où les précédentes sont passées ? Un poste imposé peut le demander."""
+        must = set(self.required)
+        if {leg.a, leg.b} & must:
+            return False
+        return sum(self.shared_m(old, leg) for old in done if not {old.a, old.b} & must) >= MAX_SHARED_M
+
+    def reruns_too_much(self, legs: Sequence[LegEntry]) -> bool:
+        """Le circuit entier repasse-t-il trop au même endroit ? Des postes imposés peuvent le demander."""
+        return not self.required and self.shared_total(legs) > MAX_SHARED_SHARE * sum(leg.route_m for leg in legs)
 
     def shared_total(self, legs: Sequence[LegEntry]) -> float:
         return sum(self.shared_m(one, two) for k, two in enumerate(legs) for one in legs[:k])
@@ -576,7 +585,8 @@ class Rulebook:
             + len(self.at_finish.intersection(stops[1 + self.first_at_finish:-2]))
             + sum(map(self.passes_finish, legs))
             + self.n_flat_runs(legs)
-            + sum(self.goes_round(one, two) for k, two in enumerate(legs) for one in legs[:k])
+            + sum(self.goes_round(legs[:k], leg) for k, leg in enumerate(legs))
+            + self.reruns_too_much(legs)
             + max(0, len(self.outside.intersection(stops[1:-1])) - MAX_OUTSIDE)
             + sum(map(self.led_by_path, legs[:-2]))
             + sum(self.passes_by(legs[:k], leg) for k, leg in enumerate(legs))

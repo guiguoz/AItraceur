@@ -428,8 +428,21 @@ def test_a_town_course_does_not_run_the_same_street_twice():
     points = [(0, 0), (900, 900), (400, 0), (400, 300), (0, 300), (500, 0)]
     book = town(points, routes={(4, 5): [(0, 4), (400, 4)]})
     assert book.shared_m(book.leg(START, 2), book.leg(4, 5)) == pytest.approx(400, abs=12)
-    assert book.goes_round(book.leg(START, 2), book.leg(4, 5)) and not book.goes_round(book.leg(START, 2), book.leg(2, 3))
+    assert book.goes_round([book.leg(START, 2)], book.leg(4, 5)) and not book.goes_round([book.leg(START, 2)], book.leg(2, 3))
     assert book.shared_total([book.leg(START, 2), book.leg(2, 3)]) == 0
+
+
+def test_running_a_street_again_stays_very_rare():
+    """« Ça doit rester très rare sinon c'est pénible à courir » (traceur, 30 décembre 2026, jaune de Sées : 148 m en deux tronçons)."""
+    points = [(0, 0), (900, 900), (100, 0), (100, 300), (200, 300), (200, 0), (300, 0), (300, 300), (0, 300)]
+    book = town(points, routes={(7, 8): [(300, 4), (0, 4)]})
+    first, second, back = book.leg(START, 2), book.leg(5, 6), book.leg(7, 8)
+    one, two = book.shared_m(first, back), book.shared_m(second, back)
+    assert one >= 90 and two >= 90 and book.goes_round([first, second], back)
+    legs = [first, book.leg(2, 3), book.leg(3, 4), book.leg(4, 5), second, book.leg(6, 7), back]
+    assert book.reruns_too_much(legs) and not book.reruns_too_much(legs[:-1])
+    kept = Rulebook(book.catalog, replace(book.brief, required_ids=("p8",)))
+    assert not kept.goes_round([first, second], back) and not kept.reruns_too_much(legs)
 
 
 def _without(book, name):

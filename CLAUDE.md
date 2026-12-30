@@ -248,7 +248,7 @@ GA génère circuit
   seulement, `site_reentrants`), petites courbes fermées, pied des falaises et talus courts. Le paquet de carte doit porter l'angle des points
   (`a`) et le côté des barbes (`tag_side`) : une carte ouverte avant le 28 décembre 2026 est à rouvrir.
 - « Vérifier mon circuit » : `courses/check.py` juge ; `courses/remarks.py` ajoute ce qui est à regarder sur place (raccourci interdit tentant,
-  routes, passage dans les deux sens, symbole non lu), sans changer le verdict. Chaque règle citée renvoie à sa page (`source_url`).
+  routes, passage dans les deux sens, coureurs qui peuvent se heurter en ville, symbole non lu), sans changer le verdict. Chaque règle citée renvoie à sa page (`source_url`).
 - « Exporter vers OCAD » : `io/iofxml.py`, `POST /api/v2/courses/export`, `ExportPanel.jsx`. Même forme que les exports d'OCAD 2020
   (millimètres comptés vers le haut) ; ni définitions, ni dénivelé. « Avec les définitions des postes » : `io/ocad_project.py` remplit une
   copie d'un projet `.ocd` vide (`POST /api/v2/courses/export-project`) ; `sites/definitions.py` choisit les symboles, `definitions.json` les

@@ -7,11 +7,12 @@ les seuils, eux, sont des choix du plan.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
 import numpy as np
 import shapely
+from scipy import ndimage
 from shapely.geometry import LineString, Point
 
 from aitraceur.legs.catalog import LegEntry
@@ -33,6 +34,7 @@ from aitraceur.terrain.layers import (
 from aitraceur.terrain.rasterize import fill_polygons
 
 SHORTCUT, CROSSING, BOTH_WAYS, UNREAD = "raccourci_interdit", "traversee", "deux_sens", "symbole_non_lu"
+MEETING = "rencontre"
 
 SHORTCUT_GAIN = 0.20         # part de temps gagnée en coupant (plan, phase 7, R07)
 SHORTCUT_M = 5.0             # longueur coupée dans la zone : frôler son coin n'est pas la traverser (implementation)
@@ -41,6 +43,15 @@ UNREAD_M = 20.0              # d'un poste à un symbole non lu (plan, phase 7, R
 SAME_WAY_M = 10.0            # deux itinéraires à moins de cela sont au même endroit (implementation)
 BOTH_WAYS_M = 100.0         # en dessous, un bout de rue commun ne compte pas (implementation)
 BOTH_WAYS_SHARE = 0.5        # part de la jambe la plus courte reprise en sens inverse (implementation)
+# Rencontre de coureurs en ville. Le guide FFCO des formats sprint nomme les facteurs (vitesse, largeur de la voie, angle
+# mort) sans donner de chiffre : toutes ces valeurs sont des choix du plan.
+MEET_M = 4.0                 # deux itinéraires à moins de cela peuvent se toucher
+NARROW_M = 8.0               # largeur en dessous de laquelle on ne s'écarte pas à temps, de face
+BLIND_NARROW_M = 10.0        # idem quand on ne se voit pas venir
+FACING_M = 30.0              # longueur courue de face, dans un passage étroit, à partir de laquelle on le dit
+WARNING_M = 12.0             # distance avant la rencontre à laquelle les coureurs devraient se voir, 3 s environ
+SAME_DIRECTION_DEG = 60.0    # en dessous, l'un suit ou double l'autre
+FACING_DEG = 135.0           # au-dessus, ils sont de face
 _STEP_M = 5.0
 _LABELS = {"voie_ferree": "une voie ferrée", "circulation": "une route à grande circulation", "saisonnier": "une culture"}
 
@@ -92,10 +103,12 @@ def course_remarks(
     """`sites` : départ, postes, arrivée, dans l'ordre du circuit ; `legs` : les jambes entre eux, `None` si
     infaisables. `radius_of` : rayon de recherche d'une jambe selon sa longueur."""
     source = {name: levels.citations[key].ref_fr for name, key in levels.remark_sources.items()}
+    both_ways = _both_ways(legs, source[BOTH_WAYS])
     return (
         *_shortcuts(sites, legs, ctx, around, source[SHORTCUT], radius_of),
         *_crossings(legs, lines, around, source[CROSSING]),
-        *_both_ways(legs, source[BOTH_WAYS]),
+        *both_ways,
+        *_meetings(legs, ctx, source[MEETING], already={r.stops for r in both_ways}),
         *_unread(sites, around),
     )
 
@@ -176,6 +189,68 @@ def _both_ways(legs, source: str) -> list[Remark]:
                     f"{source} ; seuil : choix du plan", (i, i + 1, j, j + 1),
                 ))
     return found
+
+
+def _meetings(legs, ctx: LegContext, source: str, already: Collection[tuple[int, ...]] = ()) -> list[Remark]:
+    """En ville : jambes d'un même circuit dont les coureurs peuvent se heurter, de face dans un passage étroit ou à un
+    angle de bâtiment. Seul l'itinéraire le plus rapide compte. Deux jambes qui se suivent relèvent d'une autre règle."""
+    if not ctx.sprint:
+        return []
+    tracks = [None if leg is None or len(leg.route_xy) < 2 else (LineString(leg.route_xy), *_track(leg.route_xy)[:2]) for leg in legs]
+    n, found = len(legs), []
+    for i, one in enumerate(tracks):
+        for j in range(i + 2, n):
+            two, stops = tracks[j], (i, i + 1, j, j + 1)
+            if one is None or two is None or stops in already or one[0].distance(two[0]) > MEET_M:
+                continue
+            said = _meeting(one, two, ctx)
+            if said:
+                found.append(Remark(
+                    MEETING, f"{_leg_name(i, n)}, puis {_leg_name(j, n)} : des coureurs peuvent se heurter, {said}.",
+                    f"{source} ; seuils : choix du plan", stops,
+                ))
+    return found
+
+
+def _meeting(one, two, ctx: LegContext) -> str | None:
+    """Comment ces deux jambes se rencontrent, si c'est dangereux."""
+    (line, here, way), (other, there, back) = one, two
+    gap = np.hypot(*(here[:, None] - there[None]).transpose(2, 0, 1))
+    k = gap.argmin(axis=1)
+    cos = (way * back[k]).sum(axis=1) / (np.hypot(*way.T) * np.hypot(*back[k].T))
+    close = gap.min(axis=1) <= MEET_M
+    widths = {}
+    for t in np.flatnonzero(close & (cos < math.cos(math.radians(SAME_DIRECTION_DEG)))):
+        widths[t] = _width_m(here[t], ctx)
+        if widths[t] <= BLIND_NARROW_M and _hidden(line, other, Point(here[t]), ctx):
+            return f"à un angle qui les cache l'un à l'autre, dans un passage d'environ {widths[t]:.0f} m"
+    facing = [w for t, w in widths.items() if w <= NARROW_M and cos[t] <= math.cos(math.radians(FACING_DEG))]
+    length = len(facing) * float(np.hypot(*way.T).mean())
+    return f"de face sur {10 * round(length / 10)} m, dans un passage de {min(facing):.0f} à {max(facing):.0f} m" if length >= FACING_M else None
+
+
+def _hidden(line: LineString, other: LineString, at: Point, ctx: LegContext) -> bool:
+    """Un bâtiment les sépare-t-il encore, `WARNING_M` avant de se rejoindre ? Un mur bas ne cache rien : la carte ne dit
+    pas sa hauteur, donc les murs ne comptent pas."""
+    before = [route.project(at) - WARNING_M for route in (line, other)]
+    if min(before) < 0:                                # tout près d'un poste : on y ralentit
+        return False
+    sight = LineString([route.interpolate(m) for route, m in zip((line, other), before, strict=True)])
+    return sight.intersection(ctx.buildings).length > 1.0
+
+
+def _width_m(xy: XY, ctx: LegContext) -> float:
+    """Largeur du passage autour d'un point : le plus grand cercle libre dont le centre est à moins de 2 m, borné à 20 m."""
+    grid = ctx.grid
+    cell = grid.cell_of(*xy)
+    if cell is None:
+        return 0.0
+    half, near = math.ceil(12.0 / grid.res_m), math.ceil(2.0 / grid.res_m)
+    row, col = cell
+    top, left = max(0, row - half), max(0, col - half)
+    room = ndimage.distance_transform_edt(np.isfinite(ctx.cost[PHYSICAL][top:row + half + 1, left:col + half + 1])) * grid.res_m
+    row, col = row - top, col - left
+    return min(20.0, 2 * float(room[max(0, row - near):row + near + 1, max(0, col - near):col + near + 1].max()))
 
 
 def _unread(sites, around: Surroundings) -> list[Remark]:

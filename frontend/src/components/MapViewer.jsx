@@ -4,6 +4,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import CourseOverlay from './v2/CourseOverlay';
 import LegOverlay from './v2/LegOverlay';
+import MapIssueOverlay from './v2/MapIssueOverlay';
 import TerrainOverlay from './v2/TerrainOverlay';
 
 // IOF/ISOM course overlay color (magenta-purple)
@@ -188,6 +189,8 @@ export function MapViewer({
   inspectedLeg = null,  // jambe inspectée : itinéraires
   onInspectClick,
   shownCourse = null,
+  mapIssue = null,  // prise de carte du circuit ouvert : { lat, lng, close }
+  mapIssueWay = null,  // son cheminement et la rue fermée
 }) {
   // Polygon drawing — local intermediate state
   const [drawingVertices, setDrawingVertices] = useState([]);
@@ -290,6 +293,7 @@ export function MapViewer({
         <HighlightLayer geojson={highlightGeoJson} />
         <TerrainOverlay layers={terrainDisplay.layers} sites={terrainDisplay.sites} />
         <LegOverlay points={inspectPoints} leg={inspectedLeg} />
+        <MapIssueOverlay issue={mapIssue} way={mapIssueWay} />
         <CourseOverlay shown={shownCourse} />
 
         {/* OCAD map as georeferenced PNG — fond principal en mode OCAD */}

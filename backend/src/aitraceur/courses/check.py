@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from itertools import pairwise
 
 from aitraceur.courses.constraints import CourseViolation, Rulebook
+from aitraceur.courses.map_issue import MapIssue
 from aitraceur.courses.model import Course, CourseBrief, target_of
 from aitraceur.courses.remarks import Remark, Surroundings, course_remarks
 from aitraceur.legs.catalog import (
@@ -65,9 +66,11 @@ def site_at(xy: XY, sites: Sequence[Site], fmt: Format) -> Site | None:
 def check_course(
     ctx: LegContext, lines: LineIndex, spec: LevelSpec, brief: CourseBrief, levels: Levels,
     *, start_xy: XY, finish_xy: XY, controls: Sequence[Site | XY], around: Surroundings | None = None,
+    issue: MapIssue | None = None,
 ) -> CourseCheck:
     """`controls` : emplacements reconnus, ou simples points s'il n'y a pas d'élément à cet endroit.
-    Les points doivent être sur un terrain franchissable. Sans `around`, pas de remarques."""
+    Les points doivent être sur un terrain franchissable. Sans `around`, pas de remarques.
+    `issue` : prise de carte ; si sa rue est fermée, `ctx` vient de `with_issue`."""
     placed = [c if isinstance(c, Site) else place(f"point-{k}", "aucun élément", c) for k, c in enumerate(controls, 1)]
     unknown = {k for k, c in enumerate(controls, 1) if not isinstance(c, Site)}
     sites = (place("depart", "départ", start_xy), place("arrivee", "arrivée", finish_xy), *placed)
@@ -115,8 +118,8 @@ def check_course(
     complete = all(c.leg is not None for c in checks)
     violations = [v for v in book.violations(stops) if v.rule != "jambe"]     # déjà dit jambe par jambe
     remarks = () if around is None else course_remarks(
-        [sites[i] for i in stops], [c.leg for c in checks], ctx, lines, around, levels,
-        radius_of=lambda m: radius_m if m <= bounds[1] else None,
+        [sites[i] for i in stops], [c.leg for c in checks], ctx, lines, around.closing(issue), levels,
+        radius_of=lambda m: radius_m if m <= bounds[1] else None, issue=issue,
     )
     return CourseCheck(
         sites, tuple(checks), tuple(violations), book.course(stops) if complete and len(stops) > 2 else None, remarks,

@@ -55,7 +55,7 @@ export default function CoursePanel({ mapId, revision, circuit, paces, mapLevel 
     setProgress(null); setError(null); setFound(null); setWalk(null); setChecked(null); setLegIndex(null)
   }
   // Autre carte, autre circuit ou autre niveau : les résultats ne valent plus rien.
-  useEffect(forget, [mapId, revision, circuit.id, circuit.format, circuit.color, mode])
+  useEffect(forget, [mapId, revision, circuit.id, circuit.format, circuit.color, circuit.mapIssue, mode])
   useEffect(() => () => { run.current += 1 }, [])
   // Un poste ajouté ou retiré : le verdict parlait d'un autre circuit.
   useEffect(() => { if (mode === 'check') forget() }, [circuit.controls])

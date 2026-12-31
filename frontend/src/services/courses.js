@@ -32,7 +32,36 @@ export function courseRequest(circuit, { paces, timed, nControls, locked = [], s
     n_controls: nControls,
     required: locked,
     seed,
+    ...issuePart(circuit),
   }
+}
+
+/** Prise de carte à part du départ, telle que le serveur l'attend ; rien si le traceur n'en a pas posé. */
+const issuePart = ({ mapIssue }) => (mapIssue ? { map_issue: point(mapIssue), close_way: mapIssue.close } : {})
+
+/** Demande du cheminement ; null tant qu'il manque la prise de carte ou le départ. */
+export function issueRequest(circuit) {
+  const start = ofType(circuit.controls, 'start')
+  return circuit.mapIssue && start ? { start: point(start), ...issuePart(circuit) } : null
+}
+
+/** Prise de carte posée d'un clic. En ville, la rue est fermée d'office : elle est souvent trop étroite pour deux flux. */
+export const newIssue = ({ lat, lng }, { format, mapIssue }) => ({ lat, lng, close: mapIssue?.close ?? format === 'sprint' })
+
+export function issueTexts({ way_m, closed }) {
+  if (!way_m) return ['La carte se prend au départ : rien à baliser.']
+  return [
+    `Cheminement jusqu’au départ : ${way_m} m, à baliser sur le terrain. Il ne compte pas dans la longueur du circuit.`,
+    closed.length ? 'La partie en violet est fermée pendant la course.' : null,
+  ].filter(Boolean)
+}
+
+/** Angle, en degrés, du trait de la prise de carte : en travers du début du cheminement (nord en haut). */
+export function barAngle(way) {
+  if (!way || way.length < 2) return 0
+  const [[lng, lat], next] = [way[0], way[Math.min(way.length - 1, 5)]]
+  const east = (next[0] - lng) * Math.cos((lat * Math.PI) / 180)
+  return Math.round((Math.atan2(east, next[1] - lat) * 180) / Math.PI)
 }
 
 /** Postes dessinés par le traceur, dans l'ordre du circuit ; ceux d'une proposition gardent leur emplacement. */

@@ -18,8 +18,9 @@ import { buildGenerationParams, loadMapInputs, mapFields } from './services/gene
 import { buildMapPackage } from './services/mapPackage'
 import { documentUrl, uploadMapPackage, getLevels, getMapReading, getV1Inputs } from './services/apiV2'
 import MapReadingPanel from './components/v2/MapReadingPanel'
-import { engineFor } from './services/courses.js'
+import { engineFor, newIssue } from './services/courses.js'
 import CoursePanel from './components/v2/CoursePanel'
+import MapIssuePanel from './components/v2/MapIssuePanel'
 import ExportPanel from './components/v2/ExportPanel'
 import LegInspector from './components/v2/LegInspector'
 import ReliefPanel from './components/v2/ReliefPanel'
@@ -172,6 +173,7 @@ const tools = [
   { id: 'start', icon: '🔺', label: 'Départ' },
   { id: 'control', icon: '⭕', label: 'Poste' },
   { id: 'finish', icon: '🎯', label: 'Arrivée' },
+  { id: 'issue', icon: '🗺️', label: 'Prise de carte' },
   { id: 'forbidden', icon: '🛑', label: 'Zone Interdite' },
 ]
 
@@ -247,6 +249,7 @@ function App() {
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState(null)
   const [activeTool, setActiveTool] = useState('view')
+  const [mapIssueWay, setMapIssueWay] = useState(null)
   const [imageData, setImageData] = useState(null)
   const [mapMode, setMapMode] = useState('osm') // 'osm' | 'ocad'
   const [ocadAnalysis, setOcadAnalysis] = useState(null)
@@ -509,6 +512,7 @@ function App() {
       const masterFinish = master.controls.find(c => c.type === 'finish')
       if (masterStart) circuit.controls.push({ ...masterStart })
       if (masterFinish) circuit.controls.push({ ...masterFinish })
+      if (master.mapIssue) circuit.mapIssue = { ...master.mapIssue }
     }
 
     setCircuits(prev => [...prev, circuit])
@@ -585,6 +589,10 @@ function App() {
   const handleMapClick = (latlng) => {
     if (activeTool === 'view' || activeTool === 'forbidden' || !activeCircuit) return
     if (activeCircuit.status === 'ai_suggesting') return
+    if (activeTool === 'issue') {
+      updateActiveCircuit(c => ({ mapIssue: newIssue(latlng, c) }))
+      return
+    }
 
     updateActiveCircuit(c => {
       const controls = [
@@ -602,6 +610,8 @@ function App() {
     setShownCourse(null)      // la carte montre de nouveau le circuit que l'on modifie
     if (activeTool === 'start') setActiveTool('control')
   }
+
+  const handleMapIssueChange = (mapIssue) => updateActiveCircuit({ mapIssue })
 
   // ── Inspecteur de jambe ──────────────────────────────────────────────────────
 
@@ -1418,7 +1428,7 @@ function App() {
                     <div className="bg-gray-700/50 p-4 rounded-xl border border-gray-700">
                       <h2 className="text-sm font-semibold text-gray-200 mb-3">Outils de tracé</h2>
                       <div className="grid grid-cols-2 gap-2">
-                        {tools.map(tool => (
+                        {tools.filter(tool => tool.id !== 'issue' || newEngineReady).map(tool => (
                           <button
                             key={tool.id}
                             onClick={() => setActiveTool(tool.id)}
@@ -1439,6 +1449,16 @@ function App() {
                         <p className="text-xs text-gray-500 text-center mt-2">
                           Cliquez pour ajouter des sommets · Bouton "✓" sur la carte pour fermer
                         </p>
+                      )}
+                      {newEngineReady && (
+                        <MapIssuePanel
+                          mapId={mapIdV2}
+                          revision={`${terrainRevision}-${reliefRevision}`}
+                          circuit={activeCircuit}
+                          used={engine === 'v2'}
+                          onChange={handleMapIssueChange}
+                          onWay={setMapIssueWay}
+                        />
                       )}
                     </div>
                   )}
@@ -1679,6 +1699,8 @@ function App() {
           inspectedLeg={activeTool === 'inspect' ? inspectedLeg : null}
           onInspectClick={handleInspectClick}
           shownCourse={shownCourse}
+          mapIssue={activeCircuit?.mapIssue ?? null}
+          mapIssueWay={mapIssueWay}
         />
       </main>
 

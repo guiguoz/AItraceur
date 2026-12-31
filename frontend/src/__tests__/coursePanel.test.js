@@ -2,9 +2,11 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { createElement } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { Proposals, Verdict } from '../components/v2/CoursePanel.jsx'
+import { IssueSummary } from '../components/v2/MapIssuePanel.jsx'
 import LegCard from '../components/v2/LegCard.jsx'
 import {
-  catalogTexts, courseRequest, drawnControls, editorControls, engineFor, interestText, legTexts, missingText, parseCount, totalsTexts,
+  barAngle, catalogTexts, courseRequest, drawnControls, editorControls, engineFor, interestText, issueRequest, issueTexts, legTexts, missingText, newIssue,
+  parseCount, totalsTexts,
 } from '../services/courses.js'
 import { noteChoice, proposeCourses } from '../services/apiV2.js'
 
@@ -196,5 +198,38 @@ describe('calcul en tâche de fond', () => {
     expect(warn).toHaveBeenCalledOnce()
     warn.mockRestore()
     vi.unstubAllGlobals()
+  })
+})
+
+describe('prise de carte', () => {
+  const issue = { lat: 48.1, lng: 1.2, close: true }
+
+  it('part avec la demande, seulement si elle est posée', () => {
+    const asked = (c) => courseRequest(c, { paces, timed: false, nControls: null })
+    expect(asked(circuit)).not.toHaveProperty('map_issue')
+    expect(asked({ ...circuit, mapIssue: issue })).toMatchObject({ map_issue: { lnglat: [1.2, 48.1] }, close_way: true })
+  })
+
+  it('attend le départ pour demander le cheminement', () => {
+    expect(issueRequest(circuit)).toBeNull()
+    expect(issueRequest({ controls: [], mapIssue: issue })).toBeNull()
+    expect(issueRequest({ ...circuit, mapIssue: issue })).toEqual({ start: { lnglat: [1, 48] }, map_issue: { lnglat: [1.2, 48.1] }, close_way: true })
+  })
+
+  it('ferme la rue d’office en ville, et garde le choix du traceur ensuite', () => {
+    expect([newIssue(issue, { format: 'sprint' }).close, newIssue(issue, { format: 'ld' }).close]).toEqual([true, false])
+    expect(newIssue({ lat: 1, lng: 2 }, { format: 'sprint', mapIssue: { close: false } })).toEqual({ lat: 1, lng: 2, close: false })
+  })
+
+  it('le trait est en travers du cheminement', () => {
+    expect([barAngle(null), barAngle([[1, 48], [1, 48.1]]), barAngle([[1, 48], [1.1, 48]])]).toEqual([0, 0, 90])
+  })
+
+  it('dit la longueur à baliser, à part du circuit', () => {
+    expect(issueTexts({ way_m: 67, closed: [[]] })).toHaveLength(2)
+    expect(issueTexts({ way_m: 0, closed: [] })[0]).toContain('rien à baliser')
+    const found = { way_m: 67, closed: [], source_fr: 'Règles techniques, p. 8', source_url: 'https://exemple.fr' }
+    const shown = text(IssueSummary, { found, waiting: true, close: false, used: false })
+    for (const part of ['67 m', 'ne compte pas', 'p. 8', 'Fermer cette rue', 'ancien générateur']) expect(shown).toContain(part)
   })
 })

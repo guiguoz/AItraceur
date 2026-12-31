@@ -8,7 +8,8 @@
     "TAP": { "file": "TRACAGE ASPECTS PRATIQUES.pdf", "title_fr": "Traçage – Aspects pratiques", "edition": null },
     "RTS": { "url": "https://www.ffcorientation.fr/document/1783941185_6a54c8414c601/", "read_on": "2026-12-23", "title_fr": "Règles techniques et de sécurité", "edition": "décembre 2025" },
     "RC":  { "url": "https://www.ffcorientation.fr/document/1783941184_6a54c840f284f/", "read_on": "2026-12-23", "title_fr": "Règlement des compétitions 2027", "edition": "décembre 2026" },
-    "GS":  { "url": "https://www.ffcorientation.fr/media/cms_page_media/6118/Guide_experts_organisateurs_formats_sprint_CO%C3%A0pied.pdf", "read_on": "2026-12-30", "title_fr": "Guide des experts et organisateurs, formats Sprint", "edition": "2026" }
+    "GS":  { "url": "https://www.ffcorientation.fr/media/cms_page_media/6118/Guide_experts_organisateurs_formats_sprint_CO%C3%A0pied.pdf", "read_on": "2026-12-30", "title_fr": "Guide des experts et organisateurs, formats Sprint", "edition": "2026" },
+    "IS":  { "file": "Course-planning-guidelines-Sprint-2020-upd-2022.pdf", "title_fr": "Guide IOF de traçage du sprint", "edition": "2020, mise à jour 2022" }
   },
 
   "citations": {
@@ -57,6 +58,7 @@
     "RTS_TWO_WAYS": { "doc": "RTS", "page": 7, "quote": "des itinéraires partiels entre 2 postes ne soient pas proposés dans les 2 sens" },
     "GS_COLLISION": { "doc": "GS", "page": 31, "quote": "Identifier tous les lieux où de potentielles collisions peuvent avoir lieu en prenant en compte la combinaison de 3 facteurs" },
     "TP_WAITING":  { "doc": "TP", "page": 8, "quote": "Ne pas permettre aux compétiteurs qui attendent de repérer les choix d’itinéraires de ceux qui sont déjà partis" },
+    "IS_THROUGH":  { "doc": "IS", "page": 16, "quote": "Do not use control sites, where “punching” through an impassable object (e.g. by leaning over a hedge) is possible" },
     "RTS_START_WAY": { "doc": "RTS", "page": 8, "quote": "Son accès depuis la ligne de départ est obligatoirement balisé" },
     "RTS_ROADS":   { "doc": "RTS", "page": 4, "quote": "de signaleurs, titulaires du permis de conduire, pour sécuriser les traversés de routes les plus fréquentées" },
     "TP_CROSSING": { "doc": "TP", "page": 17, "quote": "circuits avec croisement de parcours partiels. Toutefois ce procédé doit se justifier par la recherche de technicité optimale et ne doit pas permettre une \"reconnaissance\" anticipée d'approche de poste en passant d'un poste à un autre" },
@@ -76,7 +78,7 @@
     ]
   },
 
-  "remarks": { "raccourci_interdit": "TP_DANGER", "traversee": "RTS_ROADS", "deux_sens": "RTS_TWO_WAYS", "rencontre": "GS_COLLISION", "attente": "TP_WAITING", "cheminement": "RTS_START_WAY" },
+  "remarks": { "raccourci_interdit": "TP_DANGER", "traversee": "RTS_ROADS", "deux_sens": "RTS_TWO_WAYS", "rencontre": "GS_COLLISION", "attente": "TP_WAITING", "a_travers": "IS_THROUGH", "cheminement": "RTS_START_WAY" },
   "course_rules": {
     "forest": {
       "min_spacing_m":          { "value": 30, "source": "RC_SPACING_FOREST" },

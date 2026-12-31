@@ -17,6 +17,7 @@ from shapely.geometry import LineString, Point
 
 from aitraceur.courses.map_issue import WAITING_M, MapIssue
 from aitraceur.legs.catalog import LegEntry
+from aitraceur.legs.traps import wrong_side
 from aitraceur.levels.ffco import Levels
 from aitraceur.mapmodel.package import MapPackage
 from aitraceur.routes.context import PHYSICAL, FieldStore, LegContext
@@ -35,7 +36,7 @@ from aitraceur.terrain.layers import (
 from aitraceur.terrain.rasterize import fill_polygons
 
 SHORTCUT, CROSSING, BOTH_WAYS, UNREAD = "raccourci_interdit", "traversee", "deux_sens", "symbole_non_lu"
-MEETING, WAITING = "rencontre", "attente"
+MEETING, WAITING, THROUGH = "rencontre", "attente", "a_travers"
 
 SHORTCUT_GAIN = 0.20         # part de temps gagnée en coupant (plan, phase 7, R07)
 SHORTCUT_M = 5.0             # longueur coupée dans la zone : frôler son coin n'est pas la traverser (implementation)
@@ -53,6 +54,7 @@ FACING_M = 30.0              # longueur courue de face, dans un passage étroit,
 WARNING_M = 12.0             # distance avant la rencontre à laquelle les coureurs devraient se voir, 3 s environ
 SAME_DIRECTION_DEG = 60.0    # en dessous, l'un suit ou double l'autre
 FACING_DEG = 135.0           # au-dessus, ils sont de face
+THROUGH_M = 2.0              # du poste à l'autre côté d'un mur, d'une clôture ou d'une haie (implementation)
 WAITING_PASS_M = 10.0       # itinéraire qui passe au milieu des coureurs en attente (implementation)
 _STEP_M = 5.0
 _LABELS = {"voie_ferree": "une voie ferrée", "circulation": "une route à grande circulation", "saisonnier": "une culture"}
@@ -121,6 +123,7 @@ def course_remarks(
         *both_ways,
         *_meetings(legs, ctx, source[MEETING], already={r.stops for r in both_ways}),
         *_waiting(sites, legs, issue, source[WAITING]),
+        *_through(sites, ctx, source[THROUGH]),
         *_unread(sites, around),
     )
 
@@ -246,6 +249,24 @@ def _waiting(sites, legs, issue: MapIssue | None, source: str) -> list[Remark]:
             f"{source} ; seuil : choix du plan", tuple(sorted({p for k in met for p in (k, k + 1)})),
         ))
     return found
+
+
+def _through(sites, ctx: LegContext, source: str) -> list[Remark]:
+    """En ville : postes contre un obstacle mince dont l'autre côté se rejoint aussi. On pourrait y pointer sans faire le tour."""
+    if not ctx.sprint:
+        return []
+    near = [
+        k for k, site in enumerate(sites[1:-1], start=1)
+        if site.stand_xy is not None and (other := wrong_side(site.stand_xy, ctx)) is not None and math.dist(site.xy, other) <= THROUGH_M
+    ]
+    if not near:
+        return []
+    many = len(near) > 1
+    return [Remark(
+        THROUGH, f"Poste{'s' if many else ''} {_and([str(k) for k in near])} contre un mur, une clôture ou une haie, qu'on peut approcher de "
+        "l'autre côté. À voir sur place : on ne doit pas pouvoir pointer à travers, surtout sans contact. La définition doit dire le côté.",
+        f"{source} ; seuil : choix du plan", tuple(near),
+    )]
 
 
 def _meeting(one, two, ctx: LegContext) -> str | None:

@@ -14,11 +14,13 @@ from aitraceur.courses.remarks import (
     CROSSING,
     MEETING,
     SHORTCUT,
+    THROUGH,
     UNREAD,
     WAITING,
     Surroundings,
     _both_ways,
     _meetings,
+    _through,
     course_remarks,
 )
 from aitraceur.levels.ffco import Color, level_spec, load_levels
@@ -29,6 +31,7 @@ from aitraceur.terrain.rasterize import fill_polygons
 from aitraceur.terrain.reach import compute_reachability
 from tests.aitraceur.fixtures.maps import bois, place, village
 from tests.aitraceur.fixtures.world import world_of
+from tests.aitraceur.test_features import TOWN_MAP
 from tests.aitraceur.test_layers import add_object
 
 LEVELS = load_levels()
@@ -147,6 +150,18 @@ def test_a_control_near_a_symbol_the_application_could_not_read():
     assert one.rule == UNREAD and one.stops == (1,) and "« Machin »" in one.detail_fr
 
 
+def test_a_control_that_could_be_punched_through_a_wall():
+    """« Do not use control sites, where “punching” through an impassable object is possible » (IOF, sprint, p. 16)."""
+    w = world_of(place((0, 0, 1, 1), width=160, height=80, walls=(((0, 40), (130, 40)),)), TOWN_MAP)
+    ctx = build_context(w.pkg, w.reading, w.terrain, [])
+    stands = (150, 10), (60, 39.1), (60, 10), (90, 40.9), (150, 70)          # deux postes sont au pied du mur
+    sites = [SimpleNamespace(xy=(x, 40) if abs(y - 40) < 1 else (x, y), stand_xy=(x, y)) for x, y in stands]
+    (one,) = _through(sites, ctx, "Guide")
+    assert one.rule == THROUGH and one.stops == (1, 3) and one.detail_fr.startswith("Postes 1 et 3 contre un mur")
+    assert not _through(sites, replace(ctx, sprint=False), "Guide")
+    assert not _through([sites[0], sites[2], sites[4]], ctx, "Guide")
+
+
 def test_remarks_do_not_change_the_verdict():
     with_wall = check(_walled(150), (100, 200), [(250, 200), (350, 200)], (500, 200))
     assert with_wall.remarks
@@ -154,7 +169,7 @@ def test_remarks_do_not_change_the_verdict():
 
 
 def test_every_cited_remark_has_its_page():
-    assert set(LEVELS.remark_sources) == {SHORTCUT, CROSSING, BOTH_WAYS, MEETING, WAITING, "cheminement"}
+    assert set(LEVELS.remark_sources) == {SHORTCUT, CROSSING, BOTH_WAYS, MEETING, THROUGH, WAITING, "cheminement"}
     assert all(key in LEVELS.citations for key in LEVELS.remark_sources.values())
 
 

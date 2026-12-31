@@ -252,6 +252,8 @@ GA génère circuit
   (`a`) et le côté des barbes (`tag_side`) : une carte ouverte avant le 28 décembre 2026 est à rouvrir.
 - « Vérifier mon circuit » : `courses/check.py` juge ; `courses/remarks.py` ajoute ce qui est à regarder sur place (raccourci interdit tentant,
   routes, passage dans les deux sens, coureurs qui peuvent se heurter en ville, symbole non lu), sans changer le verdict. Chaque règle citée renvoie à sa page (`source_url`).
+- En sprint orange, le générateur cherche jusqu'à trois jambes pièges (`legs/traps.py`, `Rulebook.trap`) : l'itinéraire qui attire est le plus lent. Cela dépend de la jambe
+  d'avant. C'est un atout de la recherche, pas de la note.
 - Prise de carte à part du départ : `courses/map_issue.py` (`circuit.mapIssue` dans l'éditeur, `map_issue` et `close_way` dans la demande,
   `POST …/map-issue` pour le cheminement). La rue fermée est retirée des coûts par `with_issue` ; moteur v2 seulement.
 - « Exporter vers OCAD » : `io/iofxml.py`, `POST /api/v2/courses/export`, `ExportPanel.jsx`. Même forme que les exports d'OCAD 2020

@@ -40,10 +40,10 @@ def worth(book: Rulebook, stops: Sequence[int], config: AssembleConfig = DEFAULT
     legs = [book.leg(a, b) for a, b in pairwise(stops)]
     asked = frozenset().union(*map(book.questions, legs[:-1]))
     n_fine = min(book.n_fine(stops[1:-1]), FINE_WANTED)
-    others = book.n_assets(stops) - book.n_fine(stops[1:-1]) - ("bassin" in asked)
+    others = book.n_assets(stops) - book.n_fine(stops[1:-1]) - ("bassin" in asked) - book.n_traps(legs[:-1])
     return (
         book.total(book.parts(legs[:-1])) + config.asset_gain * others + config.basin_gain * ("bassin" in asked)
-        + config.fine_gain * n_fine - config.drawing_cost * book.n_flaws(legs)
+        + config.fine_gain * n_fine + config.trap_gain * book.n_traps(legs[:-1]) - config.drawing_cost * book.n_flaws(legs)
         - config.shared_cost * book.shared_total(legs) / sum(leg.route_m for leg in legs)
     )
 
@@ -77,7 +77,7 @@ class Improver:
         self.pull = np.full((n, n), -math.inf)       # ce que promet chaque jambe ; -∞ si elle n'existe pas ou ne convient pas
         for (a, b), leg in book.catalog.legs.items():
             if b not in out and not book.follows_road(leg) and not book.follows_street(leg) and not book.passes_finish(leg):
-                sought = book.is_strategic(leg) + len(book.questions(leg))
+                sought = book.is_strategic(leg) + len(book.questions(leg)) + book.may_trap(leg)
                 self.pull[a, b] = leg.interest + DEFAULT_ASSEMBLE.asset_pull / 2 * sought
         for a, leg in book.catalog.to_finish.items():
             if a in book.homes:

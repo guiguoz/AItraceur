@@ -28,6 +28,7 @@ from scipy.spatial import cKDTree
 
 from aitraceur.legs.fit import leg_conformity, reference_facts
 from aitraceur.legs.interest import Interest, leg_interest
+from aitraceur.legs.traps import Glance, leg_glances, seeks_traps, wrong_side
 from aitraceur.levels.ffco import Color, LevelSpec, course_rules, level_spec
 from aitraceur.levels.formats import Format
 from aitraceur.levels.sites_filter import site_verdict
@@ -154,6 +155,7 @@ class LegEntry:
     easy: bool = False              # en violet et en noir : la jambe conviendrait déjà en jaune
     leaves_by: tuple[XY, ...] = ()      # où passent, à `GATE_M` du départ, les itinéraires qui se valent
     arrives_by: tuple[XY, ...] = ()     # et à `GATE_M` de l'arrivée
+    glances: tuple[Glance, ...] = ()    # sprint orange : ce que chaque itinéraire paraît et ce qu'il vaut (`legs/traps.py`)
 
     @property
     def effort_m(self) -> float:
@@ -514,6 +516,12 @@ class _Job:
     sites: tuple[Site, ...]
     radius_m: float
     max_detour: float
+    wrong: dict[int, XY | None] = field(default_factory=dict)      # `wrong_side` de chaque poste, à mesure
+
+    def wrong_side(self, i: int) -> XY | None:
+        if i not in self.wrong:
+            self.wrong[i] = wrong_side(self.sites[i].stand_xy, self.ctx, self.radius_m)
+        return self.wrong[i]
 
 
 @dataclass
@@ -634,7 +642,8 @@ def _analyze(batch: list[tuple[int, int]]) -> _Found:
                 easy = easier is not None and leg_conformity(
                     leg, job.sites[m], job.sites[n], easier, job.lines, a_is_start=m == START,
                 ).ok
-                found.legs[m, n] = replace(leg_entry(m, n, leg, job.spec, interest), easy=easy)
+                glances = leg_glances(leg, job.wrong_side(n), job.ctx, job.radius_m) if seeks_traps(job.spec) else ()
+                found.legs[m, n] = replace(leg_entry(m, n, leg, job.spec, interest), easy=easy, glances=glances)
     return found
 
 

@@ -15,6 +15,7 @@ from shapely.geometry import LineString
 
 from aitraceur.courses.model import Course, CourseBrief, Target, target_of
 from aitraceur.legs.catalog import BASIN_M2, FINISH, START, LegCatalog, LegEntry
+from aitraceur.legs.traps import Trap, may_trap, reason_fr, trap
 from aitraceur.levels.ffco import Color, Levels, course_rules, load_levels
 from aitraceur.levels.formats import Format
 
@@ -51,6 +52,10 @@ MIN_LINE_ANGLE_TOWN_DEG = 30.0
 """En ville, un angle plus serré peut poser un vrai problème de sortie de poste (IOF, Guidelines for Sprint Course
 Planning, 2020-2022, p. 16 et 25), du moment qu'on repart par une autre rue : « l'orienteur n'aime pas les allers et
 retours » (traceur, 24 décembre 2026 ; `comes_back`). La valeur est source="implementation"."""
+
+TRAPS_WANTED = 3
+"""Jambes pièges cherchées dans un orange de ville : l'essai de Sées en a trois, « bien », « bien » et « pas mal » (traceur,
+31 décembre 2026). Pas plus : « Neither a puzzle, nor just track running » (IOF, Guidelines for Sprint Course Planning, éd. 2022, p. 13)."""
 
 DULL_CHOICE = 0.2
 DULL_EXIT_DEG = 45.0
@@ -212,6 +217,7 @@ class Rulebook:
         self._crossings: dict[tuple[tuple[int, int], tuple[int, int]], int] = {}
         self._lines: dict[tuple[int, int], LineString] = {}
         self._shared: dict[tuple[tuple[int, int], tuple[int, int]], float] = {}
+        self._traps: dict[tuple[int, int, float | None], Trap | None] = {}
 
     def relaxed(self) -> Rulebook:
         return Rulebook(self.catalog, self.brief, levels=self.levels, score=self.score, picky=False)
@@ -316,13 +322,36 @@ class Rulebook:
         from_there = self.dist[START, FINISH] < PAST_FINISH_TOWN_M
         return frozenset((leg.a, leg.b) for leg, gap in zip(legs, gaps, strict=True) if gap < PAST_FINISH_TOWN_M and not (from_there and leg.a == START))
 
-    def is_flat(self, leg: LegEntry) -> bool:
-        """En ville, à partir du jaune : une jambe sans choix d'itinéraire, liaison vers l'arrivée comprise."""
-        return self.varied and not self._forest and self.spec.color is not Color.BLEU and leg.choice < DULL_CHOICE
+    def is_flat(self, leg: LegEntry, before: LegEntry | None = None) -> bool:
+        """En ville, à partir du jaune : une jambe sans choix d'itinéraire, liaison vers l'arrivée comprise. Un piège donne
+        aussi quelque chose à trancher ; il dépend de la jambe d'avant."""
+        return (
+            self.varied and not self._forest and self.spec.color is not Color.BLEU and leg.choice < DULL_CHOICE
+            and self.trap(before, leg) is None
+        )
+
+    def flats(self, legs: Sequence[LegEntry]) -> list[bool]:
+        return [self.is_flat(leg, legs[k - 1] if k else None) for k, leg in enumerate(legs)]
+
+    def trap(self, before: LegEntry | None, leg: LegEntry) -> Trap | None:
+        """Le piège que tend cette jambe au coureur qui arrive par la jambe d'avant (`None` : il part)."""
+        if not leg.glances or leg.b == FINISH:
+            return None
+        key = leg.a, leg.b, None if before is None else before.approach_bearing_deg
+        if key not in self._traps:
+            self._traps[key] = trap(leg.glances, key[2])
+        return self._traps[key]
+
+    def may_trap(self, leg: LegEntry) -> bool:
+        return leg.b != FINISH and may_trap(leg.glances)
+
+    def n_traps(self, legs: Sequence[LegEntry]) -> int:
+        """Jambes pièges du circuit ; au-delà de `TRAPS_WANTED`, une de plus n'apporte rien."""
+        return min(TRAPS_WANTED, sum(self.trap(legs[k - 1] if k else None, leg) is not None for k, leg in enumerate(legs)))
 
     def n_flat_runs(self, legs: Sequence[LegEntry]) -> int:
         """Jambes de trop dans une suite sans choix, et jambe sans choix vers le dernier poste. `legs` : tout le circuit."""
-        flat = [self.is_flat(leg) for leg in legs]
+        flat = self.flats(legs)
         free = [leg.b not in self.required for leg in legs]
         late = len(legs) > 1 and flat[-2] and free[-2]
         return late + sum(all(flat[k - MAX_FLAT_LEGS:k + 1]) and free[k] for k in range(MAX_FLAT_LEGS, len(legs) - 1))
@@ -467,6 +496,8 @@ class Rulebook:
         after = self.leg(*stops[place + 1:place + 3]) if place + 2 < len(stops) else None
         if after is not None and self.is_dull(leg) and self.sets_up(leg, after):
             told = ("prépare le grand choix qui suit", *told)
+        if (found := self.trap(self.leg(*stops[place - 1:place + 1]) if place else None, leg)) is not None:
+            told = (reason_fr(found), *told)
         return told + leg.reasons_fr
 
     @cached_property
@@ -566,13 +597,13 @@ class Rulebook:
     def n_assets(self, stops: Sequence[int]) -> int:
         """Ce que l'application cherche à offrir quand la carte s'y prête : les longues jambes à vrai choix, un
         contournement, un choix entre le flanc et le chemin, les postes de la zone la plus riche en petit relief, en
-        forêt ; le petit amas d'un sprint, s'il déboussole."""
+        forêt ; le petit amas d'un sprint, s'il déboussole ; les pièges d'un sprint orange."""
         legs = [self.leg(a, b) for a, b in pairwise(stops[:-1])]
         long, questions = sum(map(self.long_weight, legs)), frozenset().union(*map(self.questions, legs))
         long = min(long, self.long_legs.wanted if self.long_legs else 0)
         done = accumulate(map(self.target.cost, legs))
         late = any(self.is_late_choice(leg, total) for leg, total in zip(legs, done, strict=True))
-        return long + late + len(questions) + self.tangles(stops) + self.n_fine(stops[1:-1])
+        return long + late + len(questions) + self.tangles(stops) + self.n_fine(stops[1:-1]) + self.n_traps(legs)
 
     def n_unwanted(self, stops: Sequence[int]) -> int:
         """Combien de choses l'application évite de proposer dans ce circuit, dont toutes les jambes existent."""

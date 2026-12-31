@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import pairwise
 
 from aitraceur.courses.constraints import CourseViolation, Rulebook
@@ -25,6 +25,7 @@ from aitraceur.legs.catalog import (
 )
 from aitraceur.legs.fit import leg_conformity
 from aitraceur.legs.interest import leg_interest
+from aitraceur.legs.traps import leg_glances, seeks_traps, wrong_side
 from aitraceur.levels.ffco import Levels, LevelSpec
 from aitraceur.levels.formats import Format
 from aitraceur.routes.context import PHYSICAL, LegContext
@@ -108,6 +109,9 @@ def check_course(
         problems += [v.detail_fr for v in verdict.violations if not (k in unknown and v.param.startswith("site_"))]
         interest = leg_interest(found, two, spec, ctx.routes.choice_eps)
         legs[a, b] = leg_entry(a, b, found, spec, interest)
+        if seeks_traps(spec):
+            reach = radius_m if usual else None
+            legs[a, b] = replace(legs[a, b], glances=leg_glances(found, wrong_side(two.stand_xy, ctx, reach), ctx, reach))
         checks.append(LegCheck(not problems, tuple(dict.fromkeys(problems)), legs[a, b]))
     drawn = LegCatalog(
         spec=spec, sites=sites, legs=legs, to_finish=to_finish, examined=len(legs), refused={},

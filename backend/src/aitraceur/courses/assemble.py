@@ -16,6 +16,7 @@ from aitraceur.courses.constraints import (
     MAX_FLAT_LEGS,
     MAX_OUTSIDE,
     MAX_SHORT_LEGS,
+    TRAPS_WANTED,
     Rulebook,
 )
 from aitraceur.courses.model import Course, CourseBrief
@@ -42,6 +43,7 @@ class AssembleConfig:
     drawing_cost: float = 0.02       # note retirée par défaut du tracé (`Rulebook.n_flaws`)
     asset_gain: float = 0.06         # note ajoutée par atout (`Rulebook.n_assets`)
     basin_gain: float = 0.12         # pour un choix d'une rive à l'autre : « il aurait fallu » l'exploiter (traceur, 28/12/2026)
+    trap_gain: float = 0.08          # par jambe piège d'un sprint orange, trois au plus (`Rulebook.n_traps`)
     fine_gain: float = 0.03          # et par poste dans la zone la plus riche en petit relief, trois au plus
     asset_pull: float = 0.3          # intérêt ajouté à une jambe qui en apporte un, pour qu'elle soit essayée
     shared_cost: float = 0.3         # par part du circuit déjà courue (`Rulebook.shared_m`), en ville
@@ -75,6 +77,7 @@ class _State:
     late: bool                       # en a une dans le dernier tiers (`Rulebook.is_late_choice`)
     has_group: bool                  # a déjà son petit amas de postes
     n_fine: int                      # postes dans la zone la plus riche en petit relief
+    n_traps: int                     # jambes pièges, selon la direction d'arrivée au poste (`Rulebook.trap`)
     questions: frozenset[str]        # ce que le circuit a déjà donné à trancher (`Rulebook.questions`)
     n_setups: int                    # jambes faibles pardonnées parce qu'elles préparent un grand choix
     cells: frozenset[int]
@@ -99,6 +102,7 @@ class _Exits:
         asked = [book.questions(leg) for leg in legs]
         self.asks = {name: np.array([name in found for found in asked], bool) for name in ("masse", "relief", "bassin")}
         self.fine = np.isin(self.to, list(book.catalog.fine))
+        self.baits = np.array([book.may_trap(leg) for leg in legs], bool)
         self.exit_deg = np.array([leg.exit_bearing_deg for leg in legs], float)
         self.sector = (self.exit_deg / 360 * n_sectors).astype(int) % n_sectors
 
@@ -154,7 +158,7 @@ class Assembler:
         n = len(self.catalog.sites)
         blocked = self.book.too_close[START].copy()
         blocked[[START, FINISH, *self.avoided]] = True
-        beam = [_State((START,), (), 0.0, blocked, np.zeros(n, int), 0, 0, 0, 0, 0, 0, False, False, 0, frozenset(), 0, frozenset(), 0.0)]
+        beam = [_State((START,), (), 0.0, blocked, np.zeros(n, int), 0, 0, 0, 0, 0, 0, False, False, 0, 0, frozenset(), 0, frozenset(), 0.0)]
         found: dict[frozenset[int], tuple[float, tuple[int, ...]]] = {}
         limit = self.book.brief.n_controls[1] if self.book.brief.n_controls else n
         while beam and len(beam[0].stops) <= limit:
@@ -182,6 +186,7 @@ class Assembler:
         note += self.config.asset_gain * (min(state.n_long, self.n_long_wanted) + state.late + state.has_group + len(state.questions - {"bassin"}))
         note += self.config.basin_gain * ("bassin" in state.questions)
         note -= self.config.shared_cost * state.shared_m / sum(leg.route_m for leg in state.legs)
+        note += self.config.trap_gain * min(state.n_traps, TRAPS_WANTED)
         note += self._lured(state) + self.config.fine_gain * min(state.n_fine, FINE_WANTED)
         if used:
             note -= self.config.reuse_cost * sum(used[i] > 0 for i in state.stops[1:]) / (len(state.stops) - 1)
@@ -243,6 +248,9 @@ class Assembler:
                 value = value + config.asset_pull * asks[rank]
                 if name in self.lures:
                     value = value + config.asset_pull / 2 * self.lures[name][exits.to[rank]]
+        if state.n_traps < TRAPS_WANTED and exits.baits[rank].any():
+            before = state.legs[-1] if state.legs else None
+            value = value + config.asset_pull * np.array([exits.baits[k] and book.trap(before, exits.legs[k]) is not None for k in rank.tolist()])
         if state.n_fine < FINE_WANTED:
             value = value + config.asset_pull * exits.fine[rank]
         if config.temperature > 0:                         # tirage de Gumbel : proba ∝ exp(valeur ÷ T)
@@ -272,7 +280,8 @@ class Assembler:
             return None
         if len(state.stops) > 1 + book.first_at_finish and state.stops[-1] in book.at_finish:     # de même
             return None
-        if b not in book.required and book.is_flat(leg) and len(state.legs) >= MAX_FLAT_LEGS and all(map(book.is_flat, state.legs[-MAX_FLAT_LEGS:])):
+        last = state.legs[-1] if state.legs else None
+        if b not in book.required and book.is_flat(leg, last) and len(state.legs) >= MAX_FLAT_LEGS and all(book.flats(state.legs)[-MAX_FLAT_LEGS:]):
             return None
         if book.goes_round(state.legs, leg):
             return None
@@ -315,6 +324,7 @@ class Assembler:
             (*state.stops, b), (*state.legs, leg), state.cost + cost, blocked, near,
             state.n_required + (b == due), changes, crossed, flaws, state.n_short + book.is_short(leg),
             state.n_long + book.long_weight(leg), state.late or book.is_late_choice(leg, state.cost + cost), state.has_group or grouped, state.n_fine + (b in book.catalog.fine),
+            state.n_traps + (book.trap(last, leg) is not None),
             state.questions | book.questions(leg), state.n_setups + setup,
             state.cells | {int(book.cell[b])}, state.shared_m + sum(book.shared_m(old, leg) for old in state.legs),
         )
@@ -327,7 +337,7 @@ class Assembler:
             return None
         if book.folds_back(*state.stops[-2:], FINISH) or book.comes_back(state.legs[-1], last) or book.passes_by(state.legs, last) or book.follows_road(last):
             return None
-        if book.is_flat(state.legs[-1]) and state.stops[-1] not in book.required or book.goes_round(state.legs, last):
+        if book.flats(state.legs)[-1] and state.stops[-1] not in book.required or book.goes_round(state.legs, last):
             return None
         if book.reruns_too_much((*state.legs, last)):
             return None

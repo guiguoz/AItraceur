@@ -7,7 +7,8 @@
     "TP":  { "file": "TRACAGE PRINCIPES.pdf", "title_fr": "Traçage – Principes", "edition": null },
     "TAP": { "file": "TRACAGE ASPECTS PRATIQUES.pdf", "title_fr": "Traçage – Aspects pratiques", "edition": null },
     "RTS": { "url": "https://www.ffcorientation.fr/document/1783941185_6a54c8414c601/", "read_on": "2026-12-23", "title_fr": "Règles techniques et de sécurité", "edition": "décembre 2025" },
-    "RC":  { "url": "https://www.ffcorientation.fr/document/1783941184_6a54c840f284f/", "read_on": "2026-12-23", "title_fr": "Règlement des compétitions 2027", "edition": "décembre 2026" }
+    "RC":  { "url": "https://www.ffcorientation.fr/document/1783941184_6a54c840f284f/", "read_on": "2026-12-23", "title_fr": "Règlement des compétitions 2027", "edition": "décembre 2026" },
+    "GS":  { "url": "https://www.ffcorientation.fr/media/cms_page_media/6118/Guide_experts_organisateurs_formats_sprint_CO%C3%A0pied.pdf", "read_on": "2026-12-30", "title_fr": "Guide des experts et organisateurs, formats Sprint", "edition": "2026" }
   },
 
   "citations": {
@@ -54,6 +55,7 @@
     "TP_SAME_WAY": { "doc": "TP", "page": 10, "quote": "avoir le souci d'éviter les angles de cheminement qui font qu'un concurrent qui s’approche d'un poste est amené vers celui-ci par un concurrent qui le quitte" },
     "TP_DANGER":   { "doc": "TP", "page": 8,  "quote": "Il faut éviter les parcours entre postes qui encourageraient les compétiteurs à franchir des zones interdites ou dangereuses" },
     "RTS_TWO_WAYS": { "doc": "RTS", "page": 7, "quote": "des itinéraires partiels entre 2 postes ne soient pas proposés dans les 2 sens" },
+    "GS_COLLISION": { "doc": "GS", "page": 31, "quote": "Identifier tous les lieux où de potentielles collisions peuvent avoir lieu en prenant en compte la combinaison de 3 facteurs" },
     "RTS_ROADS":   { "doc": "RTS", "page": 4, "quote": "de signaleurs, titulaires du permis de conduire, pour sécuriser les traversés de routes les plus fréquentées" },
     "TP_CROSSING": { "doc": "TP", "page": 17, "quote": "circuits avec croisement de parcours partiels. Toutefois ce procédé doit se justifier par la recherche de technicité optimale et ne doit pas permettre une \"reconnaissance\" anticipée d'approche de poste en passant d'un poste à un autre" },
     "RC_CLIMB":    { "doc": "RC", "page": 21, "quote": "La somme des dénivelées positives sur un parcours ne devrait pas dépasser 4% de la longueur du parcours par les itinéraires les plus logiques, quelle que soit la discipline" },
@@ -72,7 +74,7 @@
     ]
   },
 
-  "remarks": { "raccourci_interdit": "TP_DANGER", "traversee": "RTS_ROADS", "deux_sens": "RTS_TWO_WAYS" },
+  "remarks": { "raccourci_interdit": "TP_DANGER", "traversee": "RTS_ROADS", "deux_sens": "RTS_TWO_WAYS", "rencontre": "GS_COLLISION" },
   "course_rules": {
     "forest": {
       "min_spacing_m":          { "value": 30, "source": "RC_SPACING_FOREST" },

@@ -92,7 +92,7 @@ def test_quote_is_on_the_page(key):
 def test_documents_read_online():
     """Ces textes échappent au contrôle ci-dessus : ils disent où et quand ils ont été lus."""
     online = {k: d for k, d in RAW["documents"].items() if "file" not in d}
-    assert set(online) == {"RTS", "RC"}
+    assert set(online) == {"RTS", "RC", "GS"}
     for doc in online.values():
         assert doc["url"].startswith("https://www.ffcorientation.fr/")
         assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", doc["read_on"])

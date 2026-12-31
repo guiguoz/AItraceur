@@ -1,5 +1,6 @@
 """Remarques de « Vérifier mon circuit » : à regarder sur place, sans changer le verdict (phase 7)."""
 
+import re
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -11,10 +12,12 @@ from aitraceur.courses.model import CourseBrief
 from aitraceur.courses.remarks import (
     BOTH_WAYS,
     CROSSING,
+    MEETING,
     SHORTCUT,
     UNREAD,
     Surroundings,
     _both_ways,
+    _meetings,
     course_remarks,
 )
 from aitraceur.levels.ffco import Color, level_spec, load_levels
@@ -23,7 +26,7 @@ from aitraceur.routes.context import build_context
 from aitraceur.sites.extract import extract_sites
 from aitraceur.terrain.rasterize import fill_polygons
 from aitraceur.terrain.reach import compute_reachability
-from tests.aitraceur.fixtures.maps import bois, village
+from tests.aitraceur.fixtures.maps import bois, place, village
 from tests.aitraceur.fixtures.world import world_of
 from tests.aitraceur.test_layers import add_object
 
@@ -98,6 +101,42 @@ def test_the_same_passage_in_both_directions():
     assert not _both_ways(_legs(*short), "RTS")                             # un bout de rue
 
 
+def _town(*buildings):
+    w = world_of(place(*buildings), "ISSPROM2019")
+    return build_context(w.pkg, w.reading, w.terrain, [])
+
+
+ALONE = [(5, 5), (6, 5)]                 # une jambe sans rapport, pour séparer les deux autres
+CORRIDOR = (40, 20, 80, 50), (0, 56, 120, 80), (86, 0, 120, 56)     # deux couloirs de 6 m, qui tournent autour d'un bâtiment
+
+
+def test_two_runners_who_cannot_see_each_other_at_a_corner():
+    """Orange long de Sées, 14 → 15 et 17 → 18 (traceur, 30 décembre 2026)."""
+    ctx, around = _town(*CORRIDOR), [(45, 53), (83, 53), (83, 8)]
+    (one,) = _meetings(_legs(around, ALONE, around[::-1]), ctx, "Guide")
+    assert one.rule == MEETING and one.stops == (0, 1, 2, 3)
+    assert "Départ → 1, puis 2 → arrivée" in one.detail_fr and "cache" in one.detail_fr and re.search(r"environ [56] m", one.detail_fr)
+    assert not _meetings(_legs(around, ALONE, around), ctx, "Guide")                      # même sens
+    assert not _meetings(_legs(around, around[::-1]), ctx, "Guide")                       # jambes qui se suivent : autre règle
+    assert not _meetings(_legs(around, ALONE, around[::-1]), ctx, "Guide", {(0, 1, 2, 3)})   # déjà dit
+    assert not _meetings([_legs(around)[0], None, None], ctx, "Guide")
+
+
+def test_face_to_face_in_a_narrow_street():
+    ctx, there = _town(*CORRIDOR), [(42, 53), (79, 53)]
+    (one,) = _meetings(_legs(there, ALONE, there[::-1]), ctx, "Guide")
+    assert "de face sur" in one.detail_fr
+    assert not _meetings(_legs(there, ALONE, [(60, 53), (42, 53)]), ctx, "Guide")         # trop court
+
+
+def test_no_meeting_in_the_open_nor_in_a_forest():
+    wide, corner = _town((40, 20, 60, 40)), [(20, 45), (65, 45), (65, 10)]
+    assert not _meetings(_legs(corner, ALONE, corner[::-1]), wide, "Guide")               # on a la place de s'écarter
+    town = _town(*CORRIDOR)
+    around = [(45, 53), (83, 53), (83, 8)]
+    assert not _meetings(_legs(around, ALONE, around[::-1]), replace(town, sprint=False), "Guide")
+
+
 def test_a_control_near_a_symbol_the_application_could_not_read():
     w = world_of(bois())
     around = replace(Surroundings.of(w.pkg, w.reading, w.terrain), unread=(("Machin", Point(150, 260)),))
@@ -114,7 +153,7 @@ def test_remarks_do_not_change_the_verdict():
 
 
 def test_every_cited_remark_has_its_page():
-    assert set(LEVELS.remark_sources) == {SHORTCUT, CROSSING, BOTH_WAYS}
+    assert set(LEVELS.remark_sources) == {SHORTCUT, CROSSING, BOTH_WAYS, MEETING}
     assert all(key in LEVELS.citations for key in LEVELS.remark_sources.values())
 
 

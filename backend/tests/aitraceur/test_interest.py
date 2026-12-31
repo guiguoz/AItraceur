@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 
+import numpy as np
 import pytest
 
 from aitraceur.legs.interest import DEFAULT_INTEREST, leg_interest
@@ -53,19 +54,19 @@ def test_two_close_routes_beat_one(town, two_ways):
     spec, b = level_spec(Color.ORANGE, Format.SPRINT), town.sites[0]
     alone = replace(two_ways, routes=two_ways.routes[:1], n_choices=1, spread=None)
     both = leg_interest(two_ways, b, spec, EPS)
-    assert both.parts["choix"] > 0.5 and leg_interest(alone, b, spec, EPS).parts["choix"] == 0
-    assert both.reasons_fr[0].startswith("deux itinéraires à ")
+    assert both.parts["choix"] > 0.4 and leg_interest(alone, b, spec, EPS).parts["choix"] == 0
 
 
 def test_choice_fades_with_the_gap(town, two_ways):
     spec, b = level_spec(Color.ORANGE, Format.SPRINT), town.sites[0]
     values = [leg_interest(slower(two_ways, gap), b, spec, EPS).parts["choix"] for gap in (0, 0.05, 0.10, 0.15)]
     assert values == sorted(values, reverse=True) and values[0] > values[1]
-    assert values[-1] == pytest.approx(0)
+    assert values[-1] == pytest.approx(0, abs=1e-6)
 
 
 def test_routes_side_by_side_are_not_a_real_choice(town, two_ways):
-    spec, b = level_spec(Color.ORANGE, Format.SPRINT), town.sites[0]
+    """En forêt, l'écart se juge à la longueur de la jambe."""
+    spec, b = level_spec(Color.ORANGE, Format.MD), town.sites[0]
     far = replace(two_ways, straight_m=10 * two_ways.straight_m)      # même écart, jambe dix fois plus longue
     assert leg_interest(far, b, spec, EPS).parts["choix"] < leg_interest(two_ways, b, spec, EPS).parts["choix"]
 
@@ -103,3 +104,21 @@ def test_a_facade_along_the_leg_is_no_obstacle(town):
     """La droite qui rase le bâtiment y entre et en ressort à chaque cellule : rien à contourner."""
     for x in (49.8, 50.0, 50.2):
         assert analyze_leg((x - 0.3, 6), (x, 76), town.ctx).n_obstacles == 0
+
+
+def test_a_small_way_around_is_not_a_choice_in_town(town, two_ways):
+    """« Où sont les choix ? » (traceur, 30 décembre 2026, Sées) : 25 à 40 m d'écart sur un tiers de la jambe."""
+    spec, b = level_spec(Color.ORANGE, Format.SPRINT), town.sites[0]
+    first, second = two_ways.routes[:2]
+
+    def beside(apart, share):
+        """Un second itinéraire à `apart` mètres du premier, sur cette part de sa longueur."""
+        x = np.linspace(0, 100, 101)
+        one = replace(first, xy=((0.0, 0.0), (100.0, 0.0)))
+        two = replace(second, sample_xy=np.column_stack([x, np.where(x < 100 * share, float(apart), 0.0)]), flat_time_s=first.time_s)
+        return leg_interest(replace(two_ways, routes=(one, two), n_choices=2, spread=0.0), b, spec, EPS)
+
+    assert beside(24, 0.9).choice == beside(90, 0.25).choice == 0
+    assert beside(32, 0.4).choice < 0.2
+    assert beside(60, 0.7).choice == pytest.approx(1)
+    assert "deux itinéraires à 0 % d'écart, séparés de 60 m" in beside(60, 0.7).reasons_fr
